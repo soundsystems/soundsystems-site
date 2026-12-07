@@ -3,6 +3,11 @@ import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "vite"
 
 export default defineConfig({
+  define: {
+    "import.meta.env.VERCEL_ENV": JSON.stringify(
+      process.env.VERCEL_ENV ?? "development"
+    )
+  },
   plugins: [
     tailwindcss(),
     htmlServer({

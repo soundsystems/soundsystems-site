@@ -1,4 +1,5 @@
-// PLACEHOLDER content: everything here is dummy copy to be replaced.
+// Placeholder work is dummy copy, shown only on preview and local builds.
+import { showPlaceholders } from "./env.ts"
 
 export interface Project {
   readonly slug: string
@@ -11,7 +12,7 @@ export interface Project {
   readonly outcome: string
 }
 
-export const projects: ReadonlyArray<Project> = [
+const placeholderProjects: ReadonlyArray<Project> = [
   {
     slug: "placeholder-one",
     number: "01",
@@ -43,6 +44,10 @@ export const projects: ReadonlyArray<Project> = [
     outcome: "Placeholder outcome."
   }
 ]
+
+export const projects: ReadonlyArray<Project> = showPlaceholders
+  ? placeholderProjects
+  : []
 
 export const findProject = (slug: string) =>
   projects.find((project) => project.slug === slug)
@@ -83,4 +88,4 @@ export const sides: ReadonlyArray<{
   }
 ]
 
-export const contactEmail = "hello@soundsys.co" // placeholder address
+export const contactEmail = "j@soundsys.co"

@@ -3,6 +3,7 @@ import { Dialog } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, findProject, projects, sides } from "./content.ts"
+import { showPlaceholders } from "./env.ts"
 import { AppRoute } from "./routes.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -29,7 +30,6 @@ const titleOf = (route: AppRoute): string =>
     NotFound: () => "Not found | Sound Systems"
   })
 
-// Contact: a stock @effect/ui-kit Dialog, unstyled.
 const ContactDialog = AppDef.fragment((h, open: boolean) =>
   Dialog(h, {
     key: "contact",
@@ -43,12 +43,14 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
       h.span.children(
         dialog.trigger(h.button.attr("type", "button")).children("Contact"),
         dialog.portal(h.div)?.children(
-          dialog.backdrop(h.div),
-          dialog.viewport(h.div).children(
-            dialog.popup(h.div).class("bg-black border p-6 max-w-sm").children(
-              dialog.title(h.h2).children("Contact"),
+          dialog.backdrop(h.div.class("dialog-backdrop")),
+          dialog.viewport(h.div.class("dialog-viewport")).children(
+            dialog.popup(h.div.class("dialog-popup")).children(
+              dialog.title(h.h2).class("text-xl font-bold").children("Contact"),
               dialog.description(h.p).class("my-4").children(
-                "Placeholder: the contact form lands here."
+                showPlaceholders
+                  ? "Placeholder: the contact form lands here."
+                  : "Email me."
               ),
               h.p.class("my-4").children(
                 h.a.attr("href", `mailto:${contactEmail}`).class("underline")
@@ -73,25 +75,30 @@ const Header = AppDef.fragment((h, open: boolean) =>
 const Home = AppDef.fragment((h) =>
   h.div.children(
     h.h1.class("text-6xl font-bold py-16").children("sound systems"),
-    h.p.class("mb-12").children(
-      "Placeholder tagline: design, engineering and commerce for people building things."
-    ),
-    h.section.class("mb-16").children(
-      h.h2.class("mb-4").children("Tracklist"),
-      h.ol.class("border-t").children(
-        projects.map((project) =>
-          h.li.key(project.slug).class("border-b").children(
-            h.a.attr("href", AppRoute.Work.href({ params: { slug: project.slug } }))
-              .class("flex gap-6 py-3")
-              .children(
-                h.span.class("font-mono").children(project.number),
-                h.span.class("grow").children(project.title),
-                h.span.class("font-mono").children(project.year)
+    showPlaceholders &&
+      h.p.class("mb-12").children(
+        "Placeholder tagline: design, engineering and commerce for people building things."
+      ),
+    showPlaceholders &&
+      h.section.class("mb-16").children(
+        h.h2.class("mb-4").children("Tracklist"),
+        h.ol.class("border-t").children(
+          projects.map((project) =>
+            h.li.key(project.slug).class("border-b").children(
+              h.a.attr(
+                "href",
+                AppRoute.Work.href({ params: { slug: project.slug } })
               )
+                .class("flex gap-6 py-3")
+                .children(
+                  h.span.class("font-mono").children(project.number),
+                  h.span.class("grow").children(project.title),
+                  h.span.class("font-mono").children(project.year)
+                )
+            )
           )
         )
-      )
-    ),
+      ),
     h.section.class("mb-16").children(
       h.h2.class("mb-4").children("Services"),
       h.div.class("grid gap-8 sm:grid-cols-2").children(
@@ -132,7 +139,10 @@ const WorkPage = AppDef.fragment((h, slug: string) => {
       h.tbody.children(
         rows.map(([key, value]) =>
           h.tr.key(key).class("border-y").children(
-            h.th.class("text-left py-2 pr-6 font-normal w-32").attr("scope", "row")
+            h.th.class("text-left py-2 pr-6 font-normal w-32").attr(
+              "scope",
+              "row"
+            )
               .children(key),
             h.td.class("py-2").children(value)
           )
@@ -179,9 +189,7 @@ export const App = AppDef.make({
       h.footer.class("py-8 font-mono").children(
         "contact: ",
         h.a.attr("href", `mailto:${contactEmail}`).class("underline")
-          .children(contactEmail),
-        " (placeholder)"
+          .children(contactEmail)
       )
     )
 })
-

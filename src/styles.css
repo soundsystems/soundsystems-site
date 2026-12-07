@@ -1,8 +1,49 @@
 @import "tailwindcss";
 
-/* Stock Effect UI: it ships no CSS, so this is only a black page and light text. */
+/* Stock Effect UI ships no CSS. Black page, light text, and a centered dialog. */
 html {
   background: #000;
   color: #ededed;
   color-scheme: dark;
+}
+
+/* The kit parks an unstyled dialog as a strip along the top of the viewport.
+   Position the layers ourselves: dim backdrop, centered panel, short fade. */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.7);
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+
+.dialog-backdrop[data-starting-style],
+.dialog-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.dialog-viewport {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  pointer-events: none;
+}
+
+.dialog-popup {
+  pointer-events: auto;
+  width: min(100%, 20rem);
+  background: #000;
+  border: 1px solid #333;
+  padding: 1.5rem;
+  opacity: 1;
+  transform: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.dialog-popup[data-starting-style],
+.dialog-popup[data-ending-style] {
+  opacity: 0;
+  transform: translateY(0.4rem);
 }
