@@ -47,3 +47,153 @@ html {
   opacity: 0;
   transform: translateY(0.4rem);
 }
+
+/* Header logo */
+.logo {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+/* Flip-able services CD: CSS 3D only, no libraries. */
+.cd-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cd-section > h2 {
+  align-self: flex-start;
+}
+
+.cd-scene {
+  display: block;
+  width: min(88vw, 30rem);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  perspective: 1400px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cd-scene:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 6px;
+  border-radius: 50%;
+}
+
+.cd-flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 750ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.cd-flip.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.cd-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+    conic-gradient(
+      from 200deg,
+      #d9d9d9 0deg,
+      #9fe8ff 45deg,
+      #c9d6ff 90deg,
+      #e0a8ff 135deg,
+      #ffc9e3 180deg,
+      #ffe39a 225deg,
+      #c8ffd8 270deg,
+      #a8f0ff 315deg,
+      #d9d9d9 360deg
+    );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.55),
+    inset 0 0 0 6px rgb(0 0 0 / 0.08),
+    0 18px 50px rgb(0 0 0 / 0.6);
+}
+
+/* The back is pre-rotated so its text reads normally once flipped. */
+.cd-back {
+  transform: rotateY(180deg);
+}
+
+/* Fine groove lines and a light sweep across the disc. */
+.cd-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.45) 48%, transparent 58%),
+    repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
+  mix-blend-mode: soft-light;
+}
+
+/* Dark printed label in the middle keeps the text readable. */
+.cd-label {
+  position: relative;
+  z-index: 1;
+  width: 68%;
+  height: 68%;
+  border-radius: 50%;
+  background: rgb(6 6 6 / 0.9);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  color: #f2f2f2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  padding: 7% 6% 8%;
+  box-sizing: border-box;
+  font-size: clamp(0.68rem, 2.4vw, 0.9rem);
+  line-height: 1.35;
+}
+
+.cd-side {
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  font-size: 0.8em;
+  color: #cfcfcf;
+}
+
+.cd-group-name {
+  font-weight: 700;
+  margin-bottom: 0.15em;
+}
+
+.cd-hole {
+  flex: none;
+  width: 12%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #000;
+  border: 2px solid rgb(230 230 230 / 0.85);
+  box-shadow:
+    0 0 0 4px rgb(0 0 0 / 0.6),
+    0 0 0 5px rgb(255 255 255 / 0.35);
+}
+
+.cd-hint {
+  margin-top: 1.25rem;
+  font-size: 0.8rem;
+  color: #9a9a9a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-flip {
+    transition: none;
+  }
+}
