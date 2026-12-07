@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+/* Stock Effect UI: it ships no CSS, so this is only a black page and light text. */
+html {
+  background: #000;
+  color: #ededed;
+  color-scheme: dark;
+}
