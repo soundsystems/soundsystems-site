@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "simple-changelogs-web-cms": {
+      "commit": "32c89043000c468ff63dc63dd14b2c46d69727b3",
+      "computedHash": "2becd60cf1a995efb3bd9a733cfe21942c29fa0dbb55f32802c439e8d9f7481c",
+      "skillPath": "skills/simple-changelogs-web-cms/SKILL.md",
+      "source": "soundsystems/simple-changelogs",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
