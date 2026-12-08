@@ -1347,3 +1347,44 @@ html {
   color: #9a9a9a;
   white-space: nowrap;
 }
+
+/* /changelog (preview and local builds only). */
+.changelog {
+  padding-bottom: 3rem;
+}
+
+.changelog-note {
+  margin: 0 0 2rem;
+  font-size: 0.8rem;
+  color: #9a9a9a;
+}
+
+.changelog-release {
+  padding: 1rem 0 1.5rem;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.changelog-date {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #9a9a9a;
+}
+
+.changelog-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.changelog-list li {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}

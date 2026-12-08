@@ -100,7 +100,7 @@ const showLogin = (note = "") => {
         try {
           await api("login", { password: input.value })
           input.value = ""
-          await showApp()
+          await showView()
         } catch (x) {
           err.textContent = x instanceof Error ? x.message : "sign in failed"
           btn.disabled = false
@@ -274,6 +274,67 @@ const renderList = () => {
   )
 }
 
+// ---- navigation + changelog ----------------------------------------------------
+
+const onChangelog = () => location.pathname.replace(/\/+$/, "") === "/admin/changelog"
+
+const nav = () =>
+  el(
+    "nav",
+    { class: "tabs", "aria-label": "admin sections" },
+    el("a", { href: "/admin", ...(onChangelog() ? {} : { "aria-current": "page" }) }, "playlist"),
+    el("a", { href: "/admin/changelog", ...(onChangelog() ? { "aria-current": "page" } : {}) }, "changelog")
+  )
+
+type CmsEntry = { id: string; date: string; version?: string; kind: "release" | "backfill"; title: string; summary: string; changes: string[] }
+
+const showChangelog = async () => {
+  const out = el("button", {
+    type: "button",
+    class: "btn",
+    onclick: async () => {
+      await api("logout").catch(() => {})
+      showLogin()
+    }
+  }, "sign out")
+  const status = el("p", { class: "status", role: "status", "aria-live": "polite" }, "loading…")
+  root.replaceChildren(el("div", { class: "top" }, el("h1", { class: "h" }, "admin"), out), nav(), status)
+  try {
+    const log = await api<{ title: string; entries: CmsEntry[] }>("changelog")
+    status.remove()
+    root.append(
+      el("h2", { class: "sub" }, "changelog"),
+      el("p", { class: "hint" }, "what changed on the site and in this admin, newest first. read-only: it is updated in the repository."),
+      el(
+        "ol",
+        { class: "log", "aria-label": "changelog entries" },
+        ...log.entries.map((e) =>
+          el(
+            "li",
+            { class: "entry", id: e.id },
+            el(
+              "div",
+              { class: "entry-meta" },
+              e.version ? el("span", { class: "ver" }, e.version) : "",
+              el("time", { datetime: e.date }, e.date),
+              e.kind === "backfill" ? el("span", { class: "tag" }, "backfilled") : ""
+            ),
+            el("h3", { class: "entry-title" }, e.title),
+            el("p", { class: "entry-summary" }, e.summary),
+            el("ul", { class: "entry-changes" }, ...e.changes.map((c) => el("li", {}, c)))
+          )
+        )
+      )
+    )
+  } catch (x) {
+    if (x instanceof ApiError && x.status === 401) return showLogin("session expired, sign in again")
+    status.textContent = x instanceof Error ? x.message : "could not load"
+    status.classList.add("bad")
+  }
+}
+
+const showView = () => (onChangelog() ? showChangelog() : showApp())
+
 const showApp = async () => {
   const fileInput = el("input", {
     type: "file",
@@ -332,6 +393,7 @@ const showApp = async () => {
 
   root.replaceChildren(
     el("div", { class: "top" }, el("h1", { class: "h" }, "admin"), out),
+    nav(),
     el("h2", { class: "sub" }, "add a track"),
     form,
     barEl,
@@ -370,7 +432,7 @@ const showApp = async () => {
 const boot = async () => {
   try {
     await api("state")
-    await showApp()
+    await showView()
   } catch (x) {
     if (x instanceof ApiError && x.status === 401) showLogin()
     else if (x instanceof ApiError && x.status === 503) root.replaceChildren(el("p", { class: "status bad" }, "admin is not configured"))

@@ -1,0 +1,86 @@
+# Developer Changelog
+
+## Unreleased
+
+## 0.11.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- Added the Simple Changelogs web + CMS distribution (guidance 26) under `.agents/skills/simple-changelogs-web-cms`, with `.claude/skills` symlink and policy files `.simple-changelogs.json` and `.simple-changelogs-cms.json`.
+- CMS history lives in `CMS_CHANGELOG.json`. `api/admin.ts` serves it only to a valid session (`GET ?a=changelog`, same cookie and checks as the playlist), reading the file with `fs` and shipping it via `vercel.json` `functions.includeFiles`. It is never imported by a client bundle, so it is not in `dist/`.
+- `/admin/changelog` rewrites to the admin shell; the admin client picks the view from `location.pathname` and links playlist and changelog from the top bar. The route has the same `noindex, nofollow` and `no-store` headers as `/admin`.
+- Public changelog page at `/changelog` is build-time gated on `VERCEL_ENV !== "production"` (`src/env.ts` `showChangelog`). The route is not prerendered in production, the view renders the standard 404 and `noindex` for it, and the `CHANGELOG.md` text is dead-code eliminated from the production client bundle. The page is always `noindex` and sent with `X-Robots-Tag: noindex`; it is never in `sitemap.xml`.
+- `src/changelog.ts` parses `CHANGELOG.md` (imported with `?raw`) and strips signature comments. The page has no navigation entry point by design.
+- Backfilled 11 public releases (0.1.0 to 0.10.0, including 0.3.1), 11 matching CMS entries and these developer notes from `git log` (8b96250 to 240b7c0). Same-day releases share a date because all history falls on 2026-12-07 and 2026-12-08. `package.json` version aligned to 0.11.0.
+
+## 0.10.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 240b7c0: pitch fader input is a position x in [-1, 1] (step 0.001); percent = range x sign(x) x^2 rounded to 0.1, detent under 0.3%, inverse is sqrt. Range (33 or 66) is shared by both decks; switching keeps the value and clamps. `setPitch` clamp widened to ±0.7. Rate maps 0.67 to 1.33 at ±33 and 0.34 to 1.66 at ±66, with the 6 ms worklet slew unchanged.
+- Link mode in `src/cd-drag.ts` (`setPlattersLinked`, `phys`): grabbing either disc drives platter A physics, and B copies A's velocity and angle delta every frame, so hold, reverse, flings and momentum mirror. Unlinked decks are independent. Re-link sets B's pitch to A's and keeps the playhead offset (no auto resync).
+- Master FX bus after the crossfader in `src/sound-engine.ts`: dry gain plus reverb (two convolvers cross-faded on change, generated impulse of decayed, progressively low-passed noise, RT60 = step x 60 / (BPM x rate)) and flanger (3 ms delay, triangle LFO with period = step x 60 / (BPM x rate), feedback 0.55). Equal-power dry/wet with linear ramps; at wet 0 the wet branches are disconnected so the path is the dry one. Beat steps 1/8 to 8.
+- Knobs in `src/dj.ts` are `role=slider` elements with pointer drag (1.5 px per percent, 22 px per beat step), wheel, arrow, Page and Home/End keys and aria-valuetext.
+- Background playback: `sound.ts` only suspends the context when hidden and not playing. While hidden, `player.ts` drives deck rates on the audio clock with `setTargetAtTime`; the next animation frame cancels those ramps and continues from the reached value (no rate spike). Media Session metadata (title, artwork, artist `sound systems`) and play/pause/previous/next handlers keep `playbackState` updated. iOS routes the master through a `MediaStreamAudioDestinationNode` into a hidden `<audio>` only while hidden. Verified in Chromium with a simulated hidden state; iOS and Safari are unverified.
+- Verification on real tracks: 1.339 / 0.664 at ±33, 1.669 / 0.340 at ±66, linked drag moved both decks equally, flanger period matched step x 60 / BPM (0.827 s at 2 beats, 145 BPM).
+
+## 0.9.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 2a3c147: AudioWorklet `deck` processor supports two voices (one decoded buffer, two playheads) with `rate` and `rateB` params, Catmull-Rom interpolation and a 6 ms slew; posts both positions every 8 blocks. New messages: seek and skip per voice, and `sync` (copy voice 0 to voice 1).
+- Deck B is the small disc with its own platter (`data-platter="b"`). `cd-drag.ts` became multi-platter (`setTransport(t, deck)`, `nudgePlatter`, `matchPlatter`, per-deck spin frames). Skips and resync are in `src/dj.ts`; skip distance is (60 / BPM) x 1/8, 1/4 or 1/2 in track time.
+- Equal-power crossfader (gainA = cos(x pi / 2), gainB = sin(x pi / 2)). Vertical pitch faders ±8% at the time (widened in 0.10.0).
+- `src/bpm.ts`: browser BPM detection (band onset envelope, autocorrelation 60 to 160 with half and double lag credit, log-normal prior at 120, parabolic refine, integer snap within 0.25), cached in localStorage as `ss-bpm:<url>`. A manual per-track BPM from admin wins. Detected 145 / 119 / 136 / 88 on the four current tracks; trap beats can be off by a 3:2 ratio, so the override exists.
+- 5f677d1: per-track `bpm` field (40 to 250 or null) in `api/admin.ts`, `api/playlist.ts` and the admin row editor. The `gc` action deletes unreferenced `audio/` and `art/` blobs older than one hour.
+- d3f05fc: round hit area (`border-radius: 50%`) on `.cd-spin` and `.cd-flip` so a rotated square cannot steal taps from the player buttons.
+
+## 0.8.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 1eb0aca: Serato-style player on the home disc in `src/player.ts`. The platter drives the playhead through the worklet (grab holds, drag reverses, release spins back up). Play and pause wind the platter up or down; next and previous change track. The player is hidden until the playlist has a track, and fetches `/api/playlist` fresh with a decode timeout (4f2889e).
+- `/admin` is a vanilla-DOM mini CMS (`src/admin/main.ts`, bundled by `vite.admin.config.ts` to `public/admin-app.js`, gitignored). `api/admin.ts` is one function dispatched by `?a=`: login, logout, state, upload (Vercel Blob client-upload token), add, update, reorder, delete. Sessions are an HMAC-signed HttpOnly SameSite=Strict cookie (12 h) from `ADMIN_PASSWORD`; login is rate limited (5 failures per client and 30 overall per 15 minutes); same-origin JSON only.
+- Blob store `soundsystems-media` is shared by preview and production. 5f677d1 replaced overwriting `playlist.json` with immutable snapshots under `playlists/` (newest wins via `list()`, last 5 kept) after eventual consistency lost quick consecutive edits.
+- Limits: audio 15 MB (mp3, m4a, aac, wav, ogg), art 2 MB (jpg, png, webp), 50 tracks. `/admin` is `noindex, nofollow` and `no-store`.
+
+## 0.7.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- eefbc16: lazy Web Audio scratch engine (`src/sound.ts`, `src/sound-engine.ts`): an AudioWorklet scrub deck driven by platter velocity, a synthesized vocal stab, and surface noise, behind a speaker toggle under each disc. The engine and worklet are code-split and load on first use; the toggle unlocks audio on iOS and sets `navigator.audioSession.type`.
+- Fixed-light reflections on both discs. a33b35f replaced the rotating highlight with one fixed reflection: the rainbow ring counter-rotates by the full spin (it used -0.9, which drifted 10%), and the rotation-linked shimmer on the 404 disc was removed.
+
+## 0.6.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 57ea277: 404 page as a skipping disc (a stuttering CD, `data-cd-skip` handled in `cd-drag.ts`).
+- 2530a67: replaced by a sad smiley disc in a deep red to black gradient, `404` in Geist Mono below and a back to side a link. The static `404.html` is prerendered for one path, so it does not echo the requested path. Unknown paths and `/work/*` render it with a real 404 status and `noindex`.
+
+## 0.5.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- ba64e83 (cherry-picked to main, with 7e0e6c9 repairing `vercel.json`): canonical, og, twitter, JSON-LD, `sitemap.xml`, `robots.txt` and the Vite html origin now use `https://sndsys.co`. Permanent (308) host redirects in `vercel.json` send `soundsys.co`, `www.soundsys.co` and `www.sndsys.co` to `https://sndsys.co/:path`, keeping path and query. Contact email stays `j@soundsys.co`. http to https is handled by Vercel; it could not be tested from the build box.
+
+## 0.4.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 98e74af: lowercase titles and descriptions, canonical links, Open Graph and Twitter tags, Organization JSON-LD, `robots.txt`, `sitemap.xml` (home and stack), icon set (favicon.svg/ico, apple-touch-icon, 192 and 512 icons), `site.webmanifest`, footer github and x with `rel=me`, and `noindex` on the 404 and `/work/*` routes.
+
+## 0.3.1 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 614961e: made the upside-down lower label block of the CD point-symmetric with the top block (CSS and label markup).
+
+## 0.3.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- a90a7c7: renamed the works section to selected works, lowercased the stack heading, and added the connect card with github and x.
+- e51bb3b and 089143a: connect modal redesign (centered content, icon buttons, x close) with a solid black backdrop, and a slow idle CD spin blended with drag in `cd-drag.ts`.
+
+## 0.2.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- a90a7c7: fixed the WebKit mobile flip (mirrored back face), made the lower label text upside down, and added `src/cd-drag.ts` pointer drag-to-spin with momentum.
+
+## 0.1.0 - 2026-12-07
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
+
+- 8b96250 to c1f9dc1: Effect UI + Tailwind v4 skeleton, prerendered to static HTML on Vercel. Pinned Node 24 and the pnpm package manager and a frozen-lockfile install (pnpm fails on Node 26).
+- d2f9de9: placeholders and the contact placeholder are build-time gated on `VERCEL_ENV` (`src/env.ts`); `import.meta.env.PROD` is true for every `vite build`, so it cannot be used.
+- 5ee5be2 to 77bd1a5: jewel-case logo and favicon, flip-able CSS 3D services CD, Geist Pixel Grid wordmark and Geist Mono headings, Tracklist renamed Webography, `/stack` page with header link, real tagline on all builds, real project showcase, CD label overflow fix on phones, Geist label text, OG image, github footer link.

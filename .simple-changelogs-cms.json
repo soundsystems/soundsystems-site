@@ -1,0 +1,14 @@
+{
+  "changelogPath": "CMS_CHANGELOG.json",
+  "cmsSurface": {
+    "access": "authenticated-operators",
+    "route": "/admin/changelog"
+  },
+  "guidance": {
+    "backfillStatus": "completed",
+    "version": 2
+  },
+  "newReleaseNoteSurfaceComponents": "minimal-markup",
+  "newReleaseNoteSurfaces": "existing-only",
+  "schemaVersion": 1
+}

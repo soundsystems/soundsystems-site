@@ -21,6 +21,28 @@
       ]
     },
     {
+      "source": "/admin/changelog",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/changelog",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/admin-app.js",
       "headers": [
         {
@@ -33,21 +55,47 @@
   "redirects": [
     {
       "source": "/:path(.*)",
-      "has": [{ "type": "host", "value": "soundsys.co" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "soundsys.co"
+        }
+      ],
       "destination": "https://sndsys.co/:path",
       "permanent": true
     },
     {
       "source": "/:path(.*)",
-      "has": [{ "type": "host", "value": "www.soundsys.co" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "www.soundsys.co"
+        }
+      ],
       "destination": "https://sndsys.co/:path",
       "permanent": true
     },
     {
       "source": "/:path(.*)",
-      "has": [{ "type": "host", "value": "www.sndsys.co" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "www.sndsys.co"
+        }
+      ],
       "destination": "https://sndsys.co/:path",
       "permanent": true
+    }
+  ],
+  "functions": {
+    "api/admin.ts": {
+      "includeFiles": "CMS_CHANGELOG.json"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/admin/changelog",
+      "destination": "/admin.html"
     }
   ]
 }

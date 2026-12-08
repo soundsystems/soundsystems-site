@@ -5,6 +5,8 @@
 // Files and playlist.json live in Vercel Blob; the browser uploads audio
 // straight to Blob (the function body limit is only 4.5MB).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { BlobNotFoundError, del, head, list, put } from "@vercel/blob"
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
@@ -269,6 +271,49 @@ const baseName = (pathname: string) =>
     .replace(/-[A-Za-z0-9]{20,}$/, "")
     .replace(/[_-]+/g, " ")
 
+// ---- operator changelog -----------------------------------------------------
+
+// CMS_CHANGELOG.json is the operator history (see .agents/skills/simple-changelogs-web-cms).
+// It is deliberately NOT bundled into any client file: it is read here, after
+// the session check, and shipped with this function via vercel.json includeFiles.
+type CmsEntry = {
+  id: string
+  date: string
+  version?: string
+  kind: "release" | "backfill"
+  title: string
+  summary: string
+  changes: string[]
+}
+
+const readCmsChangelog = (): { title: string; entries: CmsEntry[] } => {
+  let data: unknown
+  try {
+    data = JSON.parse(readFileSync(join(process.cwd(), "CMS_CHANGELOG.json"), "utf8"))
+  } catch {
+    throw new HttpError(500, "changelog unavailable")
+  }
+  const d = data as { schemaVersion?: unknown; title?: unknown; entries?: unknown }
+  if (d.schemaVersion !== 1 || typeof d.title !== "string" || !Array.isArray(d.entries)) {
+    throw new HttpError(500, "changelog is malformed")
+  }
+  const entries: CmsEntry[] = []
+  for (const raw of d.entries as Record<string, unknown>[]) {
+    const ok =
+      typeof raw?.id === "string" &&
+      typeof raw.date === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(raw.date) &&
+      (raw.kind === "release" || raw.kind === "backfill") &&
+      typeof raw.title === "string" &&
+      typeof raw.summary === "string" &&
+      Array.isArray(raw.changes) &&
+      raw.changes.every((c) => typeof c === "string")
+    if (!ok) throw new HttpError(500, "changelog is malformed")
+    entries.push(raw as unknown as CmsEntry)
+  }
+  return { title: d.title, entries }
+}
+
 // ---- handler ---------------------------------------------------------------
 
 export default async function handler(req: Req, res: Res) {
@@ -277,6 +322,10 @@ export default async function handler(req: Req, res: Res) {
   try {
     const action = String(req.query.a ?? "")
     const method = req.method ?? "GET"
+    if (method === "GET" && action === "changelog") {
+      requireAuth(req)
+      return res.status(200).json(readCmsChangelog())
+    }
     if (method === "GET" && action === "state") {
       requireAuth(req)
       return res.status(200).json({ tracks: (await readTracks()).map(publicView) })

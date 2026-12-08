@@ -47,6 +47,19 @@
       .meta { margin: 0 0 0.5rem; font-size: 0.8rem; color: #9a9a9a; }
       audio { width: 100%; height: 36px; margin-bottom: 0.5rem; }
       .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .tabs { display: flex; gap: 0.25rem; margin: 1rem 0 0; font-family: "Geist Mono", ui-monospace, monospace; font-weight: 700; font-size: 0.9rem; }
+      .tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.9rem; color: #9a9a9a; text-decoration: none; border-radius: 999px; border: 1px solid transparent; }
+      .tabs a:hover, .tabs a:focus-visible { color: #ededed; border-color: rgb(255 255 255 / 0.3); outline: none; }
+      .tabs a[aria-current="page"] { color: #000; background: #ededed; }
+      .log { list-style: none; margin: 1rem 0 0; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.2); }
+      .entry { padding: 1.25rem 0; border-bottom: 1px solid rgb(255 255 255 / 0.2); }
+      .entry-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 0.75rem; font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.8rem; color: #9a9a9a; }
+      .entry-meta .ver { color: #ededed; font-weight: 700; }
+      .entry-meta .tag { border: 1px solid rgb(255 255 255 / 0.25); border-radius: 999px; padding: 0 0.5rem; font-size: 0.7rem; }
+      .entry-title { margin: 0.35rem 0 0.25rem; font-size: 1.05rem; }
+      .entry-summary { margin: 0 0 0.5rem; color: #cfcfcf; }
+      .entry-changes { margin: 0; padding-left: 1.1rem; color: #bdbdbd; font-size: 0.92rem; overflow-wrap: anywhere; }
+      .entry-changes li { margin: 0 0 0.4rem; }
       .empty { margin: 1rem 0; color: #9a9a9a; }
       @media (max-width: 380px) { .row { grid-template-columns: 56px minmax(0, 1fr); } .n { display: none; } }
     </style>

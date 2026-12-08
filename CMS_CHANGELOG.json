@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "title": "CMS Changelog",
+  "entries": [
+    {
+      "id": "2026-12-08-admin-changelog",
+      "date": "2026-12-08",
+      "version": "0.11.0",
+      "kind": "release",
+      "title": "Changelog in the admin",
+      "summary": "Operators can read the site's change history after signing in to /admin, without exposing it publicly.",
+      "changes": [
+        "A new Changelog page at /admin/changelog, linked from the top of /admin next to Playlist. It uses the same password and 12 hour session as the playlist editor.",
+        "The history is served by the admin API only after sign in. Signed out visitors get a 401 from the API and the sign in form on the page, and the text is not in any public file.",
+        "A separate, customer-facing changelog page exists at /changelog on preview deployments only. On sndsys.co it returns the normal 404, is not in the sitemap, and is marked noindex everywhere.",
+        "This history is read-only here: it is updated in the repository (CMS_CHANGELOG.json), not edited from the page."
+      ]
+    },
+    {
+      "id": "2026-12-08-link-range-fx-background",
+      "date": "2026-12-08",
+      "version": "0.10.0",
+      "kind": "backfill",
+      "title": "Link, 33/66 range, FX dials and background playback",
+      "summary": "The decks are easier to chop and screw with, and a playing track now survives a minimized window.",
+      "changes": [
+        "Link (chain button, on by default): both pitch faders move together and scratching either disc moves both. Unlink to run the decks apart; re-linking gives deck B deck A's pitch.",
+        "Pitch range is ±33% by default with a 33/66 toggle for ±66%. Switching keeps the current pitch and clamps it if it no longer fits. Double-tap a fader to reset it.",
+        "Two FX dials sit after the crossfader: reverb or flanger with a dry/wet percentage (0% is off), and a beat length from 1/8 to 8 beats. Beat length follows the track's BPM and the current pitch, so a manual BPM set in /admin changes the FX timing too.",
+        "Playback continues when the page is hidden (minimized window, another tab, locked phone). Title and artwork from the playlist show on the lock screen with play, pause, previous and next, so track titles and art you set in /admin are what visitors see there. Artist shows as 'sound systems'.",
+        "iOS background playback and Safari are not verified. If a phone pauses the audio, the next tap resumes it."
+      ]
+    },
+    {
+      "id": "2026-12-08-two-decks",
+      "date": "2026-12-08",
+      "version": "0.9.0",
+      "kind": "backfill",
+      "title": "Two decks, pitch, crossfader and beat skips",
+      "summary": "The player became a two-deck setup, and /admin gained tools for BPM and clean up.",
+      "changes": [
+        "Deck B plays the same track on a small disc. Each deck has a vertical pitch fader (±8% at the time), a crossfader mixes them, and the skip buttons jump 1/8, 1/4 or 1/2 of a beat on the last deck touched. Resync puts deck B back on deck A.",
+        "BPM is detected in the browser and cached per track URL. A new BPM field on each track row in /admin overrides it (40 to 250). Leave it blank for auto. Detected values for the current tracks: 145, 119, 136 and 88; if beat skips feel off, enter the BPM by hand.",
+        "New 'clean up unused files' button in /admin deletes uploaded audio and art that no track uses and is older than an hour. Run it after removing tracks or replacing art.",
+        "Deck B's label shows the current track's art."
+      ]
+    },
+    {
+      "id": "2026-12-08-playlist-player-admin",
+      "date": "2026-12-08",
+      "version": "0.8.0",
+      "kind": "backfill",
+      "title": "Playlist player and /admin",
+      "summary": "The home disc plays a playlist you manage at /admin.",
+      "changes": [
+        "Sign in at /admin with the admin password. Sessions last 12 hours, and five wrong attempts in 15 minutes locks that device out for a while.",
+        "Add tracks (mp3, m4a, aac, wav or ogg up to 15 MB) with an optional title, add or change art (jpg, png or webp up to 2 MB), reorder with up and down, rename, and delete. Deleting a track removes its file.",
+        "The playlist is stored in Vercel Blob and the same store is used by preview and production, so an edit in /admin changes both. The player stays hidden on the site until there is at least one track.",
+        "Each save writes a new snapshot (the last 5 are kept), which fixed edits made in quick succession overwriting each other.",
+        "/admin is not indexed and is never cached."
+      ]
+    },
+    {
+      "id": "2026-12-08-scratch-sound-fixed-light",
+      "date": "2026-12-08",
+      "version": "0.7.0",
+      "kind": "backfill",
+      "title": "Scratch sound and fixed light",
+      "summary": "Visitors can hear the discs, and the discs catch a steady light.",
+      "changes": [
+        "A speaker toggle under each disc turns on scratch sound. Nothing plays until a visitor taps it. The sound engine loads only when it is first used.",
+        "Both discs show one fixed reflection that stays still while the disc turns, including the 404 disc."
+      ]
+    },
+    {
+      "id": "2026-12-08-sad-404",
+      "date": "2026-12-08",
+      "version": "0.6.0",
+      "kind": "backfill",
+      "title": "Skipping disc, then sad smiley 404",
+      "summary": "Unknown addresses show a designed 404 page.",
+      "changes": [
+        "Any address that is not home or /stack shows the 404 page with a real 404 status and a noindex tag.",
+        "It started as a stuttering 'track 404' disc and the same day became a sad smiley disc in a red to black gradient, with 404 and a 'back to side a' link."
+      ]
+    },
+    {
+      "id": "2026-12-08-domain-sndsys",
+      "date": "2026-12-08",
+      "version": "0.5.0",
+      "kind": "backfill",
+      "title": "Domain moved to sndsys.co",
+      "summary": "sndsys.co is now the main address; the old addresses forward to it.",
+      "changes": [
+        "soundsys.co, www.soundsys.co and www.sndsys.co redirect (308) to https://sndsys.co, keeping the path and query string.",
+        "Canonical links, share tags, structured data, sitemap and robots.txt all point at sndsys.co.",
+        "The contact email stays j@soundsys.co. /admin is now at https://sndsys.co/admin, so sign in again there (the session is per domain)."
+      ]
+    },
+    {
+      "id": "2026-12-08-seo-pass",
+      "date": "2026-12-08",
+      "version": "0.4.0",
+      "kind": "backfill",
+      "title": "SEO pass",
+      "summary": "Shared links and search results show proper previews.",
+      "changes": [
+        "Lowercase titles and descriptions, canonical links, Open Graph and Twitter share tags with a 1200 by 630 image, and Organization structured data.",
+        "robots.txt and sitemap.xml (home and stack only), a full icon set and web manifest, and github and x footer links marked as the site's own profiles.",
+        "404 and unknown /work pages are noindex."
+      ]
+    },
+    {
+      "id": "2026-12-08-symmetric-label",
+      "date": "2026-12-08",
+      "version": "0.3.1",
+      "kind": "backfill",
+      "title": "Symmetric disc label",
+      "summary": "The back of the CD label reads as a mirror of the front.",
+      "changes": [
+        "The upside-down lower label text on the services CD is now point-symmetric with the top block. Visual only; nothing to do in /admin."
+      ]
+    },
+    {
+      "id": "2026-12-08-renames-connect-idle-spin",
+      "date": "2026-12-08",
+      "version": "0.3.0",
+      "kind": "backfill",
+      "title": "Renames, connect modal and idle spin",
+      "summary": "Small naming changes and a new connect card.",
+      "changes": [
+        "The works list heading is now 'selected works' and the stack heading is lowercase.",
+        "The connect card opens a centered modal with github and x buttons and a solid black backdrop.",
+        "The services CD spins slowly on its own and blends with dragging."
+      ]
+    },
+    {
+      "id": "2026-12-08-cd-flip-drag-spin",
+      "date": "2026-12-08",
+      "version": "0.2.0",
+      "kind": "backfill",
+      "title": "CD flip fix and drag to spin",
+      "summary": "The services CD works on phones and can be spun by hand.",
+      "changes": [
+        "Fixed the back of the CD showing mirrored on iPhone and other WebKit browsers.",
+        "Dragging the CD spins it with momentum; this is the same platter that later drives the player.",
+        "The lower label text on the back reads upside down like a real disc."
+      ]
+    },
+    {
+      "id": "2026-12-07-initial-site",
+      "date": "2026-12-07",
+      "version": "0.1.0",
+      "kind": "backfill",
+      "title": "Initial site",
+      "summary": "The first version of the sound systems site.",
+      "changes": [
+        "Static pages at / and /stack on Vercel (Effect UI, Tailwind, prerendered). Production uses Node 24 and a frozen lockfile install.",
+        "Placeholder content is shown on preview deployments only and hidden on production, decided at build time from VERCEL_ENV. The same rule now gates /changelog.",
+        "Wordmark in Geist Pixel Grid, a flip-able services CD, a jewel-case logo and favicon, an OG image, a real selected works list, the contact email and github link."
+      ]
+    }
+  ]
+}

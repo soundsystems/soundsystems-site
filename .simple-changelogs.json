@@ -1,0 +1,23 @@
+{
+  "developerChangelog": "required",
+  "distribution": "web-cms",
+  "guidance": {
+    "backfillStatus": "completed",
+    "version": 26
+  },
+  "majorReleaseNaming": "named",
+  "newReleaseNoteSurfaceComponents": "minimal-markup",
+  "newReleaseNoteSurfaces": "existing-only",
+  "publicVersioning": {
+    "major": "ask",
+    "minor": "ask",
+    "patch": "ask",
+    "suggestWhenAsking": true
+  },
+  "releaseNoteEnvironmentScope": "non-production",
+  "releaseNoteGrouping": "product-areas",
+  "releaseNoteLinks": "disabled",
+  "releaseTags": "v{version}",
+  "schemaVersion": 1,
+  "signatures": "agent-and-timestamp"
+}

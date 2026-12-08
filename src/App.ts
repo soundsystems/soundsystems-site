@@ -3,6 +3,8 @@ import { Dialog } from "@effect/ui-kit"
 import { Html, HtmlHead } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
+import { releases } from "./changelog.ts"
+import { showChangelog } from "./env.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -45,6 +47,7 @@ const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "sound systems | design & engineering studio",
     Stack: () => "stack | sound systems",
+    Changelog: () => (showChangelog ? "changelog | sound systems" : "not found | sound systems"),
     Work: () => "not found | sound systems",
     NotFound: () => "not found | sound systems"
   })
@@ -499,6 +502,25 @@ const StackPage = AppDef.fragment((h) =>
   )
 )
 
+// Preview and local builds only (showChangelog). Text comes from CHANGELOG.md.
+const ChangelogPage = AppDef.fragment((h) =>
+  h.div.class("changelog").children(
+    h.h1.class("mb-4 section-heading").children("changelog"),
+    h.p.class("changelog-note font-mono").children("preview only. not part of the live site."),
+    releases.map((release) =>
+      h.section.key(release.version).class("changelog-release border-t").children(
+        h.h2.class("changelog-head font-mono").children(
+          h.span.class("changelog-version").children(release.version),
+          h.time.attr("datetime", release.date).class("changelog-date").children(release.date)
+        ),
+        h.ul.class("changelog-list").children(
+          release.changes.map((change, i) => h.li.key(String(i)).children(change))
+        )
+      )
+    )
+  )
+)
+
 // 404 "skipping disc": a sad-smiley disc in a deep red-to-black gradient. It
 // stutters like a scratched CD (see cd-drag.ts, data-cd-skip). No flip.
 // The face is drawn in a 200x200 box: two eyes and a frown, no hub.
@@ -574,20 +596,27 @@ export const App = AppDef.make({
     const url = AppRoute.match(model.route, {
       Home: () => `${siteUrl}/`,
       Stack: () => `${siteUrl}/stack`,
+      Changelog: () => siteUrl,
       Work: () => siteUrl,
       NotFound: () => siteUrl
     })
     const description = AppRoute.match(model.route, {
       Home: () => homeDescription,
       Stack: () => stackDescription,
+      Changelog: () => homeDescription,
       Work: () => homeDescription,
       NotFound: () => homeDescription
     })
-    const isNotFound = model.route._tag === "NotFound" || model.route._tag === "Work"
+    const isNotFound =
+      model.route._tag === "NotFound" ||
+      model.route._tag === "Work" ||
+      (model.route._tag === "Changelog" && !showChangelog)
+    // The changelog page is never indexable, even where it exists.
+    const noindex = isNotFound || model.route._tag === "Changelog"
     return [
       Head.title(title),
       HtmlHead.meta({ name: "description", content: description }),
-      ...(isNotFound
+      ...(noindex
         ? [HtmlHead.meta({ name: "robots", content: "noindex" })]
         : [HtmlHead.link({ rel: "canonical", href: url })]),
       HtmlHead.meta({ property: "og:title", content: title }),
@@ -606,7 +635,7 @@ export const App = AppDef.make({
       HtmlHead.meta({ name: "twitter:title", content: title }),
       HtmlHead.meta({ name: "twitter:description", content: description }),
       HtmlHead.meta({ name: "twitter:image", content: `${siteUrl}/og-image.png` }),
-      ...(isNotFound ? [] : [HtmlHead.jsonLd(organizationJsonLd)])
+      ...(noindex ? [] : [HtmlHead.jsonLd(organizationJsonLd)])
     ]
   },
   view: (h, { contactOpen, flipped, route }) =>
@@ -616,6 +645,7 @@ export const App = AppDef.make({
         AppRoute.match(route, {
           Home: () => Home(h, flipped),
           Stack: () => StackPage(h),
+          Changelog: () => (showChangelog ? ChangelogPage(h) : NotFound(h, "/changelog")),
           Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })

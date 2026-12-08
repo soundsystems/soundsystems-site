@@ -3,3 +3,7 @@
 // to hide placeholders.
 export const vercelEnv = import.meta.env.VERCEL_ENV ?? "development"
 export const showPlaceholders = vercelEnv !== "production"
+
+// The public changelog page (/changelog) is for previews and local work only.
+// Same build-time signal as the placeholders: it must be false in production.
+export const showChangelog = vercelEnv !== "production"

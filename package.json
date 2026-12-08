@@ -6,12 +6,13 @@
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.0.0",
+  "version": "0.11.0",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",
     "build": "tsc --noEmit && tsc -p api && vite build -c vite.admin.config.ts && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "changelog:check": "bun .agents/skills/simple-changelogs-web-cms/scripts/validate-cms.ts . && bun .agents/skills/simple-changelogs-web-cms/scripts/query.ts check"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
