@@ -2,7 +2,7 @@
 // is a convenience: the API (api/admin.ts) checks the session on every call.
 import { upload } from "@vercel/blob/client"
 
-type Track = { id: string; title: string; url: string; art: string | null; size: number; type: string }
+type Track = { id: string; title: string; url: string; art: string | null; bpm?: number | null; size: number; type: string }
 
 const MB = 1024 * 1024
 const MAX_AUDIO = 15 * MB
@@ -191,6 +191,24 @@ const renderList = () => {
           })
         }
       })
+      const bpm = el("input", {
+        class: "field bpm",
+        type: "number",
+        inputmode: "decimal",
+        min: 40,
+        max: 250,
+        step: 0.01,
+        placeholder: "auto",
+        value: t.bpm ?? "",
+        "aria-label": `bpm of track ${i + 1} (blank = auto detect)`,
+        onchange: (e) => {
+          const raw = (e.target as HTMLInputElement).value.trim()
+          void run(async () => {
+            tracks = (await api<{ tracks: Track[] }>("update", { id: t.id, bpm: raw === "" ? null : Number(raw) })).tracks
+            say(raw === "" ? "bpm set to auto" : "bpm saved")
+          })
+        }
+      })
       const artInput = el("input", {
         type: "file",
         accept: "image/jpeg,image/png,image/webp",
@@ -220,6 +238,7 @@ const renderList = () => {
           "div",
           { class: "main" },
           title,
+          el("label", { class: "bpm-row" }, el("span", {}, "bpm"), bpm, el("span", { class: "hint" }, "blank = auto")),
           el("p", { class: "meta" }, `${mb(t.size)} · ${t.type.replace("audio/", "")}`),
           el("audio", { controls: true, preload: "none", src: t.url }),
           el(

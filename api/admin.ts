@@ -6,7 +6,7 @@
 // straight to Blob (the function body limit is only 4.5MB).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { BlobNotFoundError, del, head, put } from "@vercel/blob"
+import { BlobNotFoundError, del, head, list, put } from "@vercel/blob"
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
 
 type Req = IncomingMessage & {
@@ -24,6 +24,7 @@ type Track = {
   type: string
   art?: string | null
   artPathname?: string | null
+  bpm?: number | null
   addedAt: number
 }
 
@@ -174,10 +175,35 @@ const login = async (req: Req, res: Res) => {
 
 // ---- playlist storage -------------------------------------------------------
 
+// Each save writes a new immutable snapshot (playlists/<time>-<rand>.json) and
+// readers pick the newest one from list(). Overwriting one fixed pathname is
+// eventually consistent (head/CDN can serve the previous copy for a while), which
+// made quick edits in a row lose each other's changes.
+const SNAP_PREFIX = "playlists/"
+const KEEP_SNAPSHOTS = 5
+
+const listSnapshots = async () => {
+  const out: { pathname: string; url: string }[] = []
+  let cursor: string | undefined
+  do {
+    const page = await list({ prefix: SNAP_PREFIX, limit: 1000, ...(cursor ? { cursor } : {}) })
+    out.push(...page.blobs.map((b) => ({ pathname: b.pathname, url: b.url })))
+    cursor = page.hasMore ? page.cursor : undefined
+  } while (cursor)
+  return out.sort((a, b) => (a.pathname < b.pathname ? 1 : -1))
+}
+
 const readTracks = async (): Promise<Track[]> => {
   try {
-    const h = await head(PLAYLIST)
-    const r = await fetch(`${h.url}?v=${h.uploadedAt.getTime()}`, { cache: "no-store" })
+    const [latest] = await listSnapshots()
+    let url: string
+    if (latest) url = latest.url
+    else {
+      const h = await head(PLAYLIST) // legacy single-file playlist
+      url = `${h.url}?v=${h.uploadedAt.getTime()}`
+    }
+    const r = await fetch(url, { cache: "no-store" })
+    if (!r.ok) throw new Error("read failed")
     const data = (await r.json()) as { tracks?: Track[] }
     return Array.isArray(data.tracks) ? data.tracks : []
   } catch (e) {
@@ -187,13 +213,20 @@ const readTracks = async (): Promise<Track[]> => {
 }
 
 const writeTracks = async (tracks: Track[]) => {
-  await put(PLAYLIST, JSON.stringify({ version: 1, updatedAt: Date.now(), tracks }), {
+  const stamp = String(Date.now()).padStart(15, "0")
+  const rand = Math.random().toString(36).slice(2, 8)
+  await put(`${SNAP_PREFIX}${stamp}-${rand}.json`, JSON.stringify({ version: 1, updatedAt: Date.now(), tracks }), {
     access: "public",
-    allowOverwrite: true,
     addRandomSuffix: false,
     contentType: "application/json",
-    cacheControlMaxAge: 60
+    cacheControlMaxAge: 31536000
   })
+  // prune old snapshots and the legacy file; failures here are harmless
+  try {
+    const old = (await listSnapshots()).slice(KEEP_SNAPSHOTS).map((b) => b.url)
+    if (old.length) await del(old)
+    await del(PLAYLIST).catch(() => {})
+  } catch {}
 }
 
 const publicView = (t: Track) => ({
@@ -201,6 +234,7 @@ const publicView = (t: Track) => ({
   title: t.title,
   url: t.url,
   art: t.art ?? null,
+  bpm: t.bpm ?? null,
   size: t.size,
   type: t.type,
   addedAt: t.addedAt
@@ -302,6 +336,15 @@ export default async function handler(req: Req, res: Res) {
       const t = tracks.find((x) => x.id === body.id)
       if (!t) throw new HttpError(404, "no such track")
       if ("title" in body) t.title = cleanTitle(body.title, t.title)
+      if ("bpm" in body) {
+        const v = body.bpm
+        if (v === null || v === "") t.bpm = null
+        else {
+          const n = Math.round(Number(v) * 100) / 100
+          if (!Number.isFinite(n) || n < 40 || n > 250) throw new HttpError(400, "bpm must be 40 to 250")
+          t.bpm = n
+        }
+      }
       if ("art" in body) {
         const old = t.art
         if (body.art === null) {
