@@ -16,6 +16,23 @@
 
 /* Geist ships no "Geist Pixel Mono", so section headings use Geist Mono Bold
    (geist npm 1.9.2). Headings only: Services, side a/b, Webography, Contact. */
+/* Geist Sans (geist npm 1.9.2). CD label group titles (Bold) and service lines (Regular). */
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Geist Mono";
   src: url("/fonts/GeistMono-Bold.woff2") format("woff2");
@@ -96,6 +113,7 @@ html {
 }
 
 .cd-scene {
+  container-type: size;
   display: block;
   width: min(88vw, 30rem);
   aspect-ratio: 1;
@@ -174,37 +192,55 @@ html {
 .cd-label {
   position: relative;
   z-index: 1;
-  width: 68%;
-  height: 68%;
+  width: 74%;
+  height: 74%;
   border-radius: 50%;
   background: rgb(6 6 6 / 0.9);
   border: 1px solid rgb(255 255 255 / 0.35);
   color: #f2f2f2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   text-align: center;
-  padding: 7% 6% 8%;
+  padding: 0 6%;
   box-sizing: border-box;
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(0.68rem, 2.4vw, 0.9rem);
   line-height: 1.35;
-  container-type: size;
 }
 
-/* Scale type and spacing with the label so the lists fit the circle on small phones. */
-@container (max-width: 260px) {
-  .cd-side,
+/* Scale type with the label so the lists fit the circle on small phones. */
+@container (max-width: 400px) {
   .cd-group {
-    font-size: max(9.5px, 4.9cqw);
-    line-height: 1.25;
+    font-size: 3.1cqw;
+    line-height: 1.08;
   }
   .cd-side {
-    font-size: max(8.5px, 4.2cqw);
+    font-size: 2.8cqw;
   }
   .cd-hole {
     width: 10%;
   }
+}
+
+/* Two halves of the label. Each half is anchored to the label's centre line
+   and grows outward, so its inner edge sits a fixed distance from the hub:
+   hub outer ring (hole radius 6% + 5px of rings) + ~18px clear margin. */
+.cd-half {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cd-half-top {
+  bottom: calc(50% + 6% + 23px);
+  justify-content: flex-end;
+}
+
+.cd-half-bottom {
+  top: calc(50% + 6% + 23px);
+  justify-content: flex-start;
 }
 
 .cd-side {
@@ -231,7 +267,10 @@ html {
 }
 
 .cd-hole {
-  flex: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
   width: 12%;
   aspect-ratio: 1;
   border-radius: 50%;

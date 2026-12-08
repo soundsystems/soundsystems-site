@@ -1,6 +1,6 @@
 import { Head, Router, UiSchema } from "@effect/ui"
 import { Dialog } from "@effect/ui-kit"
-import { Html } from "@effect/ui/html"
+import { Html, HtmlHead } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
 import { Logo } from "./Logo.ts"
@@ -23,6 +23,8 @@ const AppDef = Html.component({
   }),
   message: AppMessage
 })
+
+const siteUrl = "https://soundsys.co"
 
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
@@ -89,24 +91,28 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   return h.div.class("cd-face", back && "cd-back").attr("aria-hidden", hidden ? "true" : "false").children(
     h.div.class("cd-grooves"),
     h.div.class("cd-label").children(
-      h.p.class("cd-side font-mono section-heading").children(`side ${side.toLowerCase()}`),
-      top.map(group),
+      h.div.class("cd-half cd-half-top").children(
+        h.p.class("cd-side font-mono section-heading").children(`side ${side.toLowerCase()}`),
+        top.map(group)
+      ),
       h.span.class("cd-hole").attr("aria-hidden", "true"),
-      bottom.map(group)
+      h.div.class("cd-half cd-half-bottom").children(
+        bottom.map(group)
+      )
     )
   )
 })
 
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
   h.section.class("mb-16 cd-section").children(
-    h.h2.class("mb-6 section-heading").children("Services"),
+    h.h2.class("mb-6 section-heading").children("services"),
     h.button
       .attrs({
         type: "button",
         "aria-pressed": flipped ? "true" : "false",
         "aria-label": flipped
-          ? "Services disc, side B. Flip to side A"
-          : "Services disc, side A. Flip to side B"
+          ? "Services disc, side B. Tap to Flip for Side A"
+          : "Services disc, side A. Tap to Flip for Side B"
       })
       .class("cd-scene")
       .on("click", AppMessage.Flipped())
@@ -117,7 +123,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
         )
       ),
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
-      flipped ? "side b · tap to flip" : "side a · tap to flip"
+      flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"
     )
   )
 )
@@ -185,7 +191,30 @@ export const App = AppDef.make({
       (route) => AppMessage.ChangedRoute({ route })
     )
   ],
-  head: ({ model }) => [Head.title(titleOf(model.route))],
+  head: ({ model }) => {
+    const title = titleOf(model.route)
+    const url = AppRoute.match(model.route, {
+      Home: () => `${siteUrl}/`,
+      Stack: () => `${siteUrl}/stack`,
+      Work: () => siteUrl,
+      NotFound: () => siteUrl
+    })
+    return [
+      Head.title(title),
+      HtmlHead.meta({ property: "og:title", content: title }),
+      HtmlHead.meta({ property: "og:type", content: "website" }),
+      HtmlHead.meta({ property: "og:url", content: url }),
+      HtmlHead.meta({ property: "og:image", content: `${siteUrl}/og-image.png` }),
+      HtmlHead.meta({ property: "og:image:width", content: "1200" }),
+      HtmlHead.meta({ property: "og:image:height", content: "630" }),
+      HtmlHead.meta({
+        property: "og:image:alt",
+        content: "sound systems, with a CD in a clear jewel case"
+      }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:image", content: `${siteUrl}/og-image.png` })
+    ]
+  },
   view: (h, { contactOpen, flipped, route }) =>
     h.div.class("mx-auto max-w-3xl px-6 min-h-screen flex flex-col").children(
       Header(h, contactOpen),
@@ -197,10 +226,17 @@ export const App = AppDef.make({
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
       ),
-      h.footer.class("py-8 font-mono").children(
-        "contact: ",
-        h.a.attr("href", `mailto:${contactEmail}`).class("underline")
-          .children(contactEmail)
+      h.footer.class("flex items-baseline justify-between gap-6 py-8 font-mono whitespace-nowrap").children(
+        h.p.children(
+          "contact: ",
+          h.a.attr("href", `mailto:${contactEmail}`).class("underline")
+            .children(contactEmail)
+        ),
+        h.a.attrs({
+          href: "https://github.com/soundsystems",
+          target: "_blank",
+          rel: "noopener noreferrer"
+        }).class("underline").children("github")
       )
     )
 })
