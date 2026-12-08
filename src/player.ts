@@ -3,7 +3,7 @@
 // playlist comes from /api/playlist (managed at /admin); when it is empty the
 // player UI stays hidden and only the scratch sound is available.
 
-import { setTransport } from "./cd-drag.ts"
+import { setTransport, type Deck } from "./cd-drag.ts"
 import {
   getEngine,
   isSoundOn,
@@ -14,7 +14,7 @@ import {
   unlockAudio
 } from "./sound.ts"
 
-type Track = { id: string; title: string; url: string; art?: string | null }
+type Track = { id: string; title: string; url: string; art?: string | null; bpm?: number | null }
 type Mode = "idle" | "playing" | "paused"
 
 const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
@@ -29,11 +29,65 @@ let loadSeq = 0
 let fetched = false
 let gone = 0
 
-const SPIN_UP = { velocity: 200, rate: 5.5 } // 0 -> 1x in about half a second
+const SPIN_UP_RATE = 5.5 // 0 -> 1x in about half a second
 const WIND_DOWN = { velocity: 0, rate: 2.2, decel: 170 } // 1x -> stop in about a second
 
-const applyTransport = () =>
-  setTransport(mode === "playing" ? SPIN_UP : mode === "paused" ? WIND_DOWN : null)
+// Pitch per deck as a fraction (+0.08 = +8%). Like a turntable's pitch fader
+// it changes the platter speed, so tempo and pitch move together.
+const pitch: Record<Deck, number> = { a: 0, b: 0 }
+
+const applyTransport = () => {
+  for (const d of ["a", "b"] as const) {
+    setTransport(
+      mode === "playing"
+        ? { velocity: 200 * (1 + pitch[d]), rate: SPIN_UP_RATE }
+        : mode === "paused"
+          ? WIND_DOWN
+          : null,
+      d
+    )
+  }
+}
+
+export const getPitch = (d: Deck) => pitch[d]
+export const setPitch = (d: Deck, v: number) => {
+  pitch[d] = Math.max(-0.5, Math.min(0.5, v))
+  applyTransport()
+}
+
+// Tempo of the current track: the manual BPM from /admin, else the detected
+// one (cached per track URL in localStorage).
+const detected = new Map<string, number>()
+export const currentBpm = (): number | null => {
+  const t = tracks[index]
+  if (!t) return null
+  if (typeof t.bpm === "number" && t.bpm > 0) return t.bpm
+  return detected.get(t.url) ?? null
+}
+export const bpmIsManual = () => typeof tracks[index]?.bpm === "number"
+/** The current track is decoded and in the decks. */
+export const trackReady = () => !!getEngine()?.hasTrack() && loadedId === tracks[index]?.id && !loading
+export const currentTrack = () => tracks[index] ?? null
+export const isPlaying = () => mode === "playing"
+
+type Listener = () => void
+const listeners = new Set<Listener>()
+export const onPlayerChange = (fn: Listener) => {
+  listeners.add(fn)
+}
+
+const analyse = async (t: Track, pcm: Int16Array, sr: number) => {
+  if (typeof t.bpm === "number" || detected.has(t.url)) return
+  try {
+    const m = await import("./bpm.ts")
+    const hit = m.cachedBpm(t.url)
+    const bpm = hit ?? m.detectBpm(pcm, sr)
+    if (bpm) {
+      detected.set(t.url, bpm)
+      if (hit === null) m.saveBpm(t.url, bpm)
+    }
+  } catch {}
+}
 
 // Decode to mono Int16 at a low rate so only one small buffer stays resident.
 const withTimeout = <T>(p: Promise<T>, ms: number) =>
@@ -84,6 +138,9 @@ const loadAt = async (i: number): Promise<boolean> => {
     const res = await fetch(t.url)
     if (!res.ok) throw new Error(String(res.status))
     const { pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx)
+    if (seq !== loadSeq) return false
+    // Tempo first: loadTrack hands the samples over to the audio thread.
+    await analyse(t, pcm, sr)
     if (seq !== loadSeq) return false
     eng.loadTrack(pcm, sr)
     eng.onTrackEnded(onEnded)
@@ -173,8 +230,19 @@ const onStep = (d: number) => {
   void startAt((index + d + tracks.length) % tracks.length)
 }
 
+let djLoaded = false
 const syncUi = () => {
   const has = tracks.length > 0
+  document.querySelectorAll<HTMLElement>(".dj").forEach((el) => {
+    if (el.hidden !== !has) el.hidden = !has
+  })
+  if (has && !djLoaded && document.querySelector(".dj")) {
+    // The decks (pitch, crossfader, beat jump) load only when there is music.
+    djLoaded = true
+    void import("./dj.ts").then((m) => m.installDj()).catch(() => {
+      djLoaded = false
+    })
+  }
   document.querySelectorAll<HTMLElement>(".cd-player").forEach((root) => {
     if (root.hidden !== !has) root.hidden = !has
     const play = root.querySelector<HTMLButtonElement>(".cd-play")
@@ -207,6 +275,7 @@ const syncUi = () => {
       art.hidden = !src
     }
   })
+  listeners.forEach((fn) => fn())
 }
 
 const loadPlaylist = async () => {

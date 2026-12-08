@@ -91,8 +91,8 @@ export const loadEngine = (): Promise<Engine | null> => {
   return enginePromise
 }
 
-const onFrame = (f: Parameters<NonNullable<Parameters<typeof setSpinListener>[0]>>[0]) => {
-  engine?.frame(f)
+const onFrame: NonNullable<Parameters<typeof setSpinListener>[0]> = (f, deck) => {
+  engine?.frame(f, deck)
 }
 
 // Keep the context alive while a track is playing even if sound is muted, so

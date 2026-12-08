@@ -1,31 +1,79 @@
-// Drag-to-spin for the services CD. Plain DOM listeners (delegated from the
-// document) so it survives re-renders and route changes. The spin angle is
-// kept here and written to the --cd-spin custom property on .cd-spin.
+// Drag-to-spin platters. Plain DOM listeners (delegated from the document) so
+// they survive re-renders and route changes. Two platters:
+//   "a": the big disc (.cd-scene: the services CD, or the 404 disc)
+//   "b": the second deck's disc (any element with data-platter="b")
+// Each keeps its own angle and speed, written to --cd-spin on its spin layer
+// (.cd-spin or .dj-spin), and both can be dragged at once (multi-touch).
 // A press that moves less than DRAG_THRESHOLD px is a tap and falls through
-// to the button's click handler, which flips the disc.
+// to the element's click handler (the services CD flips).
+
+export type Deck = "a" | "b"
 
 const DRAG_THRESHOLD = 8 // px of pointer travel before a press counts as a drag
 const MAX_VELOCITY = 1440 // deg/s
 const SAMPLE_WINDOW = 100 // ms of recent movement used for release velocity
+// Slow idle rotation: one turn per 50s, always clockwise, linear.
+const IDLE_VELOCITY = 360 / 50 // deg/s
+// How fast the velocity eases back to the idle speed after a fling.
+const RETURN_RATE = 1.1 // 1/s
 
 type Sample = { t: number; a: number }
+// Optional transport override (the player): the speed the platter eases
+// toward when nobody is touching it, and how quickly it gets there (1/s).
+// null means the normal idle spin.
+// decel (deg/s^2) adds a linear brake so a stop finishes instead of trailing off.
+export type Transport = { velocity: number; rate: number; decel?: number }
 
-let angle = 0 // degrees, unbounded
-let dragging = false
-let moved = false
-let pointerId: number | null = null
-let scene: HTMLElement | null = null
-let lastAngle = 0
-let samples: Sample[] = []
+type Platter = {
+  angle: number // degrees, unbounded
+  velocity: number // deg/s
+  prevFrameAngle: number
+  transport: Transport | null
+  dragging: boolean
+  moved: boolean
+  pointerId: number | null
+  scene: HTMLElement | null
+  lastAngle: number
+  samples: Sample[]
+  startX: number
+  startY: number
+}
+
+const mkPlatter = (): Platter => ({
+  angle: 0,
+  velocity: 0,
+  prevFrameAngle: 0,
+  transport: null,
+  dragging: false,
+  moved: false,
+  pointerId: null,
+  scene: null,
+  lastAngle: 0,
+  samples: [],
+  startX: 0,
+  startY: 0
+})
+
+const platters: Record<Deck, Platter> = { a: mkPlatter(), b: mkPlatter() }
+const DECKS: readonly Deck[] = ["a", "b"]
+
 let suppressClick = false
 let raf = 0
+let loopOn = false
+let lastFrame = 0
 
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
-const apply = () => {
-  const spin = document.querySelector<HTMLElement>(".cd-spin")
-  if (spin) spin.style.setProperty("--cd-spin", `${angle.toFixed(2)}deg`)
+const SCENE_SELECTOR = ".cd-scene, [data-platter]"
+const deckOf = (scene: Element): Deck => (scene.getAttribute("data-platter") === "b" ? "b" : "a")
+const sceneOf = (deck: Deck) =>
+  document.querySelector<HTMLElement>(deck === "b" ? '[data-platter="b"]' : ".cd-scene")
+
+const apply = (deck: Deck) => {
+  const scene = platters[deck].scene ?? sceneOf(deck)
+  const spin = scene?.querySelector<HTMLElement>(".cd-spin, .dj-spin")
+  if (spin) spin.style.setProperty("--cd-spin", `${platters[deck].angle.toFixed(2)}deg`)
 }
 
 const pointerAngle = (e: PointerEvent, el: HTMLElement) => {
@@ -38,17 +86,6 @@ const wrap = (d: number) => {
   while (d < -180) d += 360
   return d
 }
-
-// Slow idle rotation: one turn per 50s, always clockwise, linear.
-const IDLE_VELOCITY = 360 / 50 // deg/s
-// How fast the velocity eases back to the idle speed after a fling.
-const RETURN_RATE = 1.1 // 1/s
-
-// Angular velocity of the disc in deg/s. Starts at the idle speed unless
-// reduced motion is on.
-let velocity = 0
-let loopOn = false
-let lastFrame = 0
 
 // 404 "skipping disc": small jerky jumps forward and back with pauses between.
 // Each step is [jump in degrees, pause after it in ms]. One cycle drifts a
@@ -63,13 +100,11 @@ const SKIP_STEPS: ReadonlyArray<readonly [number, number]> = [
   [-6, 300],
   [3, 520]
 ]
-let prevFrameAngle = 0
 let skipIndex = 0
 let skipNextAt = 0
 
 // The 404 disc marks itself with data-cd-skip; the home services disc does not.
-const skipMode = () =>
-  document.querySelector(".cd-scene[data-cd-skip]") !== null
+const skipMode = () => document.querySelector(".cd-scene[data-cd-skip]") !== null
 
 const skipStep = (now: number) => {
   if (reducedMotion() || document.hidden) {
@@ -83,73 +118,102 @@ const skipStep = (now: number) => {
   if (now < skipNextAt) return
   const [jump, pause] = SKIP_STEPS[skipIndex % SKIP_STEPS.length]
   skipIndex++
-  angle += jump
+  platters.a.angle += jump
   skipNextAt = now + pause
-  apply()
+  apply("a")
 }
 
-// Optional transport override (the player): the speed the platter eases
-// toward when nobody is touching it, and how quickly it gets there (1/s).
-// null means the normal idle spin.
-// decel (deg/s^2) adds a linear brake so a stop finishes instead of trailing off.
-type Transport = { velocity: number; rate: number; decel?: number }
-let transport: Transport | null = null
-export const setTransport = (t: Transport | null) => {
-  transport = t
+export const setTransport = (t: Transport | null, deck: Deck = "a") => {
+  platters[deck].transport = t
 }
 
-const idleVelocity = () => {
+const idleVelocity = (p: Platter) => {
   if (document.hidden) return 0
-  if (transport) return transport.velocity
+  if (p.transport) return p.transport.velocity
   return reducedMotion() ? 0 : IDLE_VELOCITY
 }
 
-// Optional per-frame observer of the platter (used by the sound engine).
+/** Current platter speed in deg/s (hand speed is not included). */
+export const platterVelocity = (deck: Deck) => platters[deck].velocity
+export const isHeld = (deck: Deck) => platters[deck].dragging
+
+/** Turn a platter by some degrees (a beat jump) without changing its speed. */
+export const nudgePlatter = (deck: Deck, deg: number) => {
+  const p = platters[deck]
+  p.angle += deg
+  p.prevFrameAngle += deg // not a hand movement: keep omega clean
+  if (!reducedMotion()) apply(deck)
+}
+
+/** Make platter `to` match `from`: same angle and speed. */
+export const matchPlatter = (from: Deck, to: Deck) => {
+  const a = platters[from]
+  const b = platters[to]
+  if (b.dragging) return
+  b.velocity = a.velocity
+  b.angle = a.angle
+  b.prevFrameAngle = a.angle
+  if (!reducedMotion()) apply(to)
+}
+
+// Optional per-frame observer of the platters (used by the sound engine).
 // omega is the signed speed in deg/s (the hand's speed while held, else the
 // platter's own). held: a pointer is down on the disc. driven: the user is
 // moving it or it is coasting from a fling, i.e. more than idle motion.
 export type SpinFrame = { omega: number; held: boolean; driven: boolean; dt: number; now: number }
-type SpinListener = (f: SpinFrame) => void
+type SpinListener = (f: SpinFrame, deck: Deck) => void
 let spinListener: SpinListener | null = null
 export const setSpinListener = (fn: SpinListener | null) => {
   spinListener = fn
+}
+
+// Called when a platter is grabbed (the DJ panel tracks the last touched deck).
+type TouchListener = (deck: Deck) => void
+const touchListeners = new Set<TouchListener>()
+export const onPlatterTouch = (fn: TouchListener) => {
+  touchListeners.add(fn)
+}
+
+const step = (deck: Deck, now: number, dt: number) => {
+  const p = platters[deck]
+  let driven = p.dragging
+  if (!p.dragging) {
+    // Ease toward the idle speed (0 when paused), so momentum blends into
+    // the idle spin with no jump in angle or speed.
+    if (deck === "a" && skipMode()) {
+      // Scratched-CD stutter: discrete jumps, no smooth motion in between.
+      p.velocity = 0
+      skipStep(now)
+    } else {
+      const target = idleVelocity(p)
+      const diff = target - p.velocity
+      let dv = diff * (1 - Math.exp(-(p.transport?.rate ?? RETURN_RATE) * dt))
+      if (p.transport?.decel) {
+        const lin = Math.sign(diff) * Math.min(Math.abs(diff), p.transport.decel * dt)
+        if (Math.abs(lin) > Math.abs(dv)) dv = lin
+      }
+      p.velocity += dv
+      if (Math.abs(p.velocity - target) < 0.05) p.velocity = target
+      if (!reducedMotion()) p.angle += p.velocity * dt
+      driven = Math.abs(p.velocity - target) > 4
+      // Reduced motion: the platter still has a speed (it drives the audio)
+      // but the disc itself stays still.
+      if (!reducedMotion()) apply(deck)
+    }
+  }
+  const prev = p.prevFrameAngle
+  p.prevFrameAngle = p.angle
+  if (spinListener && dt > 0) {
+    const omega = p.dragging ? (p.angle - prev) / dt : p.velocity
+    spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
+  }
 }
 
 const frame = (now: number) => {
   if (!loopOn) return
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000))
   lastFrame = now
-  let driven = dragging
-  if (!dragging) {
-    // Ease toward the idle speed (0 when paused), so momentum blends into
-    // the idle spin with no jump in angle or speed.
-    if (skipMode()) {
-      // Scratched-CD stutter: discrete jumps, no smooth motion in between.
-      velocity = 0
-      skipStep(now)
-    } else {
-      const target = idleVelocity()
-      const diff = target - velocity
-      let dv = diff * (1 - Math.exp(-(transport?.rate ?? RETURN_RATE) * dt))
-      if (transport?.decel) {
-        const lin = Math.sign(diff) * Math.min(Math.abs(diff), transport.decel * dt)
-        if (Math.abs(lin) > Math.abs(dv)) dv = lin
-      }
-      velocity += dv
-      if (Math.abs(velocity - target) < 0.05) velocity = target
-      if (!reducedMotion()) angle += velocity * dt
-      driven = Math.abs(velocity - target) > 4
-      // Reduced motion: the platter still has a speed (it drives the audio)
-      // but the disc itself stays still.
-      if (!reducedMotion()) apply()
-    }
-  }
-  const prevFrameAngle0 = prevFrameAngle
-  prevFrameAngle = angle
-  if (spinListener && dt > 0) {
-    const omega = dragging ? (angle - prevFrameAngle0) / dt : velocity
-    spinListener({ omega, held: dragging, driven, dt, now })
-  }
+  for (const d of DECKS) step(d, now, dt)
   raf = requestAnimationFrame(frame)
 }
 
@@ -171,71 +235,78 @@ const syncLoop = () => {
   else startLoop()
 }
 
+const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.pointerId === id)
+
 const onDown = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && e.button !== 0) return
-  const target = (e.target as Element | null)?.closest?.<HTMLElement>(".cd-scene")
+  const target = (e.target as Element | null)?.closest?.<HTMLElement>(SCENE_SELECTOR)
   if (!target) return
+  const deck = deckOf(target)
+  const p = platters[deck]
+  if (p.dragging) return
   // Grabbing the disc stops any fling; the idle spin pauses while held and
   // comes back after release. The angle itself is untouched, so no jump.
-  velocity = 0
-  scene = target
-  pointerId = e.pointerId
-  dragging = true
-  moved = false
+  p.velocity = 0
+  p.scene = target
+  p.pointerId = e.pointerId
+  p.dragging = true
+  p.moved = false
   suppressClick = false
-  lastAngle = pointerAngle(e, target)
-  samples = [{ t: performance.now(), a: 0 }]
-  startX = e.clientX
-  startY = e.clientY
+  p.lastAngle = pointerAngle(e, target)
+  p.samples = [{ t: performance.now(), a: 0 }]
+  p.startX = e.clientX
+  p.startY = e.clientY
+  touchListeners.forEach((fn) => fn(deck))
 }
 
-let startX = 0
-let startY = 0
-
 const onMove = (e: PointerEvent) => {
-  if (!dragging || e.pointerId !== pointerId || !scene) return
-  if (!moved) {
-    if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD) return
-    moved = true
-    scene.classList.add("is-spinning")
-    try { scene.setPointerCapture(e.pointerId) } catch {}
+  const p = byPointer(e.pointerId)
+  if (!p || !p.scene) return
+  if (!p.moved) {
+    if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD) return
+    p.moved = true
+    p.scene.classList.add("is-spinning")
+    try {
+      p.scene.setPointerCapture(e.pointerId)
+    } catch {}
   }
   if (e.cancelable) e.preventDefault()
-  const a = pointerAngle(e, scene)
-  const d = wrap(a - lastAngle)
-  lastAngle = a
-  angle += d
-  apply()
+  const a = pointerAngle(e, p.scene)
+  const d = wrap(a - p.lastAngle)
+  p.lastAngle = a
+  p.angle += d
+  apply(deckOf(p.scene))
   const now = performance.now()
-  const prev = samples[samples.length - 1]
-  samples.push({ t: now, a: prev.a + d })
-  while (samples.length > 2 && now - samples[0].t > SAMPLE_WINDOW) samples.shift()
+  const prev = p.samples[p.samples.length - 1]
+  p.samples.push({ t: now, a: prev.a + d })
+  while (p.samples.length > 2 && now - p.samples[0].t > SAMPLE_WINDOW) p.samples.shift()
 }
 
 const onUp = (e: PointerEvent) => {
-  if (!dragging || e.pointerId !== pointerId) return
-  dragging = false
-  pointerId = null
-  scene?.classList.remove("is-spinning")
-  if (moved) {
+  const p = byPointer(e.pointerId)
+  if (!p) return
+  p.dragging = false
+  p.pointerId = null
+  p.scene?.classList.remove("is-spinning")
+  if (p.moved) {
     suppressClick = true
     if (e.type !== "pointercancel" && !reducedMotion()) {
-      const first = samples[0]
-      const last = samples[samples.length - 1]
+      const first = p.samples[0]
+      const last = p.samples[p.samples.length - 1]
       const dt = (last.t - first.t) / 1000
       // Ignore stale movement: if the pointer paused before release, no fling.
       const idle = performance.now() - last.t
       if (dt > 0.01 && idle < 80) {
-        velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, (last.a - first.a) / dt))
+        p.velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, (last.a - first.a) / dt))
       }
     }
   }
-  scene = null
+  p.scene = null
 }
 
 const onClick = (e: MouseEvent) => {
   if (!suppressClick) return
-  const target = (e.target as Element | null)?.closest?.(".cd-scene")
+  const target = (e.target as Element | null)?.closest?.(SCENE_SELECTOR)
   if (!target) return
   suppressClick = false
   e.preventDefault()
@@ -251,9 +322,10 @@ export const installCdDrag = () => {
   document.addEventListener("visibilitychange", syncLoop)
   if (typeof matchMedia === "function") {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
-      if (reducedMotion() && !transport) velocity = 0
+      if (!reducedMotion()) return
+      for (const d of DECKS) if (!platters[d].transport) platters[d].velocity = 0
     })
   }
-  velocity = idleVelocity()
+  for (const d of DECKS) platters[d].velocity = idleVelocity(platters[d])
   syncLoop()
 }

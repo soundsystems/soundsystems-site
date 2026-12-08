@@ -246,6 +246,127 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
   )
 )
 
+type H = Parameters<Parameters<typeof AppDef.fragment>[0]>[0]
+
+// Stroke icon (24x24) for the DJ tool row.
+const strokeIcon = (h: H, d: string) =>
+  h.svg
+    .attrs({ viewBox: "0 0 24 24", class: "dj-icon", "aria-hidden": "true" })
+    .children(
+      h.path.attrs({
+        d,
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "1.8",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round"
+      })
+    )
+
+const PitchFader = (h: H, deck: "a" | "b") =>
+  h.div.class("dj-fader").children(
+    h.button
+      .attrs({
+        type: "button",
+        class: "dj-chip",
+        "data-deck": deck,
+        "aria-pressed": deck === "a" ? "true" : "false",
+        "aria-label": `Deck ${deck.toUpperCase()}: aim beat jumps here`,
+        title: `deck ${deck}`
+      })
+      .children(deck),
+    h.span.class("dj-fader-end").attr("aria-hidden", "true").children("\u2212"),
+    h.div.class("dj-fader-track").children(
+      h.input.attrs({
+        type: "range",
+        class: "dj-pitch",
+        "data-deck": deck,
+        min: "-8",
+        max: "8",
+        step: "0.1",
+        value: "0",
+        "aria-label": `Deck ${deck.toUpperCase()} pitch`,
+        "aria-valuetext": "\u00b10.0%",
+        title: `pitch ${deck} (double-tap to reset)`
+      })
+    ),
+    h.span.class("dj-fader-end").attr("aria-hidden", "true").children("+"),
+    h.output.attrs({ class: "dj-pitch-val font-mono", "data-deck": deck }).children("\u00b10.0%")
+  )
+
+// Two decks: A is the big disc above, B (an instant double of the same track)
+// is the small disc here. Hidden until there is a playlist; behaviour lives in
+// src/dj.ts (lazy) and src/cd-drag.ts (the platters).
+const DjPanel = AppDef.fragment((h) =>
+  h.div.attrs({ class: "dj", role: "group", "aria-label": "Decks", hidden: "" }).children(
+    h.div.class("dj-deck-row").children(
+      PitchFader(h, "a"),
+      h.div.class("dj-disc-col").children(
+        h.div
+          .attrs({
+            class: "dj-disc",
+            "data-platter": "b",
+            role: "img",
+            "aria-label": "Deck B, an instant double of deck A. Drag to scratch"
+          })
+          .children(
+            h.div.class("dj-spin").children(
+              h.div.class("dj-vinyl").children(
+                h.div.class("dj-label").children(
+                  h.img.attrs({ class: "dj-label-art", alt: "", hidden: "", width: "64", height: "64", draggable: "false" }),
+                  h.span.class("dj-label-mark").attr("aria-hidden", "true")
+                )
+              )
+            ),
+            h.span.class("dj-light").attr("aria-hidden", "true")
+          ),
+        h.p.class("dj-tempo font-mono").children(
+          h.span.class("dj-tempo-deck").children("a "),
+          h.span.attrs({ class: "dj-bpm", "data-deck": "a" }).children("--.-"),
+          h.span.class("dj-tempo-sep").children(" \u00b7 b "),
+          h.span.attrs({ class: "dj-bpm", "data-deck": "b" }).children("--.-"),
+          h.span.class("dj-tempo-unit").children(" bpm")
+        )
+      ),
+      PitchFader(h, "b")
+    ),
+    h.div.class("dj-xfade-row font-mono").children(
+      h.span.attr("aria-hidden", "true").children("a"),
+      h.input.attrs({
+        type: "range",
+        class: "dj-xfade",
+        min: "0",
+        max: "1",
+        step: "0.01",
+        value: "0",
+        "aria-label": "Crossfader",
+        "aria-valuetext": "deck A",
+        title: "crossfader"
+      }),
+      h.span.attr("aria-hidden", "true").children("b")
+    ),
+    h.div.class("dj-tools").children(
+      h.button
+        .attrs({ type: "button", class: "dj-tool dj-skip-back", "aria-label": "Jump back 1/4 beat", title: "back 1/4 beat", disabled: "" })
+        .children(strokeIcon(h, "M11.5 7l-5 5 5 5M18 7l-5 5 5 5")),
+      h.button
+        .attrs({ type: "button", class: "dj-tool dj-skip-fwd", "aria-label": "Jump forward 1/4 beat", title: "forward 1/4 beat", disabled: "" })
+        .children(strokeIcon(h, "M6 7l5 5-5 5M12.5 7l5 5-5 5")),
+      h.button
+        .attrs({ type: "button", class: "dj-tool dj-interval", "aria-label": "Jump size: 1/4 beat. Tap to change", title: "jump 1/4 beat" })
+        .children(h.span.class("dj-frac font-mono").children("1/4")),
+      h.button
+        .attrs({ type: "button", class: "dj-tool dj-resync", "aria-label": "Resync deck B to deck A", title: "resync b to a", disabled: "" })
+        .children(
+          strokeIcon(
+            h,
+            "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.8 3.4v3.7h-3.7M6.2 20.6v-3.7h3.7"
+          )
+        )
+    )
+  )
+)
+
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
   h.section.class("mb-16 cd-section").children(
     h.h2.class("mb-6 section-heading").children("services"),
@@ -270,7 +391,8 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
       flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"
     ),
-    DiscControls(h, true)
+    DiscControls(h, true),
+    DjPanel(h)
   )
 )
 

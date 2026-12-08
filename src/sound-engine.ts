@@ -1,34 +1,45 @@
 // Scratch + deck audio engine. Loaded lazily, only once sound is turned on.
 //
-// Two "decks" run in one AudioWorklet processor. A deck plays a mono sample
+// Decks run in one AudioWorklet processor. A deck plays a mono sample
 // at a signed, smoothly slewed rate with cubic interpolation, so it can go
 // forward, backward and stand still like a platter under a needle:
 //   - the scratch deck loops one synthesized turn of "record" (a vocal-ish
 //     "ahh" stab and an "ohh" over a quiet bed), generated in code below;
-//   - the track deck plays one decoded track (see player.ts).
+//   - the track node plays one decoded track (see player.ts) with two voices:
+//     deck A and deck B (an "instant double" of the same track), each with its
+//     own platter, mixed by an equal-power crossfader.
 // One revolution is one second and eight tenths, the same as the player's
 // 33 1/3 rpm clock, so rate = degrees per second / 200.
 //
 // All sound is generated here or decoded from files the owner uploads.
 
-export const DEG_PER_SEC_AT_1X = 200
+export { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
+import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 
+// One processor type. A node plays one buffer with one or two voices (two
+// playheads over the same memory: the track node uses voice 0 for deck A and
+// voice 1 for deck B, the "instant double", so the decoded track is held once).
+// Each voice has its own signed, slewed rate and its own stereo output.
 const WORKLET = `
 class Deck extends AudioWorkletProcessor {
   static get parameterDescriptors() {
-    return [{ name: "rate", defaultValue: 0, automationRate: "k-rate" }]
+    return [
+      { name: "rate", defaultValue: 0, automationRate: "k-rate" },
+      { name: "rateB", defaultValue: 0, automationRate: "k-rate" }
+    ]
   }
-  constructor() {
+  constructor(opts) {
     super()
+    const po = (opts && opts.processorOptions) || {}
+    this.nv = po.voices === 2 ? 2 : 1
+    this.v = []
+    for (let i = 0; i < this.nv; i++) this.v.push({ pos: 0, r: 0, ended: false })
     this.buf = null
     this.len = 0
     this.sr = 22050
     this.scale = 1
-    this.pos = 0
     this.loop = false
-    this.r = 0
     this.blocks = 0
-    this.ended = false
     this.port.onmessage = (e) => {
       const d = e.data
       if (d.load) {
@@ -37,14 +48,34 @@ class Deck extends AudioWorkletProcessor {
         this.sr = d.sr
         this.scale = d.load instanceof Int16Array ? 1 / 32768 : 1
         this.loop = !!d.loop
-        this.pos = d.start || 0
-        this.ended = false
+        for (const v of this.v) {
+          v.pos = d.start || 0
+          v.ended = false
+        }
       } else if (d.unload) {
         this.buf = null
         this.len = 0
       } else if (d.seek !== undefined) {
-        this.pos = Math.max(0, Math.min(this.len - 1, d.seek * this.sr))
-        this.ended = false
+        const p = Math.max(0, Math.min(this.len - 1, d.seek * this.sr))
+        for (let i = 0; i < this.nv; i++) {
+          if (d.voice === undefined || d.voice === i) {
+            this.v[i].pos = p
+            this.v[i].ended = false
+          }
+        }
+      } else if (d.skip !== undefined) {
+        const v = this.v[d.voice || 0]
+        if (v && this.len) {
+          v.pos = Math.max(0, Math.min(this.len - 1, v.pos + d.skip * this.sr))
+          v.ended = false
+        }
+      } else if (d.sync) {
+        // Copy voice 0's playhead and speed to voice 1, sample exact.
+        if (this.nv === 2) {
+          this.v[1].pos = this.v[0].pos
+          this.v[1].r = this.v[0].r
+          this.v[1].ended = this.v[0].ended
+        }
       }
     }
   }
@@ -57,37 +88,28 @@ class Deck extends AudioWorkletProcessor {
     }
     return this.buf[i] * this.scale
   }
-  process(_inputs, outputs, params) {
-    const out = outputs[0]
-    const L = out[0]
-    const R = out[1] || L
+  render(v, target, L, R, primary) {
     const n = L.length
-    if (!this.buf) {
-      L.fill(0)
-      if (R !== L) R.fill(0)
-      return true
-    }
-    const target = params.rate[0]
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
     const step = this.sr / sampleRate
     const len = this.len
     for (let i = 0; i < n; i++) {
-      this.r += (target - this.r) * k
-      const r = this.r
-      let p = this.pos + r * step
+      v.r += (target - v.r) * k
+      const r = v.r
+      let p = v.pos + r * step
       if (this.loop) {
         if (p >= len) p -= len
         else if (p < 0) p += len
       } else if (p >= len - 1) {
         p = len - 1
-        if (!this.ended && target > 0) {
-          this.ended = true
-          this.port.postMessage({ ended: true })
+        if (!v.ended && target > 0) {
+          v.ended = true
+          if (primary) this.port.postMessage({ ended: true })
         }
       } else if (p < 0) {
         p = 0
       }
-      this.pos = p
+      v.pos = p
       const i0 = Math.floor(p)
       const f = p - i0
       const y0 = this.at(i0 - 1)
@@ -103,7 +125,24 @@ class Deck extends AudioWorkletProcessor {
       L[i] = s
       if (R !== L) R[i] = s
     }
-    if (++this.blocks % 8 === 0) this.port.postMessage({ t: this.pos / this.sr })
+  }
+  process(_inputs, outputs, params) {
+    for (let vi = 0; vi < this.nv; vi++) {
+      const out = outputs[vi]
+      if (!out || !out[0]) continue
+      const L = out[0]
+      const R = out[1] || L
+      if (!this.buf) {
+        L.fill(0)
+        if (R !== L) R.fill(0)
+        continue
+      }
+      const target = vi === 0 ? params.rate[0] : params.rateB[0]
+      this.render(this.v[vi], target, L, R, vi === 0)
+    }
+    if (this.buf && ++this.blocks % 8 === 0) {
+      this.port.postMessage({ t: this.v.map((v) => v.pos / this.sr) })
+    }
     return true
   }
 }
@@ -228,19 +267,30 @@ const makeNoise = (ctx: BaseAudioContext): AudioBuffer => {
   return buf
 }
 
+export type DeckId = "a" | "b"
+
 export type Engine = {
   ctx: AudioContext
   setEnabled(on: boolean): void
-  /** Feed one disc frame. omega in deg/s. */
-  frame(f: { omega: number; held: boolean; driven: boolean; dt: number }): void
+  /** Feed one platter frame. omega in deg/s. */
+  frame(f: { omega: number; held: boolean; driven: boolean; dt: number }, deck?: DeckId): void
   blip(): void
   hasTrack(): boolean
-  /** Load a mono Int16 sample at sampleRate; resolves once the worklet has it. */
+  /** Load a mono Int16 sample; both decks get it (deck B is an instant double). */
   loadTrack(samples: Int16Array, sampleRate: number): void
   unloadTrack(): void
-  seekTrack(seconds: number): void
+  /** Seek one deck, or both when deck is omitted. */
+  seekTrack(seconds: number, deck?: DeckId): void
+  /** Jump a deck's playhead by seconds (negative = back). */
+  skip(deck: DeckId, seconds: number): void
+  /** Snap deck B's playhead and speed to deck A's, sample exact. */
+  resync(): void
+  /** Crossfader, 0 = all A, 1 = all B (equal power). */
+  setXfade(x: number): void
+  xfadeGains(): { a: number; b: number }
   onTrackEnded(cb: () => void): void
-  trackTime(): number
+  trackTime(deck?: DeckId): number
+  trackDuration(): number
   destroy(): void
 }
 
@@ -252,16 +302,23 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
     URL.revokeObjectURL(url)
   }
 
-  const mkDeck = () =>
-    new AudioWorkletNode(ctx, "deck", { numberOfInputs: 0, outputChannelCount: [2] })
-  const scratch = mkDeck()
-  const track = mkDeck()
+  const scratch = new AudioWorkletNode(ctx, "deck", { numberOfInputs: 0, outputChannelCount: [2] })
+  // One node, two voices over the same decoded track: deck A and deck B.
+  const track = new AudioWorkletNode(ctx, "deck", {
+    numberOfInputs: 0,
+    numberOfOutputs: 2,
+    outputChannelCount: [2, 2],
+    processorOptions: { voices: 2 }
+  })
   const scratchGain = ctx.createGain()
-  const trackGain = ctx.createGain()
+  const gainA = ctx.createGain()
+  const gainB = ctx.createGain()
   scratchGain.gain.value = 0
-  trackGain.gain.value = 0
+  gainA.gain.value = 0
+  gainB.gain.value = 0
   scratch.connect(scratchGain)
-  track.connect(trackGain)
+  track.connect(gainA, 0)
+  track.connect(gainB, 1)
 
   const noiseGain = ctx.createGain()
   noiseGain.gain.value = 0
@@ -286,7 +343,8 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
   const master = ctx.createGain()
   master.gain.value = 0
   scratchGain.connect(lowpass)
-  trackGain.connect(lowpass)
+  gainA.connect(lowpass)
+  gainB.connect(lowpass)
   lowpass.connect(comp)
   noiseGain.connect(comp)
   comp.connect(master).connect(ctx.destination)
@@ -296,19 +354,30 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
   scratch.port.postMessage({ load: loop, sr: SYNTH_SR, loop: true, start: 0 })
 
   const scratchRate = scratch.parameters.get("rate")!
-  const trackRate = track.parameters.get("rate")!
+  const rateA = track.parameters.get("rate")!
+  const rateB = track.parameters.get("rateB")!
   let blipUntil = 0
   let trackLoaded = false
-  let trackPos = 0
+  let trackLen = 0
+  const pos = { a: 0, b: 0 }
   let endedCb: (() => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number; ended?: boolean }
-    if (d.t !== undefined) trackPos = d.t
+    const d = e.data as { t?: number[]; ended?: boolean }
+    if (d.t) {
+      pos.a = d.t[0]
+      pos.b = d.t[1] ?? d.t[0]
+    }
     if (d.ended) endedCb?.()
   }
 
+  // Equal-power crossfader.
+  let xf = 0
+  const xg = () => ({ a: Math.cos((xf * Math.PI) / 2), b: Math.sin((xf * Math.PI) / 2) })
+
   // Smoothed values (per-frame, in JS) feeding the audio params.
-  let rS = 0
+  const rS = { a: 0, b: 0 }
+  const speedOf = { a: 0, b: 0 }
+  const active = { a: false, b: false }
   let lpS = 2500
   let sGain = 0
   let nGain = 0
@@ -318,33 +387,48 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
     setEnabled(on) {
       master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.04)
     },
-    frame({ omega, held, driven, dt }) {
+    frame({ omega, held, driven, dt }, deck = "a") {
       // Smooth the measured speed: pointer events arrive unevenly.
       const tau = trackLoaded ? 0.018 : 0.03
-      rS += (omega / DEG_PER_SEC_AT_1X - rS) * (1 - Math.exp(-dt / tau))
-      if (Math.abs(rS) < 0.0005) rS = 0
-      const speed = Math.abs(rS)
+      let r = rS[deck] + (omega / DEG_PER_SEC_AT_1X - rS[deck]) * (1 - Math.exp(-dt / tau))
+      if (Math.abs(r) < 0.0005) r = 0
+      rS[deck] = r
+      speedOf[deck] = Math.abs(r)
+      active[deck] = held || driven
       const blipping = ctx.currentTime < blipUntil
+      if (deck === "b") {
+        // Deck B only plays the track (it is hidden until there is a playlist).
+        rateB.value = trackLoaded ? r : 0
+        return
+      }
+      const speed = speedOf.a
       if (trackLoaded) {
-        trackRate.value = rS
+        rateA.value = r
         if (!blipping) scratchRate.value = 0
       } else {
-        if (!blipping) scratchRate.value = rS
-        trackRate.value = 0
+        if (!blipping) scratchRate.value = r
+        rateA.value = 0
       }
       const k = 1 - Math.exp(-dt / 0.035)
       // Idle spin is silent; only a hand or a coasting fling makes noise.
       const synthTarget = !trackLoaded && (held || driven) ? Math.min(1, speed / 0.6) ** 0.7 : 0
       sGain += (synthTarget - sGain) * k
       if (!blipping) scratchGain.gain.value = sGain
-      trackGain.gain.value = trackLoaded ? 1 : 0
-      const noiseTarget = held || driven ? Math.min(1, speed / 3) * (trackLoaded ? 0.1 : 0.28) : 0
+      const g = xg()
+      gainA.gain.value = trackLoaded ? g.a : 0
+      gainB.gain.value = trackLoaded ? g.b : 0
+      // Surface noise and brightness follow whichever deck is being worked.
+      const g2 = trackLoaded ? g : { a: 1, b: 0 }
+      const work = Math.max(active.a ? speed * g2.a : 0, active.b ? speedOf.b * g2.b : 0)
+      const anyActive = (active.a && g2.a > 0.05) || (active.b && g2.b > 0.05)
+      const noiseTarget = anyActive ? Math.min(1, work / 3) * (trackLoaded ? 0.1 : 0.28) : 0
       nGain += (noiseTarget - nGain) * k
       noiseGain.gain.value = nGain
-      const lpTarget = 2500 + Math.min(1, speed / 2.2) * 8500
+      const bright = trackLoaded ? Math.max(speed * g2.a, speedOf.b * g2.b) : speed
+      const lpTarget = 2500 + Math.min(1, bright / 2.2) * 8500
       lpS += (lpTarget - lpS) * k
       lowpass.frequency.value = trackLoaded ? Math.max(lpS, 6000) : lpS
-      noiseFilter.frequency.value = 1500 + Math.min(1, speed / 3) * 4500
+      noiseFilter.frequency.value = 1500 + Math.min(1, work / 3) * 4500
     },
     blip() {
       // A tiny confirmation scrub so the toggle feels alive.
@@ -360,23 +444,48 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
     },
     hasTrack: () => trackLoaded,
     loadTrack(samples, sr) {
-      trackPos = 0
+      pos.a = 0
+      pos.b = 0
+      trackLen = samples.length / sr
       track.port.postMessage({ load: samples, sr, loop: false, start: 0 }, [samples.buffer])
       trackLoaded = true
     },
     unloadTrack() {
       track.port.postMessage({ unload: true })
       trackLoaded = false
-      trackPos = 0
+      pos.a = 0
+      pos.b = 0
+      trackLen = 0
     },
-    seekTrack(s) {
-      track.port.postMessage({ seek: s })
-      trackPos = s
+    seekTrack(s, deck) {
+      track.port.postMessage(deck ? { seek: s, voice: deck === "b" ? 1 : 0 } : { seek: s })
+      if (!deck || deck === "a") pos.a = s
+      if (!deck || deck === "b") pos.b = s
     },
+    skip(deck, seconds) {
+      if (!trackLoaded) return
+      track.port.postMessage({ skip: seconds, voice: deck === "b" ? 1 : 0 })
+      pos[deck] = Math.max(0, Math.min(trackLen, pos[deck] + seconds))
+    },
+    resync() {
+      if (!trackLoaded) return
+      track.port.postMessage({ sync: true })
+      pos.b = pos.a
+      rS.b = rS.a
+    },
+    setXfade(x) {
+      xf = Math.max(0, Math.min(1, x))
+      if (!trackLoaded) return
+      const g = xg()
+      gainA.gain.value = g.a
+      gainB.gain.value = g.b
+    },
+    xfadeGains: xg,
     onTrackEnded(cb) {
       endedCb = cb
     },
-    trackTime: () => trackPos,
+    trackTime: (deck = "a") => pos[deck],
+    trackDuration: () => trackLen,
     destroy() {
       try {
         noiseSrc.stop()

@@ -337,7 +337,26 @@ const showApp = async () => {
     barEl,
     statusEl,
     el("h2", { class: "sub" }, "playlist"),
-    el("ol", { id: "list", class: "list" })
+    el("ol", { id: "list", class: "list" }),
+    el(
+      "p",
+      { class: "hint" },
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn gc",
+          onclick: () =>
+            void run(async () => {
+              const r = await api<{ tracks: Track[]; removed: number }>("gc", {})
+              tracks = r.tracks
+              say(r.removed ? `removed ${r.removed} unused file${r.removed === 1 ? "" : "s"}` : "no unused files")
+            })
+        },
+        "clean up unused files"
+      ),
+      " deletes uploads no track uses (older than an hour)."
+    )
   )
   try {
     tracks = (await api<{ tracks: Track[] }>("state")).tracks

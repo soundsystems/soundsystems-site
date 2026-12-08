@@ -369,6 +369,24 @@ export default async function handler(req: Req, res: Res) {
       if (new Set(ids).size !== ids.length) throw new HttpError(400, "bad order")
       tracks.splice(0, tracks.length, ...next)
       await writeTracks(tracks)
+    } else if (action === "gc") {
+      // Remove uploaded files no track points at (failed or abandoned uploads).
+      // Files younger than an hour are left alone in case an upload is mid-flight.
+      const used = new Set(tracks.flatMap((t) => [t.url, t.art ?? ""]).filter(Boolean))
+      const cutoff = Date.now() - 60 * 60 * 1000
+      const orphans: string[] = []
+      for (const prefix of ["audio/", "art/"]) {
+        let cursor: string | undefined
+        do {
+          const page = await list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) })
+          for (const b of page.blobs) {
+            if (!used.has(b.url) && b.uploadedAt.getTime() < cutoff) orphans.push(b.url)
+          }
+          cursor = page.hasMore ? page.cursor : undefined
+        } while (cursor)
+      }
+      if (orphans.length) await del(orphans)
+      return res.status(200).json({ tracks: tracks.map(publicView), removed: orphans.length })
     } else if (action === "delete") {
       const i = tracks.findIndex((x) => x.id === body.id)
       if (i < 0) throw new HttpError(404, "no such track")

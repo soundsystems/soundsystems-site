@@ -773,3 +773,432 @@ html {
 .notfound-back {
   margin-top: 0.75rem;
 }
+
+/* ---- Decks: pitch faders, deck B, crossfader, beat-jump tools ------------
+   Layout: deck A is the big disc above. Below it a compact strip:
+     [pitch A]  [deck B disc + tempo]  [pitch B]
+               [ a ---crossfader--- b ]
+               [  <<   >>   1/4   sync ]
+   Same arrangement at every width; it is ~17rem wide and fits 320px. */
+.dj {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 22rem;
+  margin: 1.25rem auto 0;
+  padding: 1rem 0.75rem 0.5rem;
+  box-sizing: border-box;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  color: #9a9a9a;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dj[hidden] {
+  display: none;
+}
+
+.dj-deck-row {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.dj-fader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.dj-chip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  font: 700 0.75rem/1 "Geist Mono", ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* 44px hit area around the small chip */
+.dj-chip::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+/* Last touched deck: beat jumps go here. */
+.dj-chip.is-target {
+  color: #ededed;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+
+.dj-chip:focus-visible,
+.dj-tool:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
+.dj-fader-end {
+  font: 0.7rem/1 "Geist Mono", ui-monospace, monospace;
+  color: #6d6d6d;
+}
+
+/* Vertical pitch fader. Top is minus, bottom is plus (pull it toward you to
+   speed up, like a Technics deck). A tick marks the centre detent. */
+.dj-fader-track {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 9.5rem;
+}
+
+.dj-fader-track::before,
+.dj-fader-track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+/* centre detent tick */
+.dj-fader-track::before {
+  top: 50%;
+  width: 26px;
+  height: 1px;
+  background: rgb(255 255 255 / 0.35);
+}
+
+/* +/-4% ticks */
+.dj-fader-track::after {
+  top: 25%;
+  width: 14px;
+  height: 50%;
+  border-block: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.dj-pitch {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: ltr;
+  width: 44px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.dj-pitch::-webkit-slider-runnable-track {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dj-pitch::-moz-range-track {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dj-pitch::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 14px;
+  margin-left: -13px;
+  border-radius: 3px;
+  background: linear-gradient(#3a3a3a, #1c1c1c);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 6.5px 0 -5.5px #ededed,
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-pitch::-moz-range-thumb {
+  width: 30px;
+  height: 14px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(#3a3a3a, #1c1c1c);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 6.5px 0 -5.5px #ededed,
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-pitch:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.dj-pitch-val {
+  font-size: 0.68rem;
+  color: #c9c9c9;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dj-disc-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* Deck B platter. The spin layer turns; the light sits outside it and stays
+   fixed on screen (one fixed reflection, same as the big disc). */
+.dj-disc {
+  position: relative;
+  width: min(100%, 10.5rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-disc.is-spinning {
+  cursor: grabbing;
+}
+
+.dj-spin {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  transform: rotate(var(--cd-spin, 0deg));
+}
+
+.dj-vinyl {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 50% 50%, #161616 0 60%, #0b0b0b 61% 100%);
+  box-shadow:
+    0 12px 30px rgb(0 0 0 / 0.55),
+    inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.dj-label {
+  position: relative;
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #262626;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.dj-label-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.dj-label-art[hidden] {
+  display: none;
+}
+
+/* A cue mark on the label so you can see the platter turn. */
+.dj-label-mark {
+  position: absolute;
+  left: 50%;
+  top: 6%;
+  width: 2px;
+  height: 22%;
+  translate: -50% 0;
+  border-radius: 1px;
+  background: #ededed;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+
+/* Spindle */
+.dj-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #d8d8d8;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.5);
+}
+
+.dj-light {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    linear-gradient(125deg, transparent 30%, rgb(255 255 255 / 0.1) 44%, transparent 56%),
+    radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
+}
+
+.dj-disc.is-target .dj-vinyl {
+  box-shadow:
+    0 12px 30px rgb(0 0 0 / 0.55),
+    inset 0 0 0 1px rgb(255 255 255 / 0.18),
+    0 0 0 3px #0a0a0a,
+    0 0 0 4px rgb(255 255 255 / 0.3);
+}
+
+.dj-tempo {
+  margin: 0;
+  font-size: 0.7rem;
+  color: #8a8a8a;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dj-bpm {
+  color: #d6d6d6;
+}
+
+/* Crossfader: a long horizontal fader, a on the left, b on the right. */
+.dj-xfade-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 16rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.dj-xfade {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.dj-xfade::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 0.5px), rgb(255 255 255 / 0.35) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    rgb(255 255 255 / 0.16);
+}
+
+.dj-xfade::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dj-xfade::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 30px;
+  margin-top: -13px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #1c1c1c, #3a3a3a, #1c1c1c);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 7.5px 0 0 -6.5px #ededed,
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-xfade::-moz-range-thumb {
+  width: 16px;
+  height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #1c1c1c, #3a3a3a, #1c1c1c);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-xfade:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.dj-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.dj-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dj-tool:hover:not(:disabled),
+.dj-tool:focus-visible {
+  color: #ededed;
+}
+
+.dj-tool:active:not(:disabled) {
+  color: #fff;
+  background: rgb(255 255 255 / 0.06);
+}
+
+.dj-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.dj-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.dj-frac {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  color: #d6d6d6;
+}
