@@ -226,34 +226,40 @@ const StackPage = AppDef.fragment((h) =>
   )
 )
 
-// 404 "skipping disc": the same CD as the services section, but it stutters
-// like a scratched disc (see cd-drag.ts, data-cd-skip). No flip, no side B.
+// 404 "skipping disc": a sad-smiley disc in a deep red-to-black gradient. It
+// stutters like a scratched CD (see cd-drag.ts, data-cd-skip). No flip.
+// The face is drawn in a 200x200 box: two eyes and a frown, no hub.
+const SadFace = AppDef.fragment((h) =>
+  h.svg
+    .attrs({
+      class: "sad-face",
+      viewBox: "0 0 200 200",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.circle.attrs({ cx: "72", cy: "80", r: "8.5", fill: "currentColor" }),
+      h.circle.attrs({ cx: "128", cy: "80", r: "8.5", fill: "currentColor" }),
+      h.path.attrs({
+        d: "M66 140 Q100 110 134 140",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "8",
+        "stroke-linecap": "round"
+      })
+    )
+)
+
 const SkippingDisc = AppDef.fragment((h) =>
   h.div
     .attrs({
-      class: "cd-scene cd-scene-static",
+      class: "cd-scene cd-scene-static sad-scene",
       "data-cd-skip": "",
       role: "img",
-      "aria-label": "CD label reading track 404, not found"
+      "aria-label": "sad face disc"
     })
     .children(
       h.div.class("cd-spin").children(
-        h.div.class("cd-flip").children(
-          h.div.class("cd-face").children(
-            h.div.class("cd-grooves"),
-            h.div.class("cd-label").children(
-              h.div.class("cd-half cd-half-top").children(
-                h.p.class("cd-group-name cd-404-line").children("track 404")
-              ),
-              h.span.class("cd-hole").attr("aria-hidden", "true"),
-              h.div.class("cd-rot").children(
-                h.div.class("cd-half cd-half-bottom").children(
-                  h.p.class("cd-group-name cd-404-line").children("not found")
-                )
-              )
-            )
-          )
-        )
+        h.div.class("sad-disc").children(SadFace(h))
       )
     )
 )
@@ -261,8 +267,8 @@ const SkippingDisc = AppDef.fragment((h) =>
 // The static 404.html is prerendered for one path, so don't echo the path.
 const NotFound = AppDef.fragment((h, _path: string) =>
   h.div.class("notfound cd-section").children(
-    h.h1.class("sr-only").children("404 not found"),
     SkippingDisc(h),
+    h.h1.class("notfound-code").children("404"),
     h.p.class("notfound-text font-mono").children("nothing here."),
     h.a.attr("href", AppRoute.Home.href()).class("notfound-back font-mono underline")
       .children("back to side a")
