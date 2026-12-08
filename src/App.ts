@@ -3,7 +3,6 @@ import { Dialog } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
-import { showPlaceholders } from "./env.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -50,11 +49,7 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
           dialog.viewport(h.div.class("dialog-viewport")).children(
             dialog.popup(h.div.class("dialog-popup")).children(
               dialog.title(h.h2).class("text-xl font-bold section-heading").children("Contact"),
-              dialog.description(h.p).class("my-4").children(
-                showPlaceholders
-                  ? "Placeholder: the contact form lands here."
-                  : "Email me."
-              ),
+              dialog.description(h.p).class("my-4").children("Email me."),
               h.p.class("my-4").children(
                 h.a.attr("href", `mailto:${contactEmail}`).class("underline")
                   .children(contactEmail)
@@ -130,10 +125,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
 const Home = AppDef.fragment((h, flipped: boolean) =>
   h.div.children(
     h.h1.class("wordmark text-6xl py-16").children("sound systems"),
-    showPlaceholders &&
-      h.p.class("mb-12").children(
-        "Placeholder tagline: design, engineering and commerce for people building things."
-      ),
+    h.p.class("mb-12").children("i build cool things pretty fast."),
     h.section.class("mb-16 projects").children(
       h.h2.class("mb-4 section-heading").children("Webography"),
       h.ol.class("border-t").children(
