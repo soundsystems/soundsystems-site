@@ -29,7 +29,7 @@ const siteUrl = "https://soundsys.co"
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "Sound Systems",
-    Stack: () => "Stack | Sound Systems",
+    Stack: () => "stack | Sound Systems",
     Work: () => "Not found | Sound Systems",
     NotFound: () => "Not found | Sound Systems"
   })
@@ -45,16 +45,28 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
     },
     view: (dialog) =>
       h.span.children(
-        dialog.trigger(h.button.attr("type", "button")).children("Contact"),
+        dialog.trigger(h.button.attr("type", "button")).children("connect"),
         dialog.portal(h.div)?.children(
           dialog.backdrop(h.div.class("dialog-backdrop")),
           dialog.viewport(h.div.class("dialog-viewport")).children(
             dialog.popup(h.div.class("dialog-popup")).children(
-              dialog.title(h.h2).class("text-xl font-bold section-heading").children("Contact"),
+              dialog.title(h.h2).class("text-xl font-bold section-heading").children("connect"),
               dialog.description(h.p).class("my-4").children("Email me."),
-              h.p.class("my-4").children(
+              h.p.class("mt-4").children(
                 h.a.attr("href", `mailto:${contactEmail}`).class("underline")
                   .children(contactEmail)
+              ),
+              h.p.class("mt-3 mb-4 flex gap-6").children(
+                h.a.attrs({
+                  href: "https://github.com/soundsystems",
+                  target: "_blank",
+                  rel: "noopener noreferrer"
+                }).class("underline").children("github"),
+                h.a.attrs({
+                  href: "https://x.com/aisleoneio",
+                  target: "_blank",
+                  rel: "noopener noreferrer"
+                }).class("underline").children("x")
               ),
               dialog.close(h.button.attr("type", "button")).children("Close")
             )
@@ -70,7 +82,7 @@ const Header = AppDef.fragment((h, open: boolean) =>
       .class("block")
       .children(Logo(h)),
     h.nav.attr("aria-label", "site").class("flex items-center gap-6").children(
-      h.a.attr("href", AppRoute.Stack.href()).children("Stack"),
+      h.a.attr("href", AppRoute.Stack.href()).children("stack"),
       ContactDialog(h, open)
     )
   )
@@ -117,9 +129,11 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
       .class("cd-scene")
       .on("click", AppMessage.Flipped())
       .children(
-        h.div.class("cd-flip", flipped && "is-flipped").children(
-          CdFace(h, "A", false, flipped),
-          CdFace(h, "B", true, !flipped)
+        h.div.class("cd-spin").children(
+          h.div.class("cd-flip", flipped && "is-flipped").children(
+            CdFace(h, "A", false, flipped),
+            CdFace(h, "B", true, !flipped)
+          )
         )
       ),
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
@@ -133,7 +147,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
     h.h1.class("wordmark text-6xl py-16").children("sound systems"),
     h.p.class("mb-12").children("i build cool things pretty fast."),
     h.section.class("mb-16 projects").children(
-      h.h2.class("mb-4 section-heading").children("Webography"),
+      h.h2.class("mb-4 section-heading").children("selected works"),
       h.ol.class("border-t").children(
         projects.map((project) =>
           h.li.key(project.name).class("border-b").children(
@@ -158,7 +172,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
 
 const StackPage = AppDef.fragment((h) =>
   h.div.children(
-    h.h1.class("mb-4 section-heading").children("Stack"),
+    h.h1.class("mb-4 section-heading").children("stack"),
     h.ul.class("border-t").children(
       stack.map((name) =>
         h.li.key(name).class("border-b py-3").children(name)

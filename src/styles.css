@@ -122,6 +122,16 @@ html {
   background: transparent;
   perspective: 1400px;
   -webkit-tap-highlight-color: transparent;
+  /* Drags on the disc spin it instead of scrolling; the page still scrolls
+     normally when a touch starts anywhere outside the disc. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.cd-scene.is-spinning {
+  cursor: grabbing;
 }
 
 .cd-scene:focus-visible {
@@ -130,11 +140,23 @@ html {
   border-radius: 50%;
 }
 
+/* Spin layer: drag-to-spin rotates the disc in its own plane (rotateZ).
+   It keeps preserve-3d so the flip inside stays a 3D context. */
+.cd-spin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: rotate(var(--cd-spin, 0deg));
+}
+
 .cd-flip {
   position: relative;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   transition: transform 750ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -171,9 +193,18 @@ html {
     0 18px 50px rgb(0 0 0 / 0.6);
 }
 
-/* The back is pre-rotated so its text reads normally once flipped. */
+/* WebKit (iOS Safari) only honours backface-visibility on an element that
+   has a transform of its own, and only when it sits in a preserve-3d
+   context. Without translateZ(0.01px) the front face stayed visible when
+   flipped and showed up mirrored. So: give the scene and the spin layer
+   preserve-3d, and give both faces a tiny Z translation.
+   The back is pre-rotated so its text reads normally once flipped. */
+.cd-face {
+  transform: translateZ(0.01px);
+}
+
 .cd-back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0.01px);
 }
 
 /* Fine groove lines and a light sweep across the disc. */
@@ -241,6 +272,9 @@ html {
 .cd-half-bottom {
   top: calc(50% + 6% + 23px);
   justify-content: flex-start;
+  /* Upside down, like the lower half of a real record label. Rotating about
+     the block's own centre keeps its box, so the hub clearance is unchanged. */
+  transform: rotate(180deg);
 }
 
 .cd-side {
@@ -287,8 +321,24 @@ html {
   color: #9a9a9a;
 }
 
+/* WebKit paints the away-facing back face even with backface-visibility:
+   hidden, so it shows up mirrored on top of the front. Hide whichever face
+   points away from the viewer, and swap at the moment the flip passes 90deg
+   (about 120ms into the 750ms ease), when the disc is edge-on. */
+.cd-face {
+  transition: visibility 0s linear 120ms;
+}
+
+.cd-flip.is-flipped > .cd-face:not(.cd-back),
+.cd-flip:not(.is-flipped) > .cd-back {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cd-flip {
+    transition: none;
+  }
+  .cd-face {
     transition: none;
   }
 }
