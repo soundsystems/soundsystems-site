@@ -281,9 +281,11 @@ const PitchFader = (h: H, deck: "a" | "b") =>
         type: "range",
         class: "dj-pitch",
         "data-deck": deck,
-        min: "-8",
-        max: "8",
-        step: "0.1",
+        // Fader position -1..1; pitch = range x sign x position^2 (finer
+        // near the middle), in 0.1% steps. See src/dj.ts.
+        min: "-1",
+        max: "1",
+        step: "0.001",
         value: "0",
         "aria-label": `Deck ${deck.toUpperCase()} pitch`,
         "aria-valuetext": "\u00b10.0%",
@@ -292,6 +294,67 @@ const PitchFader = (h: H, deck: "a" | "b") =>
     ),
     h.span.class("dj-fader-end").attr("aria-hidden", "true").children("+"),
     h.output.attrs({ class: "dj-pitch-val font-mono", "data-deck": deck }).children("\u00b10.0%")
+  )
+
+// Round FX dial (CDJ beat-FX style): drag up/down, wheel, arrow keys.
+const Knob = (h: H, cls: string, label: string, value: string, valuetext: string) =>
+  h.div.class(`dj-knob-wrap ${cls}-wrap`).children(
+    h.div
+      .attrs({
+        class: `dj-knob ${cls}`,
+        role: "slider",
+        tabindex: "0",
+        "aria-label": label,
+        "aria-valuemin": "0",
+        "aria-valuemax": cls === "dj-knob-wet" ? "100" : "6",
+        "aria-valuenow": cls === "dj-knob-wet" ? "0" : "3",
+        "aria-valuetext": valuetext,
+        "aria-orientation": "vertical",
+        title: `${label} (drag up/down)`
+      })
+      .children(h.span.class("dj-knob-dot").attr("aria-hidden", "true")),
+    h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children(value)
+  )
+
+const FxRow = (h: H) =>
+  h.div.class("dj-fx-row").children(
+    h.div.class("dj-fx-group").children(
+      h.button
+        .attrs({
+          type: "button",
+          class: "dj-tool dj-link",
+          "aria-pressed": "true",
+          "aria-label": "Link decks: pitch and scratching move both",
+          title: "link decks"
+        })
+        .children(
+          strokeIcon(
+            h,
+            "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+          )
+        ),
+      h.button
+        .attrs({
+          type: "button",
+          class: "dj-tool dj-range font-mono",
+          "aria-pressed": "false",
+          "aria-label": "Pitch range \u00b133%. Tap for \u00b166%",
+          title: "pitch range"
+        })
+        .children("33")
+    ),
+    h.div.class("dj-fx-group").children(
+      h.button
+        .attrs({
+          type: "button",
+          class: "dj-tool dj-fx-type font-mono",
+          "aria-label": "Effect: reverb. Tap for flanger",
+          title: "effect type"
+        })
+        .children("rev"),
+      Knob(h, "dj-knob-wet", "Effect dry/wet", "0%", "0%, off"),
+      Knob(h, "dj-knob-beat", "Effect beat length", "1", "1 beat")
+    )
   )
 
 // Two decks: A is the big disc above, B (an instant double of the same track)
@@ -345,6 +408,7 @@ const DjPanel = AppDef.fragment((h) =>
       }),
       h.span.attr("aria-hidden", "true").children("b")
     ),
+    FxRow(h),
     h.div.class("dj-tools").children(
       h.button
         .attrs({ type: "button", class: "dj-tool dj-skip-back", "aria-label": "Jump back 1/4 beat", title: "back 1/4 beat", disabled: "" })

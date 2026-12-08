@@ -1207,3 +1207,143 @@ html {
   letter-spacing: 0.02em;
   color: #d6d6d6;
 }
+
+/* Link / pitch range | FX type, dry/wet dial, beat dial. ~16rem; fits 320px. */
+.dj-fx-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 17rem;
+}
+
+.dj-fx-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.dj-fx-group + .dj-fx-group {
+  padding-left: 0.75rem;
+  border-left: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.dj-link[aria-pressed="true"] {
+  color: #ededed;
+}
+
+.dj-link[aria-pressed="false"] .dj-icon {
+  opacity: 0.55;
+}
+
+.dj-range,
+.dj-fx-type {
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.dj-range,
+.dj-fx-type {
+  position: relative;
+  color: #d6d6d6;
+}
+
+/* 28px ring inside the 44px hit area; filled when the 66 range is on. */
+.dj-range::before,
+.dj-fx-type::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  z-index: -1;
+}
+
+.dj-range,
+.dj-fx-type {
+  isolation: isolate;
+}
+
+.dj-range[aria-pressed="true"] {
+  color: #0a0a0a;
+}
+
+.dj-range[aria-pressed="true"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.dj-fx-type {
+  text-transform: lowercase;
+}
+
+.dj-fx-type::before {
+  border-radius: 6px;
+  inset: 11px 6px;
+}
+
+.dj-knob-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+}
+
+.dj-knob {
+  --knob: -135deg;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+
+/* The dial itself: 30px, with a 270deg value arc around it. */
+.dj-knob::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: conic-gradient(from -135deg, rgb(255 255 255 / 0.55) 0 calc(var(--knob) + 135deg), rgb(255 255 255 / 0.12) 0 270deg, transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 0 17px, #000 17.5px);
+  mask: radial-gradient(circle, transparent 0 17px, #000 17.5px);
+}
+
+.dj-knob::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #3a3a3a, #161616 70%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), 0 2px 5px rgb(0 0 0 / 0.6);
+}
+
+.dj-knob-dot {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 11px;
+  margin: -11px 0 0 -1px;
+  border-radius: 1px;
+  background: #ededed;
+  transform-origin: 50% 100%;
+  transform: rotate(var(--knob));
+}
+
+.dj-knob:focus-visible::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), 0 0 0 1px rgb(255 255 255 / 0.6);
+}
+
+.dj-knob-val {
+  margin-top: -2px;
+  font-size: 0.65rem;
+  line-height: 1;
+  color: #9a9a9a;
+  white-space: nowrap;
+}

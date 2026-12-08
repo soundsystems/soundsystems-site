@@ -36,7 +36,18 @@ const WIND_DOWN = { velocity: 0, rate: 2.2, decel: 170 } // 1x -> stop in about 
 // it changes the platter speed, so tempo and pitch move together.
 const pitch: Record<Deck, number> = { a: 0, b: 0 }
 
+// While the page is hidden there are no animation frames, so the platter
+// model doesn't run. The audio keeps going on its own clock: hold or ramp the
+// deck rates there (the playhead lives in the audio thread either way).
+const driveHidden = () => {
+  const eng = getEngine()
+  if (!eng || !document.hidden) return
+  if (mode === "playing") eng.driveRates(1 + pitch.a, 1 + pitch.b, 0.12)
+  else eng.driveRates(0, 0, 0.3)
+}
+
 const applyTransport = () => {
+  driveHidden()
   for (const d of ["a", "b"] as const) {
     setTransport(
       mode === "playing"
@@ -51,7 +62,7 @@ const applyTransport = () => {
 
 export const getPitch = (d: Deck) => pitch[d]
 export const setPitch = (d: Deck, v: number) => {
-  pitch[d] = Math.max(-0.5, Math.min(0.5, v))
+  pitch[d] = Math.max(-0.7, Math.min(0.7, v))
   applyTransport()
 }
 
@@ -230,8 +241,47 @@ const onStep = (d: number) => {
   void startAt((index + d + tracks.length) % tracks.length)
 }
 
+// Media Session: lock screen / notification / hardware keys.
+type MS = MediaSession & { setPositionState?: unknown }
+let msTrack = ""
+const syncMediaSession = () => {
+  const ms = (navigator as Navigator & { mediaSession?: MS }).mediaSession
+  if (!ms) return
+  const t = tracks[index]
+  if (t && msTrack !== t.id + (t.art ?? "")) {
+    msTrack = t.id + (t.art ?? "")
+    try {
+      ms.metadata = new MediaMetadata({
+        title: t.title,
+        artist: "sound systems",
+        album: "sndsys.co",
+        artwork: t.art ? [{ src: t.art, sizes: "512x512" }] : [{ src: "/logo-512.png", sizes: "512x512", type: "image/png" }]
+      })
+    } catch {}
+  }
+  ms.playbackState = mode === "playing" ? "playing" : mode === "paused" ? "paused" : "none"
+}
+const installMediaSession = () => {
+  const ms = (navigator as Navigator & { mediaSession?: MS }).mediaSession
+  if (!ms) return
+  const on = (a: MediaSessionAction, fn: () => void) => {
+    try {
+      ms.setActionHandler(a, fn)
+    } catch {}
+  }
+  on("play", () => {
+    if (mode !== "playing") onPlay()
+  })
+  on("pause", () => {
+    if (mode === "playing") onPlay()
+  })
+  on("previoustrack", () => onStep(-1))
+  on("nexttrack", () => onStep(1))
+}
+
 let djLoaded = false
 const syncUi = () => {
+  syncMediaSession()
   const has = tracks.length > 0
   document.querySelectorAll<HTMLElement>(".dj").forEach((el) => {
     if (el.hidden !== !has) el.hidden = !has
@@ -293,6 +343,8 @@ const loadPlaylist = async () => {
 
 export const installPlayer = () => {
   setKeepRunning(() => mode === "playing")
+  installMediaSession()
+  document.addEventListener("visibilitychange", driveHidden)
   onSoundChange(syncUi)
 
   document.addEventListener("click", (e) => {

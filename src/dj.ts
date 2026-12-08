@@ -4,8 +4,17 @@
 // own platter. Pitch faders change platter speed (vinyl style), the
 // crossfader mixes the decks with an equal-power curve, and the tool row jumps
 // the last touched deck by a beat fraction or snaps deck B back onto deck A.
+// Link (on by default) moves both pitch faders together and makes either disc
+// scratch both. Two FX dials (CDJ beat-FX style) drive the master FX bus.
 
-import { matchPlatter, nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
+import {
+  matchPlatter,
+  nudgePlatter,
+  onPlatterTouch,
+  plattersLinked,
+  setPlattersLinked,
+  type Deck
+} from "./cd-drag.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import {
   bpmIsManual,
@@ -18,8 +27,17 @@ import {
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 
-const RANGE = 8 // pitch fader range, +/- percent
-const DETENT = 0.35 // snap to 0 within this many percent
+const RANGES = [33, 66] as const // pitch fader range, +/- percent
+const DETENT = 0.3 // snap to 0 within this many percent
+const BEATS = [
+  { v: 1 / 8, label: "1/8" },
+  { v: 1 / 4, label: "1/4" },
+  { v: 1 / 2, label: "1/2" },
+  { v: 1, label: "1" },
+  { v: 2, label: "2" },
+  { v: 4, label: "4" },
+  { v: 8, label: "8" }
+] as const
 const INTERVALS = [
   { v: 1 / 8, label: "1/8" },
   { v: 1 / 4, label: "1/4" },
@@ -27,6 +45,11 @@ const INTERVALS = [
 ] as const
 
 let iv = 1
+let rangeIx = 0
+const range = () => RANGES[rangeIx]
+let fxType: "reverb" | "flanger" = "reverb"
+let fxWet = 0 // percent
+let fxBeat = 3 // index into BEATS
 let target: Deck = "a"
 let xf = 0
 let installed = false
@@ -38,9 +61,32 @@ export const jumpSeconds = () => {
   return bpm ? (60 / bpm) * INTERVALS[iv].v : 0
 }
 
+// Fader position x in [-1, 1] <-> pitch in percent: pct = R * sign(x) * x^2,
+// so the middle of the fader is fine-grained and the ends are fast.
+const posToPct = (x: number) => {
+  const r = range()
+  const v = Math.round(r * Math.sign(x) * x * x * 10) / 10
+  return Math.abs(v) < DETENT ? 0 : Math.max(-r, Math.min(r, v))
+}
+const pctToPos = (pct: number) => Math.sign(pct) * Math.sqrt(Math.min(1, Math.abs(pct) / range()))
+
+/** Step length in seconds at the playing tempo (deck A, or B when the
+ * crossfader is on B's side). Falls back to 120 BPM. */
+export const fxSeconds = () => {
+  const d: Deck = xf > 0.5 ? "b" : "a"
+  const bpm = (currentBpm() || 120) * (1 + getPitch(d))
+  return (BEATS[fxBeat].v * 60) / bpm
+}
+const applyFx = () => getEngine()?.setFx({ type: fxType, wet: fxWet / 100, seconds: fxSeconds() })
+let fxTimer = 0
+const applyFxSoon = () => {
+  window.clearTimeout(fxTimer)
+  fxTimer = window.setTimeout(applyFx, 120)
+}
+
 const fmtPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "\u2212" : "\u00b1"}${Math.abs(p * 100).toFixed(1)}%`
 
-const sync = () => {
+const sync = (force = false) => {
   const ready = trackReady()
   const bpm = currentBpm()
   const t = currentTrack()
@@ -48,8 +94,8 @@ const sync = () => {
     for (const d of ["a", "b"] as const) {
       const p = getPitch(d)
       const input = root.querySelector<HTMLInputElement>(`.dj-pitch[data-deck="${d}"]`)
-      if (input && document.activeElement !== input) {
-        const v = String(+(p * 100).toFixed(2))
+      if (input && (force || document.activeElement !== input || Math.abs(posToPct(Number(input.value)) - p * 100) > 0.05)) {
+        const v = String(+pctToPos(p * 100).toFixed(3))
         if (input.value !== v) input.value = v
       }
       const out = root.querySelector<HTMLElement>(`.dj-pitch-val[data-deck="${d}"]`)
@@ -86,6 +132,34 @@ const sync = () => {
       if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
       b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
     })
+    const link = root.querySelector<HTMLButtonElement>(".dj-link")
+    if (link) {
+      const on = plattersLinked()
+      link.setAttribute("aria-pressed", on ? "true" : "false")
+      link.title = on ? "decks linked (tap to unlink)" : "decks unlinked (tap to link)"
+    }
+    const rg = root.querySelector<HTMLButtonElement>(".dj-range")
+    if (rg) {
+      const r = String(range())
+      if (rg.textContent !== r) rg.textContent = r
+      rg.setAttribute("aria-pressed", rangeIx === 1 ? "true" : "false")
+      rg.setAttribute("aria-label", `Pitch range \u00b1${r}%. Tap for \u00b1${RANGES[1 - rangeIx]}%`)
+    }
+    const ft = root.querySelector<HTMLButtonElement>(".dj-fx-type")
+    if (ft) {
+      const t = fxType === "reverb" ? "rev" : "flg"
+      if (ft.textContent !== t) ft.textContent = t
+      ft.setAttribute("aria-label", `Effect: ${fxType}. Tap for ${fxType === "reverb" ? "flanger" : "reverb"}`)
+    }
+    setKnob(root.querySelector(".dj-knob-wet"), fxWet / 100, fxWet, `${fxWet}%`, fxWet === 0 ? "0%, off" : `${fxWet}% ${fxType}`)
+    const sec = fxSeconds()
+    setKnob(
+      root.querySelector(".dj-knob-beat"),
+      fxBeat / (BEATS.length - 1),
+      fxBeat,
+      BEATS[fxBeat].label,
+      `${BEATS[fxBeat].label} beat, ${sec < 1 ? `${Math.round(sec * 1000)} ms` : `${sec.toFixed(2)} s`}`
+    )
     const rs = root.querySelector<HTMLButtonElement>(".dj-resync")
     if (rs) rs.disabled = !ready
     const tempo = root.querySelector<HTMLElement>(".dj-tempo")
@@ -100,6 +174,41 @@ const sync = () => {
       art.hidden = !src
     }
   })
+}
+
+const setKnob = (el: HTMLElement | null, frac: number, now: number, shown: string, text: string) => {
+  if (!el) return
+  el.style.setProperty("--knob", `${-135 + 270 * frac}deg`)
+  el.setAttribute("aria-valuenow", String(now))
+  el.setAttribute("aria-valuetext", text)
+  const val = el.parentElement?.querySelector(".dj-knob-val")
+  if (val && val.textContent !== shown) val.textContent = shown
+}
+
+const setWet = (v: number) => {
+  const n = Math.max(0, Math.min(100, Math.round(v)))
+  if (n === fxWet) return
+  fxWet = n
+  applyFx()
+  sync()
+}
+const setBeat = (i: number) => {
+  const n = Math.max(0, Math.min(BEATS.length - 1, Math.round(i)))
+  if (n === fxBeat) return
+  fxBeat = n
+  applyFx()
+  sync()
+}
+const knobStep = (el: HTMLElement, dir: number, big = false) => {
+  if (el.classList.contains("dj-knob-wet")) setWet(fxWet + dir * (big ? 10 : 1))
+  else setBeat(fxBeat + dir)
+}
+
+const setLinked = (on: boolean) => {
+  setPlattersLinked(on)
+  // Re-linking: B takes A's pitch; the decks keep their current offset.
+  if (on) setPitch("b", getPitch("a"))
+  sync()
 }
 
 const setTarget = (d: Deck) => {
@@ -126,15 +235,20 @@ const resync = () => {
   sync()
 }
 
+const setDeckPct = (d: Deck, pct: number) => {
+  const r = range()
+  const v = Math.max(-r, Math.min(r, Math.round(pct * 10) / 10)) / 100
+  setPitch(d, v)
+  if (plattersLinked()) setPitch(d === "a" ? "b" : "a", v)
+}
+
 const onPitchInput = (input: HTMLInputElement) => {
   const d: Deck = input.dataset.deck === "b" ? "b" : "a"
-  let v = Number(input.value)
-  if (!Number.isFinite(v)) v = 0
-  if (Math.abs(v) < DETENT) {
-    v = 0
-    if (input.value !== "0") input.value = "0"
-  }
-  setPitch(d, Math.max(-RANGE, Math.min(RANGE, v)) / 100)
+  let x = Number(input.value)
+  if (!Number.isFinite(x)) x = 0
+  const pct = posToPct(x)
+  if (pct === 0 && input.value !== "0") input.value = "0"
+  setDeckPct(d, pct)
   setTarget(d)
   sync()
 }
@@ -148,12 +262,82 @@ export const installDj = () => {
   if (installed) return
   installed = true
 
+  // Pitch fader keys move in 0.1% steps (1% with PageUp/PageDown), not in
+  // fader-position steps.
+  document.addEventListener("keydown", (e) => {
+    const el = e.target as HTMLElement | null
+    if (el instanceof HTMLInputElement && el.classList.contains("dj-pitch")) {
+      const d: Deck = el.dataset.deck === "b" ? "b" : "a"
+      const k = e.key
+      const step = k === "PageUp" ? 1 : k === "PageDown" ? -1 : k === "ArrowUp" || k === "ArrowRight" ? 0.1 : k === "ArrowDown" || k === "ArrowLeft" ? -0.1 : 0
+      if (!step && k !== "Home" && k !== "End") return
+      e.preventDefault()
+      const cur = getPitch(d) * 100
+      setDeckPct(d, k === "Home" ? -range() : k === "End" ? range() : cur + step)
+      setTarget(d)
+      sync(true)
+      return
+    }
+    if (el?.classList.contains("dj-knob")) {
+      const k = e.key
+      if (el.classList.contains("dj-knob-wet") && (k === "Home" || k === "End")) setWet(k === "Home" ? 0 : 100)
+      else if (el.classList.contains("dj-knob-beat") && (k === "Home" || k === "End")) setBeat(k === "Home" ? 0 : BEATS.length - 1)
+      else if (k === "ArrowUp" || k === "ArrowRight") knobStep(el, 1)
+      else if (k === "ArrowDown" || k === "ArrowLeft") knobStep(el, -1)
+      else if (k === "PageUp") knobStep(el, 1, true)
+      else if (k === "PageDown") knobStep(el, -1, true)
+      else return
+      e.preventDefault()
+    }
+  })
+
+  // Knobs: drag up/down (1.5px per %, 22px per beat step), or the wheel.
+  let drag: { el: HTMLElement; id: number; y: number; start: number } | null = null
+  document.addEventListener("pointerdown", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+    if (!el) return
+    e.preventDefault()
+    el.focus({ preventScroll: true })
+    try {
+      el.setPointerCapture(e.pointerId)
+    } catch {}
+    drag = { el, id: e.pointerId, y: e.clientY, start: el.classList.contains("dj-knob-wet") ? fxWet : fxBeat }
+  })
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return
+    const dy = drag.y - e.clientY
+    if (drag.el.classList.contains("dj-knob-wet")) setWet(drag.start + dy / 1.5)
+    else setBeat(drag.start + dy / 22)
+  })
+  const endDrag = (e: PointerEvent) => {
+    if (drag && e.pointerId === drag.id) drag = null
+  }
+  document.addEventListener("pointerup", endDrag)
+  document.addEventListener("pointercancel", endDrag)
+  let wheelAcc = 0
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+      if (!el) return
+      e.preventDefault()
+      wheelAcc += e.deltaY
+      const n = el.classList.contains("dj-knob-wet") ? 25 : 60
+      while (Math.abs(wheelAcc) >= n) {
+        knobStep(el, wheelAcc > 0 ? -1 : 1, false)
+        wheelAcc -= Math.sign(wheelAcc) * n
+      }
+    },
+    { passive: false }
+  )
+
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLElement | null
     if (el instanceof HTMLInputElement && el.classList.contains("dj-pitch")) onPitchInput(el)
     else if (el instanceof HTMLInputElement && el.classList.contains("dj-xfade")) {
       xf = Math.max(0, Math.min(1, Number(el.value) || 0))
       getEngine()?.setXfade(xf)
+      applyFxSoon()
       el.setAttribute("aria-valuetext", xf < 0.02 ? "deck A" : xf > 0.98 ? "deck B" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`)
     }
   })
@@ -182,8 +366,22 @@ export const installDj = () => {
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest?.<HTMLElement>(".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-chip")
+    const btn = el?.closest?.<HTMLElement>(
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-chip,.dj-link,.dj-range,.dj-fx-type"
+    )
     if (!btn) return
+    if (btn.classList.contains("dj-link")) return setLinked(!plattersLinked())
+    if (btn.classList.contains("dj-range")) {
+      // Same pitch in the new range, clamped if it doesn't fit.
+      rangeIx = 1 - rangeIx
+      for (const d of ["a", "b"] as const) setPitch(d, Math.max(-range(), Math.min(range(), getPitch(d) * 100)) / 100)
+      return sync(true)
+    }
+    if (btn.classList.contains("dj-fx-type")) {
+      fxType = fxType === "reverb" ? "flanger" : "reverb"
+      applyFx()
+      return sync()
+    }
     if (btn.classList.contains("dj-skip-back")) jump(-1)
     else if (btn.classList.contains("dj-skip-fwd")) jump(1)
     else if (btn.classList.contains("dj-interval")) {
@@ -196,9 +394,15 @@ export const installDj = () => {
   onPlatterTouch(setTarget)
   onSoundChange(() => {
     getEngine()?.setXfade(xf)
+    applyFx()
     sync()
   })
-  onPlayerChange(sync)
+  onPlayerChange(() => {
+    applyFxSoon()
+    sync()
+  })
+  setLinked(true)
   getEngine()?.setXfade(xf)
-  sync()
+  applyFx()
+  sync(true)
 }

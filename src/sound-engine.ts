@@ -268,6 +268,35 @@ const makeNoise = (ctx: BaseAudioContext): AudioBuffer => {
 }
 
 export type DeckId = "a" | "b"
+export type FxType = "reverb" | "flanger"
+
+// Reverb impulse: stereo noise with an exponential decay that falls 60 dB over
+// rt60 seconds, darkening as it decays, with a short fade-in. Made in code.
+const makeImpulse = (ctx: BaseAudioContext, rt60: number): AudioBuffer => {
+  const sr = ctx.sampleRate
+  const n = Math.max(1, Math.floor(rt60 * sr))
+  const buf = ctx.createBuffer(2, n, sr)
+  const k = 6.907755 / rt60 // ln(1000): -60 dB at rt60
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c)
+    let lp = 0
+    let energy = 0
+    for (let i = 0; i < n; i++) {
+      const t = i / sr
+      const w = Math.random() * 2 - 1
+      // One-pole lowpass whose cutoff falls over the tail.
+      const a = 0.15 + 0.8 * Math.min(1, t / rt60)
+      lp += (w - lp) * (1 - a)
+      const env = Math.exp(-k * t) * Math.min(1, t / 0.008)
+      const v = lp * env
+      d[i] = v
+      energy += v * v
+    }
+    const g = energy > 0 ? 0.6 / Math.sqrt(energy) : 0
+    for (let i = 0; i < n; i++) d[i] *= g
+  }
+  return buf
+}
 
 export type Engine = {
   ctx: AudioContext
@@ -285,6 +314,15 @@ export type Engine = {
   skip(deck: DeckId, seconds: number): void
   /** Snap deck B's playhead and speed to deck A's, sample exact. */
   resync(): void
+  /** Master FX after the crossfader. wet 0..1 (0 = bypass); seconds = step
+   * length in time (beats x 60 / tempo): reverb decay (RT60) or flanger LFO period. */
+  setFx(fx: { type: FxType; wet: number; seconds: number }): void
+  /** While the page is hidden (no animation frames), hold or ramp the deck
+   * rates on the audio clock. Frames take over again by themselves. */
+  driveRates(a: number, b: number, tau: number): void
+  /** iOS background: send the output through a media element instead of
+   * straight to the speakers (only when a stream destination was given). */
+  setBackgroundRoute(on: boolean): void
   /** Crossfader, 0 = all A, 1 = all B (equal power). */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
@@ -294,7 +332,10 @@ export type Engine = {
   destroy(): void
 }
 
-export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
+export const createEngine = async (
+  ctx: AudioContext,
+  opts: { bgDest?: MediaStreamAudioDestinationNode | null } = {}
+): Promise<Engine> => {
   const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }))
   try {
     await ctx.audioWorklet.addModule(url)
@@ -345,9 +386,89 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
   scratchGain.connect(lowpass)
   gainA.connect(lowpass)
   gainB.connect(lowpass)
-  lowpass.connect(comp)
   noiseGain.connect(comp)
-  comp.connect(master).connect(ctx.destination)
+
+  // ---- Master FX (after the crossfader, so on both decks) ----------------
+  // lowpass -> dry ----------------------------------------------> comp
+  //         -> reverb send -> convolver x2 (crossfaded on change) -> comp
+  //         -> flanger: (x + delay(x, LFO-modulated, feedback)) / 2 -> comp
+  // Equal-power dry/wet; at wet 0 the dry gain is exactly 1 and the wet
+  // branches are disconnected, so the signal path is the plain dry one.
+  const dry = ctx.createGain()
+  lowpass.connect(dry).connect(comp)
+  const revWet = ctx.createGain()
+  revWet.gain.value = 0
+  revWet.connect(comp)
+  const convs = [ctx.createConvolver(), ctx.createConvolver()]
+  const convGains = convs.map((c) => {
+    const g = ctx.createGain()
+    g.gain.value = 0
+    c.connect(g).connect(revWet)
+    return g
+  })
+  let convIdx = 0
+  let revRt = 0
+  const flgWet = ctx.createGain()
+  flgWet.gain.value = 0
+  flgWet.connect(comp)
+  const flgMix = ctx.createGain()
+  flgMix.gain.value = 0.5
+  flgMix.connect(flgWet)
+  const flgDelay = ctx.createDelay(0.05)
+  flgDelay.delayTime.value = 0.0028
+  const flgFb = ctx.createGain()
+  flgFb.gain.value = 0.55
+  flgDelay.connect(flgFb).connect(flgDelay)
+  flgDelay.connect(flgMix)
+  const lfo = ctx.createOscillator()
+  lfo.type = "triangle"
+  lfo.frequency.value = 0.5
+  const lfoDepth = ctx.createGain()
+  lfoDepth.gain.value = 0.0022
+  lfo.connect(lfoDepth).connect(flgDelay.delayTime)
+  lfo.start()
+  let fxType: FxType = "reverb"
+  let fxWet = 0
+  let revOn = false
+  let flgOn = false
+  let offTimer = 0
+  const setBranch = (which: "rev" | "flg", on: boolean) => {
+    if (which === "rev" && on !== revOn) {
+      revOn = on
+      if (on) convs.forEach((c) => lowpass.connect(c))
+      else convs.forEach((c) => lowpass.disconnect(c))
+    }
+    if (which === "flg" && on !== flgOn) {
+      flgOn = on
+      if (on) {
+        lowpass.connect(flgDelay)
+        lowpass.connect(flgMix)
+      } else {
+        lowpass.disconnect(flgDelay)
+        lowpass.disconnect(flgMix)
+      }
+    }
+  }
+  const setReverbTime = (rt: number) => {
+    if (revRt && Math.abs(rt - revRt) / revRt < 0.03) return
+    revRt = rt
+    const t = ctx.currentTime
+    const next = 1 - convIdx
+    convs[next].buffer = makeImpulse(ctx, rt)
+    convGains[convIdx].gain.setTargetAtTime(0, t, 0.03)
+    convGains[next].gain.cancelScheduledValues(t)
+    convGains[next].gain.setTargetAtTime(1, t, 0.03)
+    convIdx = next
+  }
+
+  // Output: straight to the speakers, or (iOS background) through a media
+  // stream that a hidden <audio> element plays.
+  const direct = ctx.createGain()
+  comp.connect(master).connect(direct).connect(ctx.destination)
+  const bgGain = ctx.createGain()
+  bgGain.gain.value = 0
+  if (opts.bgDest) master.connect(bgGain).connect(opts.bgDest)
+  let bgDriven = false
 
   // Synthesize one turn of record and hand it to the scratch deck.
   const loop = makeLoop()
@@ -388,6 +509,18 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
       master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.04)
     },
     frame({ omega, held, driven, dt }, deck = "a") {
+      if (bgDriven) {
+        // Frames are back: drop the audio-clock ramps and continue from the
+        // rates they reached, so there is no step.
+        bgDriven = false
+        const t = ctx.currentTime
+        for (const [k, prm] of [["a", rateA], ["b", rateB]] as const) {
+          const v = prm.value
+          prm.cancelScheduledValues(t)
+          prm.value = v
+          rS[k] = v
+        }
+      }
       // Smooth the measured speed: pointer events arrive unevenly.
       const tau = trackLoaded ? 0.018 : 0.03
       let r = rS[deck] + (omega / DEG_PER_SEC_AT_1X - rS[deck]) * (1 - Math.exp(-dt / tau))
@@ -481,6 +614,51 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
       gainB.gain.value = g.b
     },
     xfadeGains: xg,
+    setFx({ type, wet, seconds }) {
+      const t = ctx.currentTime
+      const w = Math.max(0, Math.min(1, wet))
+      const sec = Math.max(0.05, Math.min(16, seconds))
+      fxType = type
+      fxWet = w
+      window.clearTimeout(offTimer)
+      const dryG = Math.cos((w * Math.PI) / 2)
+      const wetG = Math.sin((w * Math.PI) / 2)
+      // Linear ramps land exactly on the target (bit-exact dry at wet 0).
+      const ramp = (prm: AudioParam, v: number) => {
+        const cur = prm.value
+        prm.cancelScheduledValues(t)
+        prm.setValueAtTime(cur, t)
+        prm.linearRampToValueAtTime(v, t + 0.03)
+      }
+      ramp(dry.gain, w === 0 ? 1 : dryG)
+      if (w > 0) setBranch(type === "reverb" ? "rev" : "flg", true)
+      ramp(revWet.gain, type === "reverb" ? wetG : 0)
+      ramp(flgWet.gain, type === "flanger" ? wetG : 0)
+      if (type === "reverb" || revRt === 0) setReverbTime(Math.max(0.12, Math.min(12, sec)))
+      lfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
+      // Disconnect idle branches once their gain has faded (saves CPU; at
+      // wet 0 the path is exactly the dry one).
+      offTimer = window.setTimeout(() => {
+        if (fxWet === 0 || fxType !== "flanger") setBranch("flg", false)
+        if (fxWet === 0 || fxType !== "reverb") setBranch("rev", false)
+      }, 300)
+    },
+    driveRates(a, b, tau) {
+      bgDriven = true
+      const t = ctx.currentTime
+      for (const [prm, v] of [[rateA, trackLoaded ? a : 0], [rateB, trackLoaded ? b : 0]] as const) {
+        const cur = prm.value
+        prm.cancelScheduledValues(t)
+        prm.setValueAtTime(cur, t)
+        prm.setTargetAtTime(v, t, Math.max(0.005, tau))
+      }
+    },
+    setBackgroundRoute(on) {
+      if (!opts.bgDest) return
+      const t = ctx.currentTime
+      direct.gain.setTargetAtTime(on ? 0 : 1, t, 0.03)
+      bgGain.gain.setTargetAtTime(on ? 1 : 0, t, 0.03)
+    },
     onTrackEnded(cb) {
       endedCb = cb
     },
@@ -489,6 +667,9 @@ export const createEngine = async (ctx: AudioContext): Promise<Engine> => {
     destroy() {
       try {
         noiseSrc.stop()
+      } catch {}
+      try {
+        lfo.stop()
       } catch {}
       scratch.disconnect()
       track.disconnect()

@@ -16,6 +16,35 @@ let engine: Engine | null = null
 let enginePromise: Promise<Engine | null> | null = null
 let failed = false
 
+// iOS: Web Audio alone is cut off when the screen locks or Safari goes to the
+// background. Playing the output through a media element (MediaStream ->
+// hidden <audio>) makes it media playback, which iOS keeps going. Only used
+// while hidden, so scratching in the foreground keeps the direct, low-latency
+// path.
+const isIOS = () =>
+  typeof navigator !== "undefined" &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+let bgDest: MediaStreamAudioDestinationNode | null = null
+let bgEl: HTMLAudioElement | null = null
+const startBgElement = () => {
+  if (!ctx || !isIOS()) return
+  try {
+    if (!bgDest) bgDest = ctx.createMediaStreamDestination()
+    if (!bgEl) {
+      bgEl = document.createElement("audio")
+      bgEl.setAttribute("playsinline", "")
+      bgEl.setAttribute("aria-hidden", "true")
+      bgEl.srcObject = bgDest.stream
+    }
+    // Must start inside a gesture; it plays silence until it is routed to.
+    if (bgEl.paused) void bgEl.play().catch(() => {})
+  } catch {
+    bgDest = null
+    bgEl = null
+  }
+}
+
 const read = () => {
   try {
     return localStorage.getItem(KEY) === "1"
@@ -56,6 +85,7 @@ export const unlockAudio = (): AudioContext | null => {
     ctx = new Ctor({ latencyHint: "interactive" })
   }
   if (ctx.state !== "running") void ctx.resume().catch(() => {})
+  startBgElement()
   try {
     // A silent one-sample buffer completes the iOS unlock.
     const b = ctx.createBuffer(1, 1, 22050)
@@ -73,7 +103,7 @@ export const loadEngine = (): Promise<Engine | null> => {
   if (!ctx) return Promise.resolve(null)
   const c = ctx
   enginePromise = import("./sound-engine.ts")
-    .then((m) => m.createEngine(c))
+    .then((m) => m.createEngine(c, { bgDest }))
     .then((e) => {
       engine = e
       e.setEnabled(wanted)
@@ -162,11 +192,30 @@ export const installSound = () => {
     document.addEventListener(t, unlockOnGesture, true)
   }
 
+  // A playing track keeps playing in the background (minimised window, other
+  // tab, locked phone). Only the scratch-only sound stops when hidden.
   document.addEventListener("visibilitychange", () => {
     if (!ctx) return
-    if (document.hidden) void ctx.suspend().catch(() => {})
-    else if (wanted || keepRunning()) void ctx.resume().catch(() => {})
+    if (document.hidden) {
+      if (keepRunning()) engine?.setBackgroundRoute(true)
+      else void ctx.suspend().catch(() => {})
+    } else {
+      engine?.setBackgroundRoute(false)
+      if (wanted || keepRunning()) void ctx.resume().catch(() => {})
+    }
   })
+  // If the browser suspended or interrupted the context anyway (iOS), the
+  // next tap brings it back.
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      if (ctx && ctx.state !== "running" && (wanted || keepRunning())) {
+        void ctx.resume().catch(() => {})
+        if (bgEl?.paused) void bgEl.play().catch(() => {})
+      }
+    },
+    true
+  )
 
   // The app re-renders on route changes and may recreate the buttons.
   let queued = false
