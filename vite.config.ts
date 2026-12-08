@@ -12,7 +12,7 @@ export default defineConfig({
     tailwindcss(),
     htmlServer({
       entry: "/src/entry.server.ts",
-      origin: "https://soundsys.co"
+      origin: "https://sndsys.co"
     })
   ]
 })

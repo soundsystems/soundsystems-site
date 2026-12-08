@@ -28,6 +28,25 @@
           "value": "noindex"
         }
       ]
+    },
+  "redirects": [
+    {
+      "source": "/:path(.*)",
+      "has": [{ "type": "host", "value": "soundsys.co" }],
+      "destination": "https://sndsys.co/:path",
+      "permanent": true
+    },
+    {
+      "source": "/:path(.*)",
+      "has": [{ "type": "host", "value": "www.soundsys.co" }],
+      "destination": "https://sndsys.co/:path",
+      "permanent": true
+    },
+    {
+      "source": "/:path(.*)",
+      "has": [{ "type": "host", "value": "www.sndsys.co" }],
+      "destination": "https://sndsys.co/:path",
+      "permanent": true
     }
   ]
 }

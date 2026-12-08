@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://soundsys.co/sitemap.xml
+Sitemap: https://sndsys.co/sitemap.xml
