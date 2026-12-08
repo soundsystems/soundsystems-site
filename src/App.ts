@@ -226,13 +226,46 @@ const StackPage = AppDef.fragment((h) =>
   )
 )
 
+// 404 "skipping disc": the same CD as the services section, but it stutters
+// like a scratched disc (see cd-drag.ts, data-cd-skip). No flip, no side B.
+const SkippingDisc = AppDef.fragment((h) =>
+  h.div
+    .attrs({
+      class: "cd-scene cd-scene-static",
+      "data-cd-skip": "",
+      role: "img",
+      "aria-label": "CD label reading track 404, not found"
+    })
+    .children(
+      h.div.class("cd-spin").children(
+        h.div.class("cd-flip").children(
+          h.div.class("cd-face").children(
+            h.div.class("cd-grooves"),
+            h.div.class("cd-label").children(
+              h.div.class("cd-half cd-half-top").children(
+                h.p.class("cd-group-name cd-404-line").children("track 404")
+              ),
+              h.span.class("cd-hole").attr("aria-hidden", "true"),
+              h.div.class("cd-rot").children(
+                h.div.class("cd-half cd-half-bottom").children(
+                  h.p.class("cd-group-name cd-404-line").children("not found")
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+)
+
 // The static 404.html is prerendered for one path, so don't echo the path.
 const NotFound = AppDef.fragment((h, _path: string) =>
-  h.div.children(
-    h.h1.class("text-4xl font-bold py-8").children("404"),
-    h.p.children("nothing here."),
-    h.a.attr("href", AppRoute.Home.href()).class("underline")
-      .children("Home")
+  h.div.class("notfound cd-section").children(
+    h.h1.class("sr-only").children("404 not found"),
+    SkippingDisc(h),
+    h.p.class("notfound-text font-mono").children("nothing here."),
+    h.a.attr("href", AppRoute.Home.href()).class("notfound-back font-mono underline")
+      .children("back to side a")
   )
 )
 

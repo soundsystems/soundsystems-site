@@ -50,6 +50,43 @@ let velocity = 0
 let loopOn = false
 let lastFrame = 0
 
+// 404 "skipping disc": small jerky jumps forward and back with pauses between.
+// Each step is [jump in degrees, pause after it in ms]. One cycle drifts a
+// little forward, like a CD that keeps catching on the same scratch.
+const SKIP_STEPS: ReadonlyArray<readonly [number, number]> = [
+  [9, 420],
+  [-5, 260],
+  [6, 700],
+  [-8, 340],
+  [4, 180],
+  [7, 900],
+  [-6, 300],
+  [3, 520]
+]
+let skipIndex = 0
+let skipNextAt = 0
+
+// The 404 disc marks itself with data-cd-skip; the home services disc does not.
+const skipMode = () =>
+  document.querySelector(".cd-scene[data-cd-skip]") !== null
+
+const skipStep = (now: number) => {
+  if (reducedMotion() || document.hidden) {
+    skipNextAt = 0
+    return
+  }
+  if (skipNextAt === 0) {
+    skipNextAt = now + 500
+    return
+  }
+  if (now < skipNextAt) return
+  const [jump, pause] = SKIP_STEPS[skipIndex % SKIP_STEPS.length]
+  skipIndex++
+  angle += jump
+  skipNextAt = now + pause
+  apply()
+}
+
 const idleVelocity = () =>
   reducedMotion() || document.hidden ? 0 : IDLE_VELOCITY
 
@@ -60,11 +97,17 @@ const frame = (now: number) => {
   if (!dragging) {
     // Ease toward the idle speed (0 when paused), so momentum blends into
     // the idle spin with no jump in angle or speed.
-    const target = idleVelocity()
-    velocity = target + (velocity - target) * Math.exp(-RETURN_RATE * dt)
-    if (Math.abs(velocity - target) < 0.05) velocity = target
-    angle += velocity * dt
-    apply()
+    if (skipMode()) {
+      // Scratched-CD stutter: discrete jumps, no smooth motion in between.
+      velocity = 0
+      skipStep(now)
+    } else {
+      const target = idleVelocity()
+      velocity = target + (velocity - target) * Math.exp(-RETURN_RATE * dt)
+      if (Math.abs(velocity - target) < 0.05) velocity = target
+      angle += velocity * dt
+      apply()
+    }
   }
   raf = requestAnimationFrame(frame)
 }

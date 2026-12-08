@@ -456,3 +456,40 @@ html {
     transition: none;
   }
 }
+
+/* 404 "skipping disc" page. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.notfound {
+  padding-top: 2.5rem;
+  padding-bottom: 2rem;
+}
+
+.cd-scene-static {
+  cursor: grab;
+}
+
+.cd-404-line {
+  font-size: 1.35em;
+  letter-spacing: 0.04em;
+  margin-bottom: 0;
+}
+
+.notfound-text {
+  margin-top: 2rem;
+  color: #ededed;
+}
+
+.notfound-back {
+  margin-top: 0.75rem;
+}
