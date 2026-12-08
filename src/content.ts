@@ -52,3 +52,25 @@ export const sides: ReadonlyArray<{
 ]
 
 export const contactEmail = "j@soundsys.co"
+
+// Tools and software the studio works with, in the order given by the user.
+export const stack: ReadonlyArray<string> = [
+  "SwiftUI",
+  "React Native",
+  "Expo",
+  "Effect",
+  "TypeScript",
+  "Tailwind CSS",
+  "Next.js",
+  "Resend",
+  "Vercel",
+  "T3 Code",
+  "Grok",
+  "Claude",
+  "Codex",
+  "Shopify",
+  "Hermes",
+  "Serato DJ",
+  "Ableton Live",
+  "Logic Pro"
+]

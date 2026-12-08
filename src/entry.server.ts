@@ -13,5 +13,6 @@ export default layerHttp(App, {
 
 export const prerender = [
   AppRoute.Home.href(),
+  AppRoute.Stack.href(),
   AppRoute.NotFound.href({ params: { "*": "404" } })
 ]

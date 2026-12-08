@@ -2,7 +2,7 @@ import { Head, Router, UiSchema } from "@effect/ui"
 import { Dialog } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { contactEmail, projects, sides } from "./content.ts"
+import { contactEmail, projects, sides, stack } from "./content.ts"
 import { showPlaceholders } from "./env.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
@@ -28,6 +28,7 @@ const AppDef = Html.component({
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "Sound Systems",
+    Stack: () => "Stack | Sound Systems",
     Work: () => "Not found | Sound Systems",
     NotFound: () => "Not found | Sound Systems"
   })
@@ -71,7 +72,10 @@ const Header = AppDef.fragment((h, open: boolean) =>
     h.a.attrs({ href: AppRoute.Home.href(), "aria-label": "sound systems home" })
       .class("block")
       .children(Logo(h)),
-    ContactDialog(h, open)
+    h.nav.attr("aria-label", "site").class("flex items-center gap-6").children(
+      h.a.attr("href", AppRoute.Stack.href()).children("Stack"),
+      ContactDialog(h, open)
+    )
   )
 )
 
@@ -154,6 +158,17 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
   )
 )
 
+const StackPage = AppDef.fragment((h) =>
+  h.div.children(
+    h.h1.class("mb-4 section-heading").children("Stack"),
+    h.ul.class("border-t").children(
+      stack.map((name) =>
+        h.li.key(name).class("border-b py-3").children(name)
+      )
+    )
+  )
+)
+
 const NotFound = AppDef.fragment((h, path: string) =>
   h.div.children(
     h.h1.class("text-4xl font-bold py-8").children("404"),
@@ -185,6 +200,7 @@ export const App = AppDef.make({
       h.main.class("grow").children(
         AppRoute.match(route, {
           Home: () => Home(h, flipped),
+          Stack: () => StackPage(h),
           Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
