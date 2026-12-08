@@ -48,7 +48,7 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
           dialog.backdrop(h.div.class("dialog-backdrop")),
           dialog.viewport(h.div.class("dialog-viewport")).children(
             dialog.popup(h.div.class("dialog-popup")).children(
-              dialog.title(h.h2).class("text-xl font-bold").children("Contact"),
+              dialog.title(h.h2).class("text-xl font-bold section-heading").children("Contact"),
               dialog.description(h.p).class("my-4").children(
                 showPlaceholders
                   ? "Placeholder: the contact form lands here."
@@ -90,7 +90,7 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   return h.div.class("cd-face", back && "cd-back").attr("aria-hidden", hidden ? "true" : "false").children(
     h.div.class("cd-grooves"),
     h.div.class("cd-label").children(
-      h.p.class("cd-side font-mono").children(`side ${side.toLowerCase()}`),
+      h.p.class("cd-side font-mono section-heading").children(`side ${side.toLowerCase()}`),
       top.map(group),
       h.span.class("cd-hole").attr("aria-hidden", "true"),
       bottom.map(group)
@@ -100,7 +100,7 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
 
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
   h.section.class("mb-16 cd-section").children(
-    h.h2.class("mb-6").children("Services"),
+    h.h2.class("mb-6 section-heading").children("Services"),
     h.button
       .attrs({
         type: "button",
@@ -131,7 +131,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
         "Placeholder tagline: design, engineering and commerce for people building things."
       ),
     h.section.class("mb-16 projects").children(
-      h.h2.class("mb-4").children("Tracklist"),
+      h.h2.class("mb-4 section-heading").children("Webography"),
       h.ol.class("border-t").children(
         projects.map((project) =>
           h.li.key(project.name).class("border-b").children(

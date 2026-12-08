@@ -22,7 +22,7 @@ export const sides: ReadonlyArray<{
 }> = [
   {
     side: "A",
-    name: "Product & design",
+    name: "Product & Design",
     items: [
       "Product strategy",
       "UX and UI design",

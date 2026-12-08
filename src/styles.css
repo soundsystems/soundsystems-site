@@ -14,6 +14,21 @@
   font-weight: 400;
 }
 
+/* Geist ships no "Geist Pixel Mono", so section headings use Geist Mono Bold
+   (geist npm 1.9.2). Headings only: Services, side a/b, Webography, Contact. */
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+.section-heading {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-weight: 700;
+}
+
 /* Stock Effect UI ships no CSS. Black page, light text, and a centered dialog. */
 html {
   background: #000;
