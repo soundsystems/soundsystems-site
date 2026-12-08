@@ -28,7 +28,8 @@
           "value": "noindex"
         }
       ]
-    },
+    }
+  ],
   "redirects": [
     {
       "source": "/:path(.*)",
