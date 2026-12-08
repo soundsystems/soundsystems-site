@@ -2,7 +2,7 @@ import { Head, Router, UiSchema } from "@effect/ui"
 import { Dialog } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { contactEmail, findProject, projects, sides } from "./content.ts"
+import { contactEmail, projects, sides } from "./content.ts"
 import { showPlaceholders } from "./env.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
@@ -28,8 +28,7 @@ const AppDef = Html.component({
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "Sound Systems",
-    Work: ({ params }) =>
-      `${findProject(params.slug)?.title ?? "Not found"} | Sound Systems`,
+    Work: () => "Not found | Sound Systems",
     NotFound: () => "Not found | Sound Systems"
   })
 
@@ -131,63 +130,29 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
       h.p.class("mb-12").children(
         "Placeholder tagline: design, engineering and commerce for people building things."
       ),
-    showPlaceholders &&
-      h.section.class("mb-16").children(
-        h.h2.class("mb-4").children("Tracklist"),
-        h.ol.class("border-t").children(
-          projects.map((project) =>
-            h.li.key(project.slug).class("border-b").children(
-              h.a.attr(
-                "href",
-                AppRoute.Work.href({ params: { slug: project.slug } })
+    h.section.class("mb-16 projects").children(
+      h.h2.class("mb-4").children("Tracklist"),
+      h.ol.class("border-t").children(
+        projects.map((project) =>
+          h.li.key(project.name).class("border-b").children(
+            h.a.attrs({
+              href: project.url,
+              target: "_blank",
+              rel: "noopener noreferrer"
+            })
+              .class("flex gap-6 py-3")
+              .children(
+                h.span.class("font-mono").children(project.number),
+                h.span.class("grow").children(project.name),
+                h.span.class("font-mono").children(project.year)
               )
-                .class("flex gap-6 py-3")
-                .children(
-                  h.span.class("font-mono").children(project.number),
-                  h.span.class("grow").children(project.title),
-                  h.span.class("font-mono").children(project.year)
-                )
-            )
-          )
-        )
-      ),
-    ServicesCd(h, flipped)
-  )
-)
-
-const WorkPage = AppDef.fragment((h, slug: string) => {
-  const project = findProject(slug)
-  if (project === undefined) return NotFound(h, `/work/${slug}`)
-  const rows: ReadonlyArray<readonly [string, string]> = [
-    ["project", project.title],
-    ["number", project.number],
-    ["type", project.kind],
-    ["year", project.year],
-    ["stack", project.stack],
-    ["timeline", project.timeline],
-    ["outcome", project.outcome]
-  ]
-  return h.div.children(
-    h.a.attr("href", AppRoute.Home.href()).class("font-mono")
-      .children("← tracklist"),
-    h.h1.class("text-4xl font-bold py-8").children(project.title),
-    h.p.class("mb-6").children("Placeholder spec sheet."),
-    h.table.class("font-mono w-full border-collapse").children(
-      h.tbody.children(
-        rows.map(([key, value]) =>
-          h.tr.key(key).class("border-y").children(
-            h.th.class("text-left py-2 pr-6 font-normal w-32").attr(
-              "scope",
-              "row"
-            )
-              .children(key),
-            h.td.class("py-2").children(value)
           )
         )
       )
-    )
+    ),
+    ServicesCd(h, flipped)
   )
-})
+)
 
 const NotFound = AppDef.fragment((h, path: string) =>
   h.div.children(
@@ -220,7 +185,7 @@ export const App = AppDef.make({
       h.main.class("grow").children(
         AppRoute.match(route, {
           Home: () => Home(h, flipped),
-          Work: ({ params }) => WorkPage(h, params.slug),
+          Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
       ),

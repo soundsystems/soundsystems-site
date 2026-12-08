@@ -1,56 +1,19 @@
-// Placeholder work is dummy copy, shown only on preview and local builds.
-import { showPlaceholders } from "./env.ts"
-
 export interface Project {
-  readonly slug: string
   readonly number: string
-  readonly title: string
-  readonly kind: string
+  readonly name: string
+  readonly url: string
   readonly year: string
-  readonly stack: string
-  readonly timeline: string
-  readonly outcome: string
 }
 
-const placeholderProjects: ReadonlyArray<Project> = [
-  {
-    slug: "placeholder-one",
-    number: "01",
-    title: "Placeholder project one",
-    kind: "Web app",
-    year: "2026",
-    stack: "TypeScript, Effect",
-    timeline: "8 weeks",
-    outcome: "Placeholder outcome."
-  },
-  {
-    slug: "placeholder-two",
-    number: "02",
-    title: "Placeholder project two",
-    kind: "Storefront",
-    year: "2026",
-    stack: "Shopify, TypeScript",
-    timeline: "6 weeks",
-    outcome: "Placeholder outcome."
-  },
-  {
-    slug: "placeholder-three",
-    number: "03",
-    title: "Placeholder project three",
-    kind: "iOS and Android app",
-    year: "2025",
-    stack: "TypeScript, Expo",
-    timeline: "12 weeks",
-    outcome: "Placeholder outcome."
-  }
+// Real showcase projects, shown on preview and production alike.
+export const projects: ReadonlyArray<Project> = [
+  { number: "01", name: "wadadlijerk.com", url: "https://wadadlijerk.com", year: "2020" },
+  { number: "02", name: "cinghialefilm.com", url: "https://cinghialefilm.com", year: "2025" },
+  { number: "03", name: "abrupt.film", url: "https://abrupt.film", year: "2026" },
+  { number: "04", name: "nickhamblenfood.com", url: "https://nickhamblenfood.com", year: "2026" },
+  { number: "05", name: "celebs.rip", url: "https://celebs.rip", year: "2026" },
+  { number: "06", name: "hashi.sh", url: "https://hashi.sh", year: "2026" }
 ]
-
-export const projects: ReadonlyArray<Project> = showPlaceholders
-  ? placeholderProjects
-  : []
-
-export const findProject = (slug: string) =>
-  projects.find((project) => project.slug === slug)
 
 export const sides: ReadonlyArray<{
   readonly side: string

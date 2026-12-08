@@ -160,6 +160,22 @@ html {
   box-sizing: border-box;
   font-size: clamp(0.68rem, 2.4vw, 0.9rem);
   line-height: 1.35;
+  container-type: size;
+}
+
+/* Scale type and spacing with the label so the lists fit the circle on small phones. */
+@container (max-width: 260px) {
+  .cd-side,
+  .cd-group {
+    font-size: max(9.5px, 4.9cqw);
+    line-height: 1.25;
+  }
+  .cd-side {
+    font-size: max(8.5px, 4.2cqw);
+  }
+  .cd-hole {
+    width: 10%;
+  }
 }
 
 .cd-side {
@@ -167,6 +183,17 @@ html {
   letter-spacing: 0.25em;
   font-size: 0.8em;
   color: #cfcfcf;
+}
+
+.cd-group {
+  width: 100%;
+  max-width: 100%;
+}
+
+.cd-group li,
+.cd-group-name {
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .cd-group-name {
