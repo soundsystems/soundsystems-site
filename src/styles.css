@@ -58,9 +58,13 @@ html {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.7);
+  /* Near-solid black plus a blur: the page is already black, so a plain
+     translucent black barely dimmed the gray list text behind the panel. */
+  background: rgb(0 0 0 / 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   opacity: 1;
-  transition: opacity 160ms ease;
+  transition: opacity 200ms ease;
 }
 
 .dialog-backdrop[data-starting-style],
@@ -73,25 +77,118 @@ html {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 1.5rem;
+  padding: 1.25rem;
   pointer-events: none;
 }
 
 .dialog-popup {
   pointer-events: auto;
-  width: min(100%, 20rem);
+  position: relative;
+  width: min(100%, 21rem);
+  box-sizing: border-box;
   background: #000;
-  border: 1px solid #333;
-  padding: 1.5rem;
+  border: 1px solid #2a2a2a;
+  border-radius: 1rem;
+  padding: 2.75rem 1.75rem 2rem;
+  text-align: center;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.8);
   opacity: 1;
   transform: none;
-  transition: opacity 160ms ease, transform 160ms ease;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.dialog-popup:focus {
+  outline: none;
 }
 
 .dialog-popup[data-starting-style],
 .dialog-popup[data-ending-style] {
   opacity: 0;
-  transform: translateY(0.4rem);
+  transform: scale(0.96);
+}
+
+.connect-title {
+  font-size: 1.25rem;
+  margin: 0 0 1.25rem;
+}
+
+.connect-email {
+  display: inline-block;
+  font-size: 1.125rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: rgb(237 237 237 / 0.45);
+  padding: 0.25rem 0.25rem;
+}
+
+.connect-email:hover,
+.connect-email:focus-visible {
+  text-decoration-color: #ededed;
+}
+
+.connect-socials {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* 44px tap targets around 23px icons. */
+.connect-social,
+.connect-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: #bdbdbd;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.connect-social:hover,
+.connect-close:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.connect-social:focus-visible,
+.connect-close:focus-visible,
+.connect-email:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 2px;
+}
+
+.connect-icon {
+  width: 23px;
+  height: 23px;
+  display: block;
+}
+
+.connect-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+.connect-close-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-backdrop,
+  .dialog-popup {
+    transition: none;
+  }
+  .dialog-popup[data-starting-style],
+  .dialog-popup[data-ending-style] {
+    transform: none;
+  }
 }
 
 /* Header logo */
@@ -106,6 +203,10 @@ html {
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* The square spin layer's bounding box grows past the viewport when the
+     disc is rotated (idle spin / drag). The visible disc is a circle inside
+     it, so clip horizontally only. overflow-y stays visible for the hint. */
+  overflow-x: clip;
 }
 
 .cd-section > h2 {

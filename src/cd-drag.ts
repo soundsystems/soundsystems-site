@@ -5,9 +5,7 @@
 // to the button's click handler, which flips the disc.
 
 const DRAG_THRESHOLD = 8 // px of pointer travel before a press counts as a drag
-const FRICTION = 2.2 // 1/s, exponential decay of angular velocity
 const MAX_VELOCITY = 1440 // deg/s
-const STOP_VELOCITY = 4 // deg/s
 const SAMPLE_WINDOW = 100 // ms of recent movement used for release velocity
 
 type Sample = { t: number; a: number }
@@ -41,32 +39,61 @@ const wrap = (d: number) => {
   return d
 }
 
-const stopMomentum = () => {
+// Slow idle rotation: one turn per 50s, always clockwise, linear.
+const IDLE_VELOCITY = 360 / 50 // deg/s
+// How fast the velocity eases back to the idle speed after a fling.
+const RETURN_RATE = 1.1 // 1/s
+
+// Angular velocity of the disc in deg/s. Starts at the idle speed unless
+// reduced motion is on.
+let velocity = 0
+let loopOn = false
+let lastFrame = 0
+
+const idleVelocity = () =>
+  reducedMotion() || document.hidden ? 0 : IDLE_VELOCITY
+
+const frame = (now: number) => {
+  if (!loopOn) return
+  const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000))
+  lastFrame = now
+  if (!dragging) {
+    // Ease toward the idle speed (0 when paused), so momentum blends into
+    // the idle spin with no jump in angle or speed.
+    const target = idleVelocity()
+    velocity = target + (velocity - target) * Math.exp(-RETURN_RATE * dt)
+    if (Math.abs(velocity - target) < 0.05) velocity = target
+    angle += velocity * dt
+    apply()
+  }
+  raf = requestAnimationFrame(frame)
+}
+
+const startLoop = () => {
+  if (loopOn) return
+  loopOn = true
+  lastFrame = performance.now()
+  raf = requestAnimationFrame(frame)
+}
+
+const stopLoop = () => {
+  loopOn = false
   if (raf) cancelAnimationFrame(raf)
   raf = 0
 }
 
-const startMomentum = (velocity: number) => {
-  stopMomentum()
-  let v = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, velocity))
-  let last = performance.now()
-  const step = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000)
-    last = now
-    angle += v * dt
-    v *= Math.exp(-FRICTION * dt)
-    apply()
-    if (Math.abs(v) > STOP_VELOCITY) raf = requestAnimationFrame(step)
-    else raf = 0
-  }
-  raf = requestAnimationFrame(step)
+const syncLoop = () => {
+  if (document.hidden) stopLoop()
+  else startLoop()
 }
 
 const onDown = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && e.button !== 0) return
   const target = (e.target as Element | null)?.closest?.<HTMLElement>(".cd-scene")
   if (!target) return
-  stopMomentum()
+  // Grabbing the disc stops any fling; the idle spin pauses while held and
+  // comes back after release. The angle itself is untouched, so no jump.
+  velocity = 0
   scene = target
   pointerId = e.pointerId
   dragging = true
@@ -114,7 +141,9 @@ const onUp = (e: PointerEvent) => {
       const dt = (last.t - first.t) / 1000
       // Ignore stale movement: if the pointer paused before release, no fling.
       const idle = performance.now() - last.t
-      if (dt > 0.01 && idle < 80) startMomentum((last.a - first.a) / dt)
+      if (dt > 0.01 && idle < 80) {
+        velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, (last.a - first.a) / dt))
+      }
     }
   }
   scene = null
@@ -135,4 +164,12 @@ export const installCdDrag = () => {
   document.addEventListener("pointerup", onUp)
   document.addEventListener("pointercancel", onUp)
   document.addEventListener("click", onClick, true)
+  document.addEventListener("visibilitychange", syncLoop)
+  if (typeof matchMedia === "function") {
+    matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
+      if (reducedMotion()) velocity = 0
+    })
+  }
+  velocity = idleVelocity()
+  syncLoop()
 }
