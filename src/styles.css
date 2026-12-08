@@ -351,29 +351,44 @@ html {
   }
 }
 
-/* Two halves of the label. Each half is anchored to the label's centre line
-   and grows outward, so its inner edge sits a fixed distance from the hub:
-   hub outer ring (hole radius 6% + 5px of rings) + ~18px clear margin. */
+/* Two halves of the label. The label is a grid with these rows:
+     1  1fr                 free space above the top block
+     2  auto                the TOP BLOCK's own height
+     3  calc(6% + 23px)     hub clearance (ends at the centre line)
+     4  50%                 centre line to the bottom of the label
+   The top half sits in row 2, so its bottom edge keeps the hub clearance and it
+   grows outward, exactly as before. The bottom half lives in .cd-rot, a
+   full-label overlay that is a subgrid of the same rows and is rotated 180deg
+   about the disc centre. The bottom half is also in row 2, aligned to the
+   start, so its first line is where the top half's first line is; after the
+   rotation the two blocks are point-symmetric around the centre. */
+.cd-label {
+  display: grid;
+  grid-template-rows:
+    minmax(0, 1fr)
+    auto
+    calc(6% + 23px)
+    50%;
+}
+
+.cd-rot {
+  /* A grid item (not absolute) so it can inherit the label's rows via subgrid. */
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: subgrid;
+  padding: 0 6%;
+  transform: rotate(180deg);
+  pointer-events: none;
+}
+
 .cd-half {
-  position: absolute;
-  left: 6%;
-  right: 6%;
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-
-.cd-half-top {
-  bottom: calc(50% + 6% + 23px);
-  justify-content: flex-end;
-}
-
-.cd-half-bottom {
-  top: calc(50% + 6% + 23px);
-  justify-content: flex-start;
-  /* Upside down, like the lower half of a real record label. Rotating about
-     the block's own centre keeps its box, so the hub clearance is unchanged. */
-  transform: rotate(180deg);
 }
 
 .cd-side {

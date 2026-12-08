@@ -136,8 +136,10 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
         top.map(group)
       ),
       h.span.class("cd-hole").attr("aria-hidden", "true"),
-      h.div.class("cd-half cd-half-bottom").children(
-        bottom.map(group)
+      h.div.class("cd-rot").children(
+        h.div.class("cd-half cd-half-bottom").children(
+          bottom.map(group)
+        )
       )
     )
   )
