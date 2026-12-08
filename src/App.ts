@@ -26,12 +26,27 @@ const AppDef = Html.component({
 
 const siteUrl = "https://soundsys.co"
 
+const homeDescription =
+  "sound systems: product & design, engineering, commerce and ongoing support. i build cool things pretty fast."
+const stackDescription =
+  "the tools and tech behind sound systems: swiftui, react native, expo, effect, typescript, tailwind css, next.js, vercel, shopify and more."
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "sound systems",
+  url: `${siteUrl}/`,
+  logo: `${siteUrl}/logo-512.png`,
+  email: contactEmail,
+  sameAs: ["https://github.com/soundsystems", "https://x.com/aisleoneio"]
+} as const
+
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
-    Home: () => "Sound Systems",
-    Stack: () => "stack | Sound Systems",
-    Work: () => "Not found | Sound Systems",
-    NotFound: () => "Not found | Sound Systems"
+    Home: () => "sound systems | design & engineering studio",
+    Stack: () => "stack | sound systems",
+    Work: () => "not found | sound systems",
+    NotFound: () => "not found | sound systems"
   })
 
 // Official brand marks (simple-icons paths, 24x24 viewBox).
@@ -211,10 +226,11 @@ const StackPage = AppDef.fragment((h) =>
   )
 )
 
-const NotFound = AppDef.fragment((h, path: string) =>
+// The static 404.html is prerendered for one path, so don't echo the path.
+const NotFound = AppDef.fragment((h, _path: string) =>
   h.div.children(
     h.h1.class("text-4xl font-bold py-8").children("404"),
-    h.p.children(`Nothing at ${path}.`),
+    h.p.children("nothing here."),
     h.a.attr("href", AppRoute.Home.href()).class("underline")
       .children("Home")
   )
@@ -243,9 +259,22 @@ export const App = AppDef.make({
       Work: () => siteUrl,
       NotFound: () => siteUrl
     })
+    const description = AppRoute.match(model.route, {
+      Home: () => homeDescription,
+      Stack: () => stackDescription,
+      Work: () => homeDescription,
+      NotFound: () => homeDescription
+    })
+    const isNotFound = model.route._tag === "NotFound" || model.route._tag === "Work"
     return [
       Head.title(title),
+      HtmlHead.meta({ name: "description", content: description }),
+      ...(isNotFound
+        ? [HtmlHead.meta({ name: "robots", content: "noindex" })]
+        : [HtmlHead.link({ rel: "canonical", href: url })]),
       HtmlHead.meta({ property: "og:title", content: title }),
+      HtmlHead.meta({ property: "og:description", content: description }),
+      HtmlHead.meta({ property: "og:site_name", content: "sound systems" }),
       HtmlHead.meta({ property: "og:type", content: "website" }),
       HtmlHead.meta({ property: "og:url", content: url }),
       HtmlHead.meta({ property: "og:image", content: `${siteUrl}/og-image.png` }),
@@ -256,7 +285,10 @@ export const App = AppDef.make({
         content: "sound systems, with a CD in a clear jewel case"
       }),
       HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
-      HtmlHead.meta({ name: "twitter:image", content: `${siteUrl}/og-image.png` })
+      HtmlHead.meta({ name: "twitter:title", content: title }),
+      HtmlHead.meta({ name: "twitter:description", content: description }),
+      HtmlHead.meta({ name: "twitter:image", content: `${siteUrl}/og-image.png` }),
+      ...(isNotFound ? [] : [HtmlHead.jsonLd(organizationJsonLd)])
     ]
   },
   view: (h, { contactOpen, flipped, route }) =>
@@ -270,17 +302,24 @@ export const App = AppDef.make({
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
       ),
-      h.footer.class("flex items-baseline justify-between gap-6 py-8 font-mono whitespace-nowrap").children(
+      h.footer.class("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 py-8 font-mono").children(
         h.p.children(
           "contact: ",
           h.a.attr("href", `mailto:${contactEmail}`).class("underline")
             .children(contactEmail)
         ),
-        h.a.attrs({
-          href: "https://github.com/soundsystems",
-          target: "_blank",
-          rel: "noopener noreferrer"
-        }).class("underline").children("github")
+        h.p.class("ml-auto flex gap-6").children(
+          h.a.attrs({
+            href: "https://github.com/soundsystems",
+            target: "_blank",
+            rel: "me noopener noreferrer"
+          }).class("underline").children("github"),
+          h.a.attrs({
+            href: "https://x.com/aisleoneio",
+            target: "_blank",
+            rel: "me noopener noreferrer"
+          }).class("underline").children("x")
+        )
       )
     )
 })
