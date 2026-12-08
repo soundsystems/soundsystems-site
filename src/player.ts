@@ -36,13 +36,28 @@ const applyTransport = () =>
   setTransport(mode === "playing" ? SPIN_UP : mode === "paused" ? WIND_DOWN : null)
 
 // Decode to mono Int16 at a low rate so only one small buffer stays resident.
+const withTimeout = <T>(p: Promise<T>, ms: number) =>
+  new Promise<T>((resolve, reject) => {
+    const id = window.setTimeout(() => reject(new Error("timeout")), ms)
+    p.then(
+      (v) => {
+        window.clearTimeout(id)
+        resolve(v)
+      },
+      (e) => {
+        window.clearTimeout(id)
+        reject(e)
+      }
+    )
+  })
+
 const decode = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
   const copy = data.slice(0)
   let audio: AudioBuffer
   try {
-    audio = await new OfflineAudioContext(1, 1, DECODE_RATE).decodeAudioData(data)
+    audio = await withTimeout(new OfflineAudioContext(1, 1, DECODE_RATE).decodeAudioData(data), 45000)
   } catch {
-    audio = await ctx.decodeAudioData(copy)
+    audio = await withTimeout(ctx.decodeAudioData(copy), 45000)
   }
   const n = audio.length
   const chans = audio.numberOfChannels
@@ -198,7 +213,7 @@ const loadPlaylist = async () => {
   if (fetched) return
   fetched = true
   try {
-    const res = await fetch("/api/playlist", { headers: { accept: "application/json" } })
+    const res = await fetch("/api/playlist", { cache: "no-cache", headers: { accept: "application/json" } })
     if (!res.ok) return
     const data = (await res.json()) as { tracks?: Track[] }
     tracks = (data.tracks ?? []).filter((t) => t && typeof t.url === "string" && typeof t.title === "string")

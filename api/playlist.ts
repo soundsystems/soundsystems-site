@@ -9,7 +9,7 @@ type Res = ServerResponse & { status(code: number): Res; json(body: unknown): vo
 type Track = { id: string; title: string; url: string; art?: string | null }
 
 export default async function handler(_req: IncomingMessage, res: Res) {
-  res.setHeader("Cache-Control", "public, s-maxage=20, stale-while-revalidate=120")
+  res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20")
   res.setHeader("X-Robots-Tag", "noindex")
   try {
     if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(200).json({ tracks: [] })
