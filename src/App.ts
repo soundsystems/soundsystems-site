@@ -347,7 +347,6 @@ const SkippingDisc = AppDef.fragment((h) =>
     .children(
       h.div.class("cd-spin").children(
         h.div.class("sad-disc").children(
-          h.span.class("sad-shimmer").attr("aria-hidden", "true"),
           SadFace(h)
         )
       ),

@@ -289,14 +289,14 @@ html {
 }
 
 /* The rainbow ring is a reflection, so it should not ride around with the disc
-   like paint. It counter-rotates by almost the whole spin angle (the drift of
-   10% is a subtle shimmer: the colours slide a little as the disc turns).
+   like paint. It counter-rotates by exactly the spin angle, so it stays put on
+   screen like a fixed light source (no drift, no shimmer).
    --cd-spin is set on .cd-spin and inherited here. */
 .cd-face::before {
   content: "";
   position: absolute;
   inset: 0;
-  transform: rotate(calc(var(--cd-spin, 0deg) * -0.9));
+  transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
     conic-gradient(
@@ -704,26 +704,6 @@ html {
     inset 0 0 60px rgb(0 0 0 / 0.55),
     0 18px 60px rgb(120 10 14 / 0.28),
     0 18px 50px rgb(0 0 0 / 0.7);
-}
-
-/* Subtle angle-dependent shimmer: a faint conic highlight that drifts a little
-   as the disc turns (it counter-rotates by 85%, so net +15% of the spin). */
-.sad-shimmer {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  transform: rotate(calc(var(--cd-spin, 0deg) * -0.85));
-  background: conic-gradient(
-    from 20deg,
-    transparent 0deg,
-    rgb(255 120 110 / 0.07) 28deg,
-    transparent 70deg,
-    transparent 180deg,
-    rgb(255 120 110 / 0.05) 214deg,
-    transparent 250deg,
-    transparent 360deg
-  );
 }
 
 .sad-light {
