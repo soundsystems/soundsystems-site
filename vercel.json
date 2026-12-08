@@ -95,7 +95,7 @@
   "rewrites": [
     {
       "source": "/admin/changelog",
-      "destination": "/admin.html"
+      "destination": "/admin"
     }
   ]
 }
