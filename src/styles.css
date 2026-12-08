@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* Geist Pixel Grid (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Wordmark only. */
+@font-face {
+  font-family: "Geist Pixel Grid";
+  src: url("/fonts/GeistPixel-Grid.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+.wordmark {
+  font-family: "Geist Pixel Grid", ui-monospace, monospace;
+  font-weight: 400;
+}
+
 /* Stock Effect UI ships no CSS. Black page, light text, and a centered dialog. */
 html {
   background: #000;

@@ -125,7 +125,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
 
 const Home = AppDef.fragment((h, flipped: boolean) =>
   h.div.children(
-    h.h1.class("text-6xl font-bold py-16").children("sound systems"),
+    h.h1.class("wordmark text-6xl py-16").children("sound systems"),
     showPlaceholders &&
       h.p.class("mb-12").children(
         "Placeholder tagline: design, engineering and commerce for people building things."
