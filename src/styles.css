@@ -272,6 +272,31 @@ html {
   place-items: center;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
+}
+
+/* Rim ring, painted above the rainbow layer. */
+.cd-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.55),
+    inset 0 0 0 6px rgb(0 0 0 / 0.08);
+}
+
+/* The rainbow ring is a reflection, so it should not ride around with the disc
+   like paint. It counter-rotates by almost the whole spin angle (the drift of
+   10% is a subtle shimmer: the colours slide a little as the disc turns).
+   --cd-spin is set on .cd-spin and inherited here. */
+.cd-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: rotate(calc(var(--cd-spin, 0deg) * -0.9));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
     conic-gradient(
@@ -286,10 +311,6 @@ html {
       #a8f0ff 315deg,
       #d9d9d9 360deg
     );
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.55),
-    inset 0 0 0 6px rgb(0 0 0 / 0.08),
-    0 18px 50px rgb(0 0 0 / 0.6);
 }
 
 /* WebKit (iOS Safari) only honours backface-visibility on an element that
@@ -312,6 +333,10 @@ html {
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
+  /* Fixed light: the sheen streak counter-rotates by the full spin angle so it
+     stays in the same place on screen while the disc turns beneath it. The
+     fine groove rings are circular, so they look the same either way. */
+  transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.45) 48%, transparent 58%),
     repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
@@ -435,6 +460,66 @@ html {
   color: #9a9a9a;
 }
 
+/* Controls row under a disc: the sound toggle (and the player, when a playlist
+   exists). Fixed 44px row so it never shifts the layout when state changes. */
+.cd-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  margin-top: 0.25rem;
+  max-width: 100%;
+}
+
+.cd-sound {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.cd-sound:hover,
+.cd-sound:focus-visible {
+  color: #ededed;
+}
+
+.cd-sound:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: -4px;
+}
+
+.cd-sound:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cd-sound-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.cd-sound[aria-pressed="true"] {
+  color: #ededed;
+}
+
+.cd-sound .snd-on,
+.cd-sound[aria-pressed="true"] .snd-off {
+  display: none;
+}
+
+.cd-sound[aria-pressed="true"] .snd-on {
+  display: inline;
+}
+
 /* WebKit paints the away-facing back face even with backface-visibility:
    hidden, so it shows up mirrored on top of the front. Hide whichever face
    points away from the viewer, and swap at the moment the flip passes 90deg
@@ -479,39 +564,90 @@ html {
   cursor: grab;
 }
 
-/* Sad-smiley disc: deep red glowing from the upper left into near-black at the
-   lower right, with a soft diagonal sheen. */
+/* Sad-smiley disc. The disc itself is a symmetric deep red to black radial,
+   so turning it changes nothing. All the lighting (hotspot, sheen streak, rim
+   glow) lives on .sad-light, a sibling of the spin layer, so it stays fixed in
+   screen space like a lamp above the disc while the face turns underneath. */
+.sad-scene {
+  position: relative;
+}
+
 .sad-disc {
   position: relative;
   width: 100%;
   height: 100%;
   border-radius: 50%;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 36% 28%, rgb(255 120 110 / 0.16) 0%, rgb(255 90 80 / 0.05) 28%, transparent 52%),
-    radial-gradient(circle at 38% 32%, #8e1418 0%, #5c0b10 32%, #2a0508 62%, #0a0203 86%, #050102 100%);
+  background: radial-gradient(
+    circle at 50% 50%,
+    #6f0f15 0%,
+    #480a0c 36%,
+    #1f0506 66%,
+    #080102 92%,
+    #050102 100%
+  );
   box-shadow:
-    inset 0 0 0 1px rgb(255 150 140 / 0.22),
+    inset 0 0 0 1px rgb(255 150 140 / 0.18),
     inset 0 0 60px rgb(0 0 0 / 0.55),
     0 18px 60px rgb(120 10 14 / 0.28),
     0 18px 50px rgb(0 0 0 / 0.7);
 }
 
-/* Diagonal sheen across the disc. */
-.sad-disc::after {
-  content: "";
+/* Subtle angle-dependent shimmer: a faint conic highlight that drifts a little
+   as the disc turns (it counter-rotates by 85%, so net +15% of the spin). */
+.sad-shimmer {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
-  background: linear-gradient(
-    118deg,
-    transparent 34%,
-    rgb(255 190 180 / 0.07) 46%,
-    rgb(255 220 210 / 0.12) 50%,
-    rgb(255 190 180 / 0.06) 54%,
-    transparent 66%
+  transform: rotate(calc(var(--cd-spin, 0deg) * -0.85));
+  background: conic-gradient(
+    from 20deg,
+    transparent 0deg,
+    rgb(255 120 110 / 0.07) 28deg,
+    transparent 70deg,
+    transparent 180deg,
+    rgb(255 120 110 / 0.05) 214deg,
+    transparent 250deg,
+    transparent 360deg
   );
+}
+
+.sad-light {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    /* diagonal sheen streak */
+    linear-gradient(
+      118deg,
+      transparent 34%,
+      rgb(255 190 180 / 0.07) 46%,
+      rgb(255 220 210 / 0.12) 50%,
+      rgb(255 190 180 / 0.06) 54%,
+      transparent 66%
+    ),
+    /* hotspot: where the lamp hits the disc */
+    radial-gradient(
+      circle at 34% 26%,
+      rgb(255 120 108 / 0.46) 0%,
+      rgb(225 60 55 / 0.26) 24%,
+      rgb(190 30 35 / 0.1) 46%,
+      transparent 66%
+    );
+}
+
+/* Rim glow on the lit side only. */
+.sad-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 24% 18%, rgb(255 170 160 / 0.55) 0%, transparent 46%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1.5px));
 }
 
 .sad-face {

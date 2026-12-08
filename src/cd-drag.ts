@@ -63,6 +63,7 @@ const SKIP_STEPS: ReadonlyArray<readonly [number, number]> = [
   [-6, 300],
   [3, 520]
 ]
+let prevFrameAngle = 0
 let skipIndex = 0
 let skipNextAt = 0
 
@@ -87,13 +88,36 @@ const skipStep = (now: number) => {
   apply()
 }
 
-const idleVelocity = () =>
-  reducedMotion() || document.hidden ? 0 : IDLE_VELOCITY
+// Optional transport override (the player): the speed the platter eases
+// toward when nobody is touching it, and how quickly it gets there (1/s).
+// null means the normal idle spin.
+let transport: { velocity: number; rate: number } | null = null
+export const setTransport = (t: { velocity: number; rate: number } | null) => {
+  transport = t
+}
+
+const idleVelocity = () => {
+  if (document.hidden) return 0
+  if (transport) return transport.velocity
+  return reducedMotion() ? 0 : IDLE_VELOCITY
+}
+
+// Optional per-frame observer of the platter (used by the sound engine).
+// omega is the signed speed in deg/s (the hand's speed while held, else the
+// platter's own). held: a pointer is down on the disc. driven: the user is
+// moving it or it is coasting from a fling, i.e. more than idle motion.
+export type SpinFrame = { omega: number; held: boolean; driven: boolean; dt: number; now: number }
+type SpinListener = (f: SpinFrame) => void
+let spinListener: SpinListener | null = null
+export const setSpinListener = (fn: SpinListener | null) => {
+  spinListener = fn
+}
 
 const frame = (now: number) => {
   if (!loopOn) return
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000))
   lastFrame = now
+  let driven = dragging
   if (!dragging) {
     // Ease toward the idle speed (0 when paused), so momentum blends into
     // the idle spin with no jump in angle or speed.
@@ -103,11 +127,20 @@ const frame = (now: number) => {
       skipStep(now)
     } else {
       const target = idleVelocity()
-      velocity = target + (velocity - target) * Math.exp(-RETURN_RATE * dt)
+      velocity = target + (velocity - target) * Math.exp(-(transport?.rate ?? RETURN_RATE) * dt)
       if (Math.abs(velocity - target) < 0.05) velocity = target
-      angle += velocity * dt
-      apply()
+      if (!reducedMotion()) angle += velocity * dt
+      driven = Math.abs(velocity - target) > 4
+      // Reduced motion: the platter still has a speed (it drives the audio)
+      // but the disc itself stays still.
+      if (!reducedMotion()) apply()
     }
+  }
+  const prevFrameAngle0 = prevFrameAngle
+  prevFrameAngle = angle
+  if (spinListener && dt > 0) {
+    const omega = dragging ? (angle - prevFrameAngle0) / dt : velocity
+    spinListener({ omega, held: dragging, driven, dt, now })
   }
   raf = requestAnimationFrame(frame)
 }
@@ -210,7 +243,7 @@ export const installCdDrag = () => {
   document.addEventListener("visibilitychange", syncLoop)
   if (typeof matchMedia === "function") {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
-      if (reducedMotion()) velocity = 0
+      if (reducedMotion() && !transport) velocity = 0
     })
   }
   velocity = idleVelocity()

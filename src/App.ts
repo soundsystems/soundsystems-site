@@ -160,6 +160,49 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   )
 })
 
+// Speaker toggle under a disc. State (aria-pressed, title) is owned by
+// src/sound.ts so it survives re-renders; the markup is the same on every page.
+const SoundToggle = AppDef.fragment((h) =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "cd-sound",
+      "aria-label": "Disc sound",
+      "aria-pressed": "false",
+      title: "Sound off"
+    })
+    .children(
+      h.svg
+        .attrs({ viewBox: "0 0 24 24", class: "cd-sound-icon", "aria-hidden": "true" })
+        .children(
+          h.path.attrs({
+            d: "M4 9.5v5h3.5L12.5 19V5L7.5 9.5H4z",
+            fill: "currentColor"
+          }),
+          h.path.attrs({
+            class: "snd-off",
+            d: "M16.5 9.5l5 5M21.5 9.5l-5 5",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "1.7",
+            "stroke-linecap": "round"
+          }),
+          h.path.attrs({
+            class: "snd-on",
+            d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "1.7",
+            "stroke-linecap": "round"
+          })
+        )
+    )
+)
+
+const DiscControls = AppDef.fragment((h) =>
+  h.div.class("cd-controls").children(SoundToggle(h))
+)
+
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
   h.section.class("mb-16 cd-section").children(
     h.h2.class("mb-6 section-heading").children("services"),
@@ -183,7 +226,8 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
       ),
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
       flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"
-    )
+    ),
+    DiscControls(h)
   )
 )
 
@@ -259,8 +303,14 @@ const SkippingDisc = AppDef.fragment((h) =>
     })
     .children(
       h.div.class("cd-spin").children(
-        h.div.class("sad-disc").children(SadFace(h))
-      )
+        h.div.class("sad-disc").children(
+          h.span.class("sad-shimmer").attr("aria-hidden", "true"),
+          SadFace(h)
+        )
+      ),
+      // Lighting sits outside the spin layer, so it stays put while the face
+      // turns underneath: a fixed light source reflecting off the disc.
+      h.span.class("sad-light").attr("aria-hidden", "true")
     )
 )
 
@@ -268,6 +318,7 @@ const SkippingDisc = AppDef.fragment((h) =>
 const NotFound = AppDef.fragment((h, _path: string) =>
   h.div.class("notfound cd-section").children(
     SkippingDisc(h),
+    DiscControls(h),
     h.h1.class("notfound-code").children("404"),
     h.p.class("notfound-text font-mono").children("nothing here."),
     h.a.attr("href", AppRoute.Home.href()).class("notfound-back font-mono underline")
