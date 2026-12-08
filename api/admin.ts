@@ -1,0 +1,346 @@
+// Mini CMS API for /admin. One function, dispatched by ?a=<action>:
+//   login, logout, state (GET), upload (Vercel Blob client-upload token),
+//   add, update, reorder, delete.
+// Everything except login is checked against a signed, HttpOnly session cookie.
+// Files and playlist.json live in Vercel Blob; the browser uploads audio
+// straight to Blob (the function body limit is only 4.5MB).
+import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import { BlobNotFoundError, del, head, put } from "@vercel/blob"
+import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
+
+type Req = IncomingMessage & {
+  body?: unknown
+  query: Record<string, string | string[] | undefined>
+}
+type Res = ServerResponse & { status(code: number): Res; json(body: unknown): void }
+
+type Track = {
+  id: string
+  title: string
+  url: string
+  pathname: string
+  size: number
+  type: string
+  art?: string | null
+  artPathname?: string | null
+  addedAt: number
+}
+
+const MB = 1024 * 1024
+const MAX_AUDIO = 15 * MB
+const MAX_ART = 2 * MB
+const MAX_TRACKS = 50
+const SESSION_SECONDS = 12 * 60 * 60
+const COOKIE = "ss_admin"
+const PLAYLIST = "playlist.json"
+const AUDIO_TYPES = [
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/aac",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/wave",
+  "audio/ogg"
+]
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
+const BLOB_HOST = /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i
+
+class HttpError extends Error {
+  status: number
+  headers: Record<string, string>
+  constructor(status: number, message: string, headers: Record<string, string> = {}) {
+    super(message)
+    this.status = status
+    this.headers = headers
+  }
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest()
+const secret = () => {
+  const p = process.env.ADMIN_PASSWORD
+  if (!p) throw new HttpError(503, "admin is not configured")
+  return p
+}
+const safeEqual = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
+
+const sign = (exp: number) =>
+  `${exp}.${createHmac("sha256", sha256("ss-admin-session-v1|" + secret())).update(String(exp)).digest("hex")}`
+
+const readCookie = (req: Req, name: string) => {
+  const raw = req.headers.cookie ?? ""
+  for (const part of raw.split(";")) {
+    const i = part.indexOf("=")
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim())
+  }
+  return null
+}
+
+const isAuthed = (req: Req) => {
+  const v = readCookie(req, COOKIE)
+  if (!v) return false
+  const [expStr] = v.split(".")
+  const exp = Number(expStr)
+  if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false
+  return safeEqual(Buffer.from(v), Buffer.from(sign(exp)))
+}
+
+const requireAuth = (req: Req) => {
+  if (!isAuthed(req)) throw new HttpError(401, "unauthorized")
+}
+
+// Same-origin JSON only: SameSite=Strict already blocks cross-site cookies;
+// this also rejects cross-origin and form-style posts.
+const requireSameOrigin = (req: Req) => {
+  const origin = req.headers.origin
+  if (origin) {
+    let host = ""
+    try {
+      host = new URL(origin).host
+    } catch {}
+    if (host !== req.headers.host) throw new HttpError(403, "bad origin")
+  }
+}
+const requireJson = (req: Req) => {
+  if (!String(req.headers["content-type"] ?? "").includes("application/json")) {
+    throw new HttpError(415, "expected json")
+  }
+}
+
+// ---- login rate limit: 5 failures / 15 min per client, 30 overall ----------
+
+const WINDOW_MS = 15 * 60 * 1000
+const LIMIT_CLIENT = 5
+const LIMIT_GLOBAL = 30
+const memFails = new Map<string, number[]>()
+
+const clientKey = (req: Req) => {
+  const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim()
+  const ip = String(req.headers["x-real-ip"] ?? fwd ?? req.socket.remoteAddress ?? "unknown")
+  return createHash("sha256").update("rl|" + ip + "|" + secret()).digest("hex").slice(0, 24)
+}
+
+const rlRead = async (key: string): Promise<number[]> => {
+  const now = Date.now()
+  let fails = memFails.get(key) ?? []
+  try {
+    const h = await head(`_rl/${key}.json`)
+    const r = await fetch(`${h.url}?v=${h.uploadedAt.getTime()}`, { cache: "no-store" })
+    const stored = ((await r.json()) as { fails?: number[] }).fails ?? []
+    fails = stored.length > fails.length ? stored : fails
+  } catch {}
+  return fails.filter((t) => now - t < WINDOW_MS)
+}
+const rlWrite = async (key: string, fails: number[]) => {
+  memFails.set(key, fails)
+  try {
+    await put(`_rl/${key}.json`, JSON.stringify({ fails }), {
+      access: "public",
+      allowOverwrite: true,
+      addRandomSuffix: false,
+      contentType: "application/json",
+      cacheControlMaxAge: 60
+    })
+  } catch {}
+}
+
+const login = async (req: Req, res: Res) => {
+  const body = (req.body ?? {}) as { password?: unknown }
+  const pass = secret()
+  const ck = clientKey(req)
+  const [mine, all] = await Promise.all([rlRead(ck), rlRead("global")])
+  if (mine.length >= LIMIT_CLIENT || all.length >= LIMIT_GLOBAL) {
+    const oldest = Math.min(...(mine.length >= LIMIT_CLIENT ? mine : all))
+    const wait = Math.max(1, Math.ceil((oldest + WINDOW_MS - Date.now()) / 1000))
+    throw new HttpError(429, "too many attempts, try again later", { "Retry-After": String(wait) })
+  }
+  const given = typeof body.password === "string" ? body.password.slice(0, 200) : ""
+  if (!safeEqual(sha256(given), sha256(pass))) {
+    const now = Date.now()
+    await Promise.all([rlWrite(ck, [...mine, now]), rlWrite("global", [...all, now])])
+    await new Promise((r) => setTimeout(r, 400))
+    throw new HttpError(401, "wrong password")
+  }
+  const exp = Math.floor(Date.now() / 1000) + SESSION_SECONDS
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE}=${sign(exp)}; Max-Age=${SESSION_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict`
+  )
+  return { ok: true }
+}
+
+// ---- playlist storage -------------------------------------------------------
+
+const readTracks = async (): Promise<Track[]> => {
+  try {
+    const h = await head(PLAYLIST)
+    const r = await fetch(`${h.url}?v=${h.uploadedAt.getTime()}`, { cache: "no-store" })
+    const data = (await r.json()) as { tracks?: Track[] }
+    return Array.isArray(data.tracks) ? data.tracks : []
+  } catch (e) {
+    if (e instanceof BlobNotFoundError) return []
+    throw new HttpError(502, "could not read the playlist")
+  }
+}
+
+const writeTracks = async (tracks: Track[]) => {
+  await put(PLAYLIST, JSON.stringify({ version: 1, updatedAt: Date.now(), tracks }), {
+    access: "public",
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: "application/json",
+    cacheControlMaxAge: 60
+  })
+}
+
+const publicView = (t: Track) => ({
+  id: t.id,
+  title: t.title,
+  url: t.url,
+  art: t.art ?? null,
+  size: t.size,
+  type: t.type,
+  addedAt: t.addedAt
+})
+
+const cleanTitle = (v: unknown, fallback: string) => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 120) : ""
+  return s || fallback
+}
+
+const checkBlob = async (url: unknown, kind: "audio" | "art") => {
+  if (typeof url !== "string" || !BLOB_HOST.test(url)) throw new HttpError(400, "bad file url")
+  const meta = await head(url).catch(() => null)
+  if (!meta) throw new HttpError(400, "file not found")
+  const okType = (kind === "audio" ? AUDIO_TYPES : IMAGE_TYPES).includes(meta.contentType.split(";")[0])
+  const max = kind === "audio" ? MAX_AUDIO : MAX_ART
+  if (!okType || meta.size > max || meta.size === 0) {
+    await del(url).catch(() => {})
+    throw new HttpError(400, kind === "audio" ? "audio only, 15MB max" : "image only (jpg, png, webp), 2MB max")
+  }
+  return meta
+}
+
+const delQuiet = (urls: Array<string | null | undefined>) => {
+  const list = urls.filter((u): u is string => !!u && BLOB_HOST.test(u))
+  return list.length ? del(list).catch(() => {}) : Promise.resolve()
+}
+
+const baseName = (pathname: string) =>
+  decodeURIComponent(pathname.split("/").pop() ?? "")
+    .replace(/\.[a-z0-9]{2,4}$/i, "")
+    .replace(/-[A-Za-z0-9]{20,}$/, "")
+    .replace(/[_-]+/g, " ")
+
+// ---- handler ---------------------------------------------------------------
+
+export default async function handler(req: Req, res: Res) {
+  res.setHeader("Cache-Control", "no-store")
+  res.setHeader("X-Robots-Tag", "noindex, nofollow")
+  try {
+    const action = String(req.query.a ?? "")
+    const method = req.method ?? "GET"
+    if (method === "GET" && action === "state") {
+      requireAuth(req)
+      return res.status(200).json({ tracks: (await readTracks()).map(publicView) })
+    }
+    if (method !== "POST") throw new HttpError(405, "method not allowed")
+    requireSameOrigin(req)
+    requireJson(req)
+
+    if (action === "login") return res.status(200).json(await login(req, res))
+    if (action === "logout") {
+      res.setHeader("Set-Cookie", `${COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`)
+      return res.status(200).json({ ok: true })
+    }
+
+    requireAuth(req)
+    const body = (req.body ?? {}) as Record<string, unknown>
+
+    if (action === "upload") {
+      const out = await handleUpload({
+        body: body as unknown as HandleUploadBody,
+        request: req,
+        onBeforeGenerateToken: async (pathname, clientPayload) => {
+          const kind = clientPayload === "art" ? "art" : "audio"
+          if (!pathname.startsWith(kind + "/") || pathname.includes("..") || pathname.length > 200) {
+            throw new Error("bad path")
+          }
+          return {
+            allowedContentTypes: kind === "art" ? IMAGE_TYPES : AUDIO_TYPES,
+            maximumSizeInBytes: kind === "art" ? MAX_ART : MAX_AUDIO,
+            addRandomSuffix: true,
+            validUntil: Date.now() + 10 * 60 * 1000
+          }
+        }
+      })
+      return res.status(200).json(out)
+    }
+
+    const tracks = await readTracks()
+
+    if (action === "add") {
+      if (tracks.length >= MAX_TRACKS) throw new HttpError(400, "playlist is full")
+      const meta = await checkBlob(body.url, "audio")
+      const track: Track = {
+        id: Math.random().toString(16).slice(2, 10),
+        title: cleanTitle(body.title, baseName(meta.pathname) || "untitled"),
+        url: meta.url,
+        pathname: meta.pathname,
+        size: meta.size,
+        type: meta.contentType,
+        art: null,
+        artPathname: null,
+        addedAt: Date.now()
+      }
+      tracks.push(track)
+      await writeTracks(tracks)
+    } else if (action === "update") {
+      const t = tracks.find((x) => x.id === body.id)
+      if (!t) throw new HttpError(404, "no such track")
+      if ("title" in body) t.title = cleanTitle(body.title, t.title)
+      if ("art" in body) {
+        const old = t.art
+        if (body.art === null) {
+          t.art = null
+          t.artPathname = null
+          await delQuiet([old])
+        } else {
+          const meta = await checkBlob(body.art, "art")
+          t.art = meta.url
+          t.artPathname = meta.pathname
+          if (old && old !== meta.url) await delQuiet([old])
+        }
+      }
+      await writeTracks(tracks)
+    } else if (action === "reorder") {
+      const ids = Array.isArray(body.ids) ? (body.ids as unknown[]) : []
+      const byId = new Map(tracks.map((t) => [t.id, t]))
+      if (ids.length !== tracks.length || !ids.every((i) => typeof i === "string" && byId.has(i))) {
+        throw new HttpError(400, "bad order")
+      }
+      const next = (ids as string[]).map((i) => byId.get(i)!)
+      if (new Set(ids).size !== ids.length) throw new HttpError(400, "bad order")
+      tracks.splice(0, tracks.length, ...next)
+      await writeTracks(tracks)
+    } else if (action === "delete") {
+      const i = tracks.findIndex((x) => x.id === body.id)
+      if (i < 0) throw new HttpError(404, "no such track")
+      const [gone] = tracks.splice(i, 1)
+      await writeTracks(tracks)
+      await delQuiet([gone.url, gone.art])
+    } else {
+      throw new HttpError(404, "unknown action")
+    }
+    return res.status(200).json({ tracks: tracks.map(publicView) })
+  } catch (e) {
+    if (e instanceof HttpError) {
+      for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v)
+      return res.status(e.status).json({ error: e.message })
+    }
+    return res.status(400).json({ error: e instanceof Error ? e.message : "request failed" })
+  }
+}

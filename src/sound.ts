@@ -102,7 +102,7 @@ export const setKeepRunning = (fn: () => boolean) => {
   keepRunning = fn
 }
 
-export const setSound = (on: boolean) => {
+export const setSound = (on: boolean, opts?: { quiet?: boolean }) => {
   wanted = on
   write(on)
   if (on) {
@@ -111,7 +111,7 @@ export const setSound = (on: boolean) => {
       if (!e || !wanted) return
       e.setEnabled(true)
       void e.ctx.resume().catch(() => {})
-      e.blip()
+      if (!opts?.quiet && !e.hasTrack()) e.blip()
     })
   } else {
     engine?.setEnabled(false)

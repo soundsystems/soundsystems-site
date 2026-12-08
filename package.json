@@ -2,18 +2,21 @@
   "name": "soundsystems",
   "private": true,
   "packageManager": "pnpm@10.34.6",
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "type": "module",
   "version": "0.0.0",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p api",
+    "build": "tsc --noEmit && tsc -p api && vite build -c vite.admin.config.ts && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+    "@vercel/blob": "^2.9.0",
     "effect": "^4.2.1"
   },
   "devDependencies": {

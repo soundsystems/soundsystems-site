@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark" />
+    <title>admin | sound systems</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      @font-face { font-family: "Geist"; src: url("/fonts/Geist-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+      @font-face { font-family: "Geist"; src: url("/fonts/Geist-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+      @font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+      * { box-sizing: border-box; }
+      html { background: #000; color: #ededed; color-scheme: dark; }
+      body { margin: 0; font-family: "Geist", ui-sans-serif, system-ui, sans-serif; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+      main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; overflow-x: clip; }
+      .h, .sub { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 700; margin: 0; }
+      .h { font-size: 1.5rem; }
+      .sub { font-size: 1rem; margin: 2rem 0 0.75rem; }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .field { width: 100%; min-height: 44px; margin: 0 0 0.5rem; padding: 0.5rem 0.75rem; font: inherit; color: #ededed; background: #0b0b0b; border: 1px solid rgb(255 255 255 / 0.22); border-radius: 6px; }
+      .field:focus-visible { outline: 1px solid rgb(255 255 255 / 0.7); outline-offset: 1px; }
+      input[type="file"].field { padding: 0.6rem 0.75rem; }
+      .btn { min-height: 44px; padding: 0 1rem; font: inherit; color: #ededed; background: transparent; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 999px; cursor: pointer; }
+      .btn:hover, .btn:focus-visible { border-color: #ededed; }
+      .btn.primary { background: #ededed; color: #000; border-color: #ededed; }
+      .btn.danger { color: #ff8a80; border-color: rgb(255 138 128 / 0.4); }
+      .btn:disabled { opacity: 0.4; cursor: default; }
+      .busy { opacity: 0.7; pointer-events: none; }
+      .login { max-width: 22rem; margin-top: 1.5rem; }
+      .login .btn { width: 100%; }
+      .status { min-height: 1.5rem; margin: 0.75rem 0 0; font-size: 0.9rem; color: #9a9a9a; }
+      .status.bad { color: #ff8a80; }
+      .hint { margin: 0.25rem 0 0; font-size: 0.8rem; color: #9a9a9a; }
+      progress { display: block; width: 100%; height: 6px; margin-top: 0.75rem; accent-color: #ededed; }
+      .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.2); }
+      .row { display: grid; grid-template-columns: 1.75rem 56px minmax(0, 1fr); gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid rgb(255 255 255 / 0.2); }
+      .n { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 700; color: #9a9a9a; padding-top: 0.6rem; }
+      .art { width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: #111; }
+      .art.none { display: grid; place-items: center; font-size: 0.65rem; color: #777; border: 1px dashed rgb(255 255 255 / 0.2); }
+      .main { min-width: 0; }
+      .title { margin-bottom: 0.25rem; }
+      .meta { margin: 0 0 0.5rem; font-size: 0.8rem; color: #9a9a9a; }
+      audio { width: 100%; height: 36px; margin-bottom: 0.5rem; }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .empty { margin: 1rem 0; color: #9a9a9a; }
+      @media (max-width: 380px) { .row { grid-template-columns: 56px minmax(0, 1fr); } .n { display: none; } }
+    </style>
+  </head>
+  <body>
+    <main id="root"><p class="status">loading…</p></main>
+    <script type="module" src="/admin-app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,251 @@
+// Serato-style playlist for the home disc. The platter drives the playhead:
+// one revolution is 1.8s of audio (33 1/3 rpm), forward and backward. The
+// playlist comes from /api/playlist (managed at /admin); when it is empty the
+// player UI stays hidden and only the scratch sound is available.
+
+import { setTransport } from "./cd-drag.ts"
+import {
+  getEngine,
+  isSoundOn,
+  loadEngine,
+  onSoundChange,
+  setKeepRunning,
+  setSound,
+  unlockAudio
+} from "./sound.ts"
+
+type Track = { id: string; title: string; url: string; art?: string | null }
+type Mode = "idle" | "playing" | "paused"
+
+const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
+
+let tracks: Track[] = []
+let index = 0
+let loadedId: string | null = null
+let mode: Mode = "idle"
+let loading = false
+let failed = false
+let loadSeq = 0
+let fetched = false
+let gone = 0
+
+const SPIN_UP = { velocity: 200, rate: 5.5 } // 0 -> 1x in about half a second
+const WIND_DOWN = { velocity: 0, rate: 2.2, decel: 170 } // 1x -> stop in about a second
+
+const applyTransport = () =>
+  setTransport(mode === "playing" ? SPIN_UP : mode === "paused" ? WIND_DOWN : null)
+
+// Decode to mono Int16 at a low rate so only one small buffer stays resident.
+const decode = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
+  const copy = data.slice(0)
+  let audio: AudioBuffer
+  try {
+    audio = await new OfflineAudioContext(1, 1, DECODE_RATE).decodeAudioData(data)
+  } catch {
+    audio = await ctx.decodeAudioData(copy)
+  }
+  const n = audio.length
+  const chans = audio.numberOfChannels
+  const out = new Int16Array(n)
+  const planes = Array.from({ length: chans }, (_, c) => audio.getChannelData(c))
+  for (let i = 0; i < n; i++) {
+    let v = 0
+    for (let c = 0; c < chans; c++) v += planes[c][i]
+    v /= chans
+    out[i] = v < -1 ? -32768 : v > 1 ? 32767 : Math.round(v * 32767)
+  }
+  return { pcm: out, sr: audio.sampleRate }
+}
+
+const loadAt = async (i: number): Promise<boolean> => {
+  const t = tracks[i]
+  const seq = ++loadSeq
+  loading = true
+  failed = false
+  syncUi()
+  try {
+    const eng = await loadEngine()
+    if (!eng) throw new Error("no engine")
+    const res = await fetch(t.url)
+    if (!res.ok) throw new Error(String(res.status))
+    const { pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx)
+    if (seq !== loadSeq) return false
+    eng.loadTrack(pcm, sr)
+    eng.onTrackEnded(onEnded)
+    loadedId = t.id
+    return true
+  } catch {
+    if (seq === loadSeq) failed = true
+    return false
+  } finally {
+    if (seq === loadSeq) loading = false
+    syncUi()
+  }
+}
+
+// Warm the HTTP cache with the next track; nothing is kept in memory.
+const prefetchNext = () => {
+  if (tracks.length < 2) return
+  const next = tracks[(index + 1) % tracks.length]
+  void fetch(next.url, { priority: "low" } as RequestInit)
+    .then((r) => r.blob())
+    .catch(() => {})
+}
+
+const startAt = async (i: number) => {
+  index = i
+  const eng = getEngine()
+  if (eng?.hasTrack() && loadedId === tracks[i].id) {
+    mode = "playing"
+    applyTransport()
+    syncUi()
+    return
+  }
+  syncUi()
+  const ok = await loadAt(i)
+  if (!ok) {
+    if (mode === "playing") {
+      mode = "paused"
+      applyTransport()
+    }
+    syncUi()
+    return
+  }
+  mode = "playing"
+  applyTransport()
+  syncUi()
+  prefetchNext()
+}
+
+const onEnded = () => {
+  if (tracks.length < 2) {
+    getEngine()?.seekTrack(0)
+    return
+  }
+  void startAt((index + 1) % tracks.length)
+}
+
+const gesture = () => {
+  // Inside the tap: creates and unlocks the context (iOS), and turns sound on
+  // since pressing play means you want to hear it.
+  unlockAudio()
+  if (!isSoundOn()) setSound(true, { quiet: true })
+  void getEngine()?.ctx.resume().catch(() => {})
+}
+
+const onPlay = () => {
+  if (loading || !tracks.length) return
+  if (mode === "playing") {
+    mode = "paused"
+    applyTransport()
+    syncUi()
+    return
+  }
+  gesture()
+  if (getEngine()?.hasTrack() && loadedId === tracks[index].id) {
+    mode = "playing"
+    applyTransport()
+    syncUi()
+    return
+  }
+  void startAt(index)
+}
+
+const onStep = (d: number) => {
+  if (loading || !tracks.length) return
+  gesture()
+  mode = mode === "idle" ? "playing" : mode
+  void startAt((index + d + tracks.length) % tracks.length)
+}
+
+const syncUi = () => {
+  const has = tracks.length > 0
+  document.querySelectorAll<HTMLElement>(".cd-player").forEach((root) => {
+    if (root.hidden !== !has) root.hidden = !has
+    const play = root.querySelector<HTMLButtonElement>(".cd-play")
+    if (play) {
+      const playing = mode === "playing"
+      play.classList.toggle("is-playing", playing)
+      const label = playing ? "Pause" : "Play"
+      if (play.getAttribute("aria-label") !== label) play.setAttribute("aria-label", label)
+      play.toggleAttribute("aria-busy", loading)
+      play.classList.toggle("is-loading", loading)
+    }
+    root.querySelectorAll<HTMLButtonElement>(".cd-prev,.cd-next").forEach((b) => {
+      b.disabled = tracks.length < 2
+    })
+  })
+  document.querySelectorAll<HTMLElement>(".cd-track").forEach((el) => {
+    el.hidden = !has
+    if (!has) return
+    const t = tracks[index]
+    const text = failed ? "couldn't load that one, try again" : loading ? `loading ${t.title}` : t.title
+    const label = el.querySelector<HTMLElement>(".cd-track-title")
+    if (label && label.textContent !== text) label.textContent = text
+    const art = el.querySelector<HTMLImageElement>(".cd-track-art")
+    if (art) {
+      const src = t.art ?? ""
+      if ((art.getAttribute("src") ?? "") !== src) {
+        if (src) art.setAttribute("src", src)
+        else art.removeAttribute("src")
+      }
+      art.hidden = !src
+    }
+  })
+}
+
+const loadPlaylist = async () => {
+  if (fetched) return
+  fetched = true
+  try {
+    const res = await fetch("/api/playlist", { headers: { accept: "application/json" } })
+    if (!res.ok) return
+    const data = (await res.json()) as { tracks?: Track[] }
+    tracks = (data.tracks ?? []).filter((t) => t && typeof t.url === "string" && typeof t.title === "string")
+    index = 0
+    syncUi()
+  } catch {}
+}
+
+export const installPlayer = () => {
+  setKeepRunning(() => mode === "playing")
+  onSoundChange(syncUi)
+
+  document.addEventListener("click", (e) => {
+    const el = e.target as Element | null
+    if (el?.closest(".cd-play")) onPlay()
+    else if (el?.closest(".cd-next")) onStep(1)
+    else if (el?.closest(".cd-prev")) onStep(-1)
+  })
+
+  const check = () => {
+    const present = document.querySelector(".cd-player") !== null
+    if (present) {
+      gone = 0
+      void loadPlaylist()
+      syncUi()
+    } else if (mode === "playing" && !gone) {
+      // The controls left with a route change: don't keep playing unseen.
+      gone = window.setTimeout(() => {
+        gone = 0
+        if (!document.querySelector(".cd-player") && mode === "playing") {
+          mode = "paused"
+          applyTransport()
+        }
+      }, 400)
+    }
+  }
+  let queued = false
+  const root = document.getElementById("app")
+  if (root) {
+    new MutationObserver(() => {
+      if (queued) return
+      queued = true
+      requestAnimationFrame(() => {
+        queued = false
+        check()
+      })
+    }).observe(root, { childList: true, subtree: true })
+  }
+  window.setTimeout(check, 50)
+}

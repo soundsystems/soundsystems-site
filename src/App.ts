@@ -199,8 +199,51 @@ const SoundToggle = AppDef.fragment((h) =>
     )
 )
 
-const DiscControls = AppDef.fragment((h) =>
-  h.div.class("cd-controls").children(SoundToggle(h))
+const icon = (h: Parameters<Parameters<typeof AppDef.fragment>[0]>[0], paths: ReadonlyArray<readonly [string, string]>) =>
+  h.svg
+    .attrs({ viewBox: "0 0 24 24", class: "cd-btn-icon", "aria-hidden": "true" })
+    .children(...paths.map(([cls, d]) => h.path.attrs({ class: cls, d, fill: "currentColor" })))
+
+// Player controls (home disc only). Hidden until /api/playlist returns tracks;
+// state and labels are owned by src/player.ts.
+const Player = AppDef.fragment((h) =>
+  h.div
+    .attrs({ class: "cd-player", role: "group", "aria-label": "Player", hidden: "" })
+    .children(
+      h.button
+        .attrs({ type: "button", class: "cd-btn cd-prev", "aria-label": "Previous track" })
+        .children(icon(h, [["", "M6 6h2v12H6zM19 6v12l-9.5-6z"]])),
+      h.button
+        .attrs({ type: "button", class: "cd-btn cd-play", "aria-label": "Play" })
+        .children(
+          icon(h, [
+            ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+            ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+          ])
+        ),
+      h.button
+        .attrs({ type: "button", class: "cd-btn cd-next", "aria-label": "Next track" })
+        .children(icon(h, [["", "M16 6h2v12h-2zM5 6v12l9.5-6z"]]))
+    )
+)
+
+const TrackLine = AppDef.fragment((h) =>
+  h.p
+    .attrs({ class: "cd-track font-mono", hidden: "", "aria-live": "polite" })
+    .children(
+      h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
+      h.span.class("cd-track-title")
+    )
+)
+
+const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
+  h.div.class("cd-controls-wrap").children(
+    h.div.class("cd-controls").children(
+      withPlayer ? Player(h) : null,
+      SoundToggle(h)
+    ),
+    withPlayer ? TrackLine(h) : null
+  )
 )
 
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
@@ -227,7 +270,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
       flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"
     ),
-    DiscControls(h)
+    DiscControls(h, true)
   )
 )
 
@@ -318,7 +361,7 @@ const SkippingDisc = AppDef.fragment((h) =>
 const NotFound = AppDef.fragment((h, _path: string) =>
   h.div.class("notfound cd-section").children(
     SkippingDisc(h),
-    DiscControls(h),
+    DiscControls(h, false),
     h.h1.class("notfound-code").children("404"),
     h.p.class("notfound-text font-mono").children("nothing here."),
     h.a.attr("href", AppRoute.Home.href()).class("notfound-back font-mono underline")

@@ -91,8 +91,10 @@ const skipStep = (now: number) => {
 // Optional transport override (the player): the speed the platter eases
 // toward when nobody is touching it, and how quickly it gets there (1/s).
 // null means the normal idle spin.
-let transport: { velocity: number; rate: number } | null = null
-export const setTransport = (t: { velocity: number; rate: number } | null) => {
+// decel (deg/s^2) adds a linear brake so a stop finishes instead of trailing off.
+type Transport = { velocity: number; rate: number; decel?: number }
+let transport: Transport | null = null
+export const setTransport = (t: Transport | null) => {
   transport = t
 }
 
@@ -127,7 +129,13 @@ const frame = (now: number) => {
       skipStep(now)
     } else {
       const target = idleVelocity()
-      velocity = target + (velocity - target) * Math.exp(-(transport?.rate ?? RETURN_RATE) * dt)
+      const diff = target - velocity
+      let dv = diff * (1 - Math.exp(-(transport?.rate ?? RETURN_RATE) * dt))
+      if (transport?.decel) {
+        const lin = Math.sign(diff) * Math.min(Math.abs(diff), transport.decel * dt)
+        if (Math.abs(lin) > Math.abs(dv)) dv = lin
+      }
+      velocity += dv
       if (Math.abs(velocity - target) < 0.05) velocity = target
       if (!reducedMotion()) angle += velocity * dt
       driven = Math.abs(velocity - target) > 4

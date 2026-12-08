@@ -5,6 +5,7 @@ import { App } from "./App.ts"
 import { AppRoute } from "./routes.ts"
 import { installCdDrag } from "./cd-drag.ts"
 import { installSound } from "./sound.ts"
+import { installPlayer } from "./player.ts"
 
 // src/entry.server.ts prerenders the page and its state; hydrate adopts them.
 const Main = HtmlHydrate.hydrate(
@@ -18,3 +19,4 @@ Layer.launch(Main).pipe(Effect.runFork)
 
 installCdDrag()
 installSound()
+installPlayer()
