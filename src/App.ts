@@ -24,7 +24,7 @@ const AppDef = Html.component({
   message: AppMessage
 })
 
-const siteUrl = "https://soundsys.co"
+const siteUrl = "https://sndsys.co"
 
 const homeDescription =
   "sound systems: product & design, engineering, commerce and ongoing support. i build cool things pretty fast."
