@@ -627,19 +627,19 @@ const loadPlaylist = async () => {
 }
 
 // ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)
-// Away from home it shows whenever there is music; on home it shows once the
-// decks have scrolled out of view (an
-// IntersectionObserver on them: no scroll listeners). Folded into a round sound
+// Away from home it shows whenever there is music; on home it shows whenever
+// the transport row (the original play button) is out of view, above or below
+// (an IntersectionObserver on it: no scroll listeners), and hides once it is
+// back in view. Folded into a round sound
 // button while nothing plays, unfolded (disc + song name) while it does.
 // It sits in the layout, so route changes never remount it: one element, one
 // observer, listeners on document installed once.
 const isHome = () => location.pathname.replace(/\/+$/, "") === ""
-const MINI_WATCH = ".cd-scene"
-// Decks count as scrolled past once they sit under the header line.
-const MINI_EDGE = 88
+// The main transport row on home (the original play button lives in it).
+const MINI_WATCH = ".cd-controls"
 let miniIo: IntersectionObserver | null = null
 const miniWatched = new Set<Element>()
-let miniDecksAbove = false
+let miniRowOut = false
 let miniTap = false
 
 const miniRecalc = () => {
@@ -647,9 +647,11 @@ const miniRecalc = () => {
     .filter((el) => el.isConnected)
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.height > 0)
-  const above = rects.length > 0 && rects.every((r) => r.bottom <= MINI_EDGE)
-  if (above === miniDecksAbove) return false
-  miniDecksAbove = above
+  const vh = window.innerHeight
+  // Out of view: the row is fully above the top or fully below the bottom.
+  const out = rects.length > 0 && rects.every((r) => r.bottom <= 0 || r.top >= vh)
+  if (out === miniRowOut) return false
+  miniRowOut = out
   return true
 }
 
@@ -662,7 +664,6 @@ const miniWatch = () => {
       () => {
         if (miniRecalc()) syncMini()
       },
-      { rootMargin: `-${MINI_EDGE}px 0px 0px 0px` },
     )
   }
   for (const el of miniWatched) {
@@ -684,12 +685,12 @@ const syncMini = () => {
   if (home) {
     miniWatch()
     miniRecalc()
-  } else miniDecksAbove = false
+  } else miniRowOut = false
   const has = !!(decks.a.track || decks.b.track)
   const playing = anyPlaying()
   const d: Deck = decks.a.mode === "playing" ? "a" : decks.b.mode === "playing" ? "b" : decks[active].track ? active : "a"
   if (playing || !decks[d].loading) miniTap = false
-  const shown = has && (!home || miniDecksAbove)
+  const shown = has && (!home || miniRowOut)
   const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
   if (mini.dataset.mini !== state) mini.dataset.mini = state
   document.documentElement.classList.toggle("has-mini", state !== "off")

@@ -305,7 +305,7 @@ const TrackLine = AppDef.fragment((h) =>
 
 // Mini player: a small floating pill. It lives in the layout (outside the
 // routed page), so it is never remounted by navigation. src/player.ts shows it
-// away from home, or on home once the decks have scrolled out of view: folded
+// away from home, or on home whenever the transport row (the original play button) is out of view: folded
 // into a round sound button while nothing plays, unfolded (disc + song name)
 // while something does. Its state is data-mini="off|fold|full", set from JS.
 const MiniPlayer = AppDef.fragment((h) =>
