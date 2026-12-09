@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mixer-sheet-dismiss",
+      "date": "2026-12-09",
+      "version": "0.15.24",
+      "kind": "release",
+      "title": "Mixer sheet closes by tap or drag",
+      "summary": "On phones the mixer sheet now closes when you tap outside it or drag it down by the handle.",
+      "changes": [
+        "Fixed the phone mixer sheet not closing on a tap outside or a drag down.",
+        "The sheet follows your finger when you drag the handle: a short pull springs back, a long pull or a quick flick closes it.",
+        "Dragging faders, knobs and pads inside the sheet no longer moves the sheet."
+      ]
+    },
+    {
       "id": "bpm-stack-scopes",
       "date": "2026-12-09",
       "version": "0.15.23",

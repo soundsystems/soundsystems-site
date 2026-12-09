@@ -792,7 +792,7 @@ export const openMixer = (from?: HTMLElement | null) => {
     if (closingTimer) {
       clearClosing(dlg)
       document.documentElement.classList.add("mixer-open")
-      dlg.style.transform = ""
+      dlg.style.translate = ""
       dlg.classList.add("is-sheet-in")
       xfToSheet(dlg)
     }
@@ -811,7 +811,7 @@ const closeMixer = () => {
   if (!dlg?.open || wideMixer.matches || closingTimer) return
   const finish = () => {
     clearClosing(dlg)
-    dlg.style.transform = ""
+    dlg.style.translate = ""
     if (dlg.open && !wideMixer.matches) dlg.close()
   }
   document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
@@ -1100,7 +1100,9 @@ export const installDj = () => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
   dlg?.addEventListener("close", () => {
     document.documentElement.classList.remove("mixer-open")
-    dlg.style.transform = ""
+    dlg.style.translate = ""
+    dlg.style.transition = ""
+    document.querySelector<HTMLElement>(".mixer-backdrop")?.style.removeProperty("opacity")
     xfSnapHome()
     syncMixerButton()
     if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
@@ -1115,43 +1117,58 @@ export const installDj = () => {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && sheetOpen()) closeMixer()
   })
-  // A tap or click outside the sheet closes it (not on the mixer button,
-  // which toggles it itself).
-  document.addEventListener("pointerdown", (e) => {
-    if (!sheetOpen() || !dlg) return
-    const t = e.target as Node | null
-    // Playing the decks (platters, crossfader, beat tools) doesn't close it.
-    if (t && (dlg.contains(t) || (t as Element).closest?.(".cd-mixer,.cd-scene,.dj-disc,.dj-xfade,.dj-xfade-row,.dj-tools,.dj-slip-row,.dj-deck-ctl"))) return
-    closeMixer()
+  // A tap anywhere outside the sheet closes it. While the sheet is open the
+  // dimmed backdrop catches the tap (so it doesn't also flip a disc or press a
+  // button behind it); the traveling crossfader sits above it and still works.
+  const backdrop = document.querySelector<HTMLElement>(".mixer-backdrop")
+  backdrop?.addEventListener("click", () => {
+    if (sheetOpen()) closeMixer()
   })
-  // Drag the sheet down (from the grab handle or anywhere that isn't a
-  // control) to close it.
-  let pull: { id: number; y: number; dy: number } | null = null
-  dlg?.addEventListener("pointerdown", (e) => {
-    if (!sheetOpen()) return
-    const t = e.target as Element
-    if (!t.closest(".mixer-grab") && t.closest("button,input,.dj-knob,a")) return
-    pull = { id: e.pointerId, y: e.clientY, dy: 0 }
+  // Drag the sheet down by its grab handle strip (the top of the sheet) to close
+  // it. The strip has touch-action: none, so the browser doesn't take the touch
+  // over as a scroll (that used to cancel the pull after a few pixels), and
+  // nothing inside the sheet (faders, knobs, pads) starts a pull. The sheet
+  // follows the finger with `translate` (the open/closed slide uses it too, so
+  // releasing hands over to the same transition). Past a threshold or with a
+  // fast flick down it closes, otherwise it springs back.
+  const grab = dlg?.querySelector<HTMLElement>(".mixer-grab")
+  let pull: { id: number; y: number; dy: number; h: number; t: number; v: number } | null = null
+  const setPull = (dy: number) => {
+    if (!dlg || !pull) return
+    pull.dy = dy
+    dlg.style.translate = `0 ${dy}px`
+    backdrop?.style.setProperty("opacity", String(Math.max(0, 1 - dy / pull.h)))
+  }
+  grab?.addEventListener("pointerdown", (e) => {
+    if (!dlg || !sheetOpen() || closingTimer || pull || (e.pointerType === "mouse" && e.button !== 0)) return
+    pull = { id: e.pointerId, y: e.clientY, dy: 0, h: dlg.getBoundingClientRect().height, t: e.timeStamp, v: 0 }
+    dlg.style.transition = "none"
+    backdrop?.style.setProperty("transition", "none")
     try {
-      dlg.setPointerCapture(e.pointerId)
+      grab.setPointerCapture(e.pointerId)
     } catch {}
   })
-  dlg?.addEventListener("pointermove", (e) => {
-    if (!pull || e.pointerId !== pull.id || !dlg) return
-    pull.dy = Math.max(0, e.clientY - pull.y)
-    dlg.style.transform = `translateY(${pull.dy}px)`
+  grab?.addEventListener("pointermove", (e) => {
+    if (!pull || e.pointerId !== pull.id) return
+    const dy = Math.max(0, e.clientY - pull.y)
+    const dt = e.timeStamp - pull.t
+    if (dt > 0) pull.v = (dy - pull.dy) / dt // px per ms, last move
+    pull.t = e.timeStamp
+    setPull(dy)
   })
   const endPull = (e: PointerEvent) => {
     if (!pull || e.pointerId !== pull.id || !dlg) return
-    const dy = pull.dy
+    const { dy, h, v } = pull
     pull = null
-    dlg.style.transition = "transform 180ms ease-out"
-    if (dy > 80) closeMixer()
-    else dlg.style.transform = ""
-    window.setTimeout(() => (dlg.style.transition = ""), 200)
+    dlg.style.transition = "" // back to the sheet's own translate transition
+    backdrop?.style.removeProperty("transition")
+    backdrop?.style.removeProperty("opacity")
+    const close = e.type !== "pointercancel" && (dy > Math.min(120, h * 0.3) || (v > 0.4 && dy > 16))
+    if (close) closeMixer() // glides on from where the finger let go
+    dlg.style.translate = ""
   }
-  dlg?.addEventListener("pointerup", endPull)
-  dlg?.addEventListener("pointercancel", endPull)
+  grab?.addEventListener("pointerup", endPull)
+  grab?.addEventListener("pointercancel", endPull)
 
   onPlatterTouch(setTarget)
   onSoundChange(() => {

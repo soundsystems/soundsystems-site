@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.24 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:45:00-06:00" -->
+
+- Root cause of the phone sheet not dismissing, two bugs. (1) Tap outside: the `document` `pointerdown` handler returned early for anything inside `.cd-scene`, `.dj-disc`, `.dj-tools`, `.dj-deck-ctl` and the like, which is nearly the whole visible page above the sheet, so almost every outside tap was ignored. (2) Drag: the pull started on `pointerdown` anywhere in the dialog, but only `.mixer-grab` (36x4px) had `touch-action: none`, so after a few px the browser took the touch over as a scroll (`.mixer` is `overflow-y: auto` and the page scrolls) and fired `pointercancel` before the 80px threshold; the pull also wrote `transform` and an inline `transition`, which replaced the CSS `translate` transition used by the slide, so a close that did fire didn't animate.
+- Outside taps are now handled by the dimmed `.mixer-backdrop`, which has `pointer-events: auto` only while `html.mixer-open`; its `click` closes the sheet, so the tap doesn't also act on the page behind it. The traveling crossfader (z 70) stays above it.
+- `.mixer-grab` is now a full-width, 28px sticky strip (`touch-action: none`) with the visible handle drawn by `::before`. Only the strip starts a pull (pointer capture on it), so faders, knobs and pads never do. The pull writes inline `translate` (the same property the open/close slide uses) and fades the backdrop with it; on release the inline value is cleared in the same task as the class change so the existing 260ms `translate` transition continues from where the finger let go. Closes past min(120px, 30% of the sheet) or on a downward flick over 0.4px/ms, else springs back. `pointercancel` always springs back. Reduced motion: the CSS already swaps the slide for a fade, so the sheet only follows the finger while held.
+
 ## 0.15.23 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:55:00-06:00" -->
 
