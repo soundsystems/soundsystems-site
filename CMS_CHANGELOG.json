@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "bpm-stack-scopes",
+      "date": "2026-12-09",
+      "version": "0.15.23",
+      "kind": "release",
+      "title": "BPM and deck B title under deck A, with deck scopes",
+      "summary": "Under deck A's song name there is now a centred stack: the tempo on two lines, one per deck, each with a small live scope, then deck B's song name.",
+      "changes": [
+        "The BPM readout and deck B's song name moved up under deck A's song name, centred.",
+        "The BPM shows on two lines, one per deck, each with a small live scope of that deck's output."
+      ]
+    },
+    {
       "id": "deck-a-pitch-outside",
       "date": "2026-12-09",
       "version": "0.15.20",

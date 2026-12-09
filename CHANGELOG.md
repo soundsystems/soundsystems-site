@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.23 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:55:00-06:00" -->
+
+### Changes
+
+- the **bpm** readout moved up to sit centred under deck **a**'s song name, and deck **b**'s song name moved up to sit right under it.
+- the bpm is now two lines, **a** over **b**, with one **bpm** label to the right.
+- each line has a small live **scope** showing that deck's output. it draws a flat line when the deck is silent.
+- deck **b**'s small disc and its play and next buttons stay where they were.
+
 ## 0.15.20 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:40:00-06:00" -->
 

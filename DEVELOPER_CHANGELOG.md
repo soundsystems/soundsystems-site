@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.23 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:55:00-06:00" -->
+
+- `DiscControls` in `src/App.ts` now holds a `.cd-readouts` stack after deck A's now-playing line: the `.dj-tempo` block (two `.dj-tempo-row`s, one per deck, each with the deck letter, its BPM and a `canvas.dj-scope`) and deck B's `.dj-track`. They used to live in deck B's `.dj-disc-col`. `.cd-readouts` is hidden until there is a playlist, like `.dj` (`syncUi` in `player.ts`).
+- Deck B's disc column lost the text that sized it, so `.dj-disc-col` gets `width: min(100%, 10.5rem)` to keep the small disc at its old size.
+- The now-playing line's invisible hit area (`button.cd-track-btn::before`) reached 22px down and would have covered the BPM. It now reaches 3px down and 48px sideways.
+- `src/scope.ts`: one `AnalyserNode` per deck in the engine (`scopeAnalyser`), tapped on the deck's crossfader gain, which is after its channel filter, up-fader and crossfader and before the shared master FX. So each scope shows that deck's own output, not the shared FX. One shared requestAnimationFrame loop draws both canvases from time-domain data with a rising-zero-crossing trigger, reuses one buffer, sizes the canvas for devicePixelRatio, and draws a flat line when silent. The loop stops while the readouts are off-screen (one IntersectionObserver, re-pointed when home remounts through the existing `#app` MutationObserver check in `player.ts`), while the tab is hidden, and under reduced motion (flat line).
+
 ## 0.15.20 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:40:00-06:00" -->
 

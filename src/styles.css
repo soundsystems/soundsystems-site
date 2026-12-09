@@ -1297,6 +1297,9 @@ html {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+  /* The BPM readout and deck B's title moved up under deck A's title, so
+     they no longer size this column: keep deck B's disc at its 10.5rem. */
+  width: min(100%, 10.5rem);
 }
 
 /* Deck B platter. The spin layer turns; the light sits outside it and stays
@@ -2885,12 +2888,13 @@ button.cd-track-btn {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Only 2px upward, inside the 4px gap below the transport row, so it never
-   takes taps from the transport buttons; the rest goes downward. */
 button.cd-track-btn::before {
   content: "";
   position: absolute;
-  inset: -2px -12px -22px;
+  /* Only 2px up and 3px down (the BPM readout starts 3px below this line),
+     so it never takes taps from the transport buttons or covers the BPM.
+     Sideways it reaches 48px past the text, so the target stays easy to hit. */
+  inset: -2px -48px -3px;
 }
 
 /* Song titles in Geist Regular instead of mono: the now-playing lines under
@@ -3107,4 +3111,66 @@ html.has-mini footer {
   .mini-sound.is-loading {
     animation: none;
   }
+}
+
+/* Centered readout stack under deck A's now-playing title: the BPM readout,
+   then deck B's track title. Lives in .cd-controls-wrap (outside .dj), hidden
+   until there is a playlist (src/player.ts). */
+.cd-readouts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: min(88vw, 30rem);
+  margin-top: 0.35rem;
+}
+
+.cd-readouts[hidden] {
+  display: none;
+}
+
+.cd-readouts .dj-track {
+  max-width: 100%;
+}
+
+/* Two tempo lines, one per deck, each with its tiny scope; one "bpm" unit to
+   the right, centred across both lines. */
+.dj-tempo {
+  display: grid;
+  /* Equal side columns keep the two deck lines centred on the page; the
+     "bpm" unit sits in the right one. */
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 0.5rem;
+  row-gap: 0.1rem;
+  width: 100%;
+}
+
+.dj-tempo-row {
+  grid-column: 2;
+}
+
+.dj-tempo-row {
+  display: grid;
+  grid-template-columns: 0.6rem 2.2rem auto;
+  align-items: center;
+  column-gap: 0.3rem;
+}
+
+.dj-tempo-row .dj-bpm {
+  text-align: right;
+}
+
+.dj-scope {
+  display: block;
+  width: 56px;
+  height: 14px;
+  color: #8a8a8a;
+}
+
+.dj-tempo-unit {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  justify-self: start;
 }
