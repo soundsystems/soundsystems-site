@@ -644,8 +644,9 @@ const MixerDrawer = (h: H) =>
             type: "button",
             class: "dj-tool dj-range font-mono",
             "aria-pressed": "false",
-            "aria-label": "Pitch range \u00b133%. Tap for \u00b166%",
-            title: "pitch range"
+            "data-deck": "a",
+            "aria-label": "Deck A pitch range \u00b133%. Tap for \u00b166%",
+            title: "deck a pitch range"
           })
           .children("33"),
         h.button
