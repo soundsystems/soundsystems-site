@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "reflection-follows-speed",
+      "date": "2026-12-09",
+      "version": "0.15.28",
+      "kind": "release",
+      "title": "Disc reflections follow the disc's speed",
+      "summary": "When the disc slows down or stops, its reflections ease down to a subtle resting glint and ease back in when it spins up.",
+      "changes": [
+        "Tied the disc reflection intensity to the platter speed."
+      ]
+    },
+    {
       "id": "mixer-sheet-tempo",
       "date": "2026-12-09",
       "version": "0.15.27",
