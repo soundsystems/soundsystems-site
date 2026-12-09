@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.19 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:55:00-06:00" -->
+
+- `MiniPlayer` is one persistent element in the layout (after the footer), so route changes never remount it. State is the `data-mini` attribute (`off`, `fold`, `full`), set only from `syncMini()` in `player.ts`; the vdom never touches it.
+- `syncMini()` runs at the end of `syncUi()` and from the `#app` MutationObserver `check()` when there is no `.cd-player` on the page. `check()` now also loads the playlist on every page so a direct visit to `/changelog` or `/stack` has a track to play.
+- On home, one IntersectionObserver (no root margin) watches `.cd-controls`, the transport row with the original play button; the pill shows whenever that row is fully above the top or fully below the bottom of the viewport, and hides when any part of it is in view. It is re-pointed at the new element when home remounts. Rects are read only inside the observer callback and `syncMini()`, with no scroll listeners.
+- The speaker button plays the playing deck's pause, or else plays the `active` deck (deck A if it has no track) through the normal `playDeck()` gesture path. The pill stays folded until the tap's load finishes playing so a background prefetch never flashes it open.
+- The title and disc link to `/`. On home, a capture-phase click handler scrolls to `.cd-controls-wrap` instead (instant under reduced motion). The pill is `position: fixed` with `env(safe-area-inset-*)` offsets, and `html.has-mini` adds footer padding so it never covers the footer links.
+- Fold and unfold animate `max-width`, `opacity` and `transform`; `visibility` is delayed on hide. `prefers-reduced-motion: reduce` removes the transitions and the disc spin.
+
 ## 0.15.18 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T07:10:00-06:00" -->
 

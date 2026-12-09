@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.15.19 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:55:00-06:00" -->
+
+### Changes
+
+- a small **mini player** now floats in the corner of the **changelog** and **stack** pages. it slides in when you leave home and out when you come back.
+- it shows the song name and a spinning disc. tap either to go back to the player. tap the speaker to play or pause.
+- when nothing is playing it folds into a small round speaker button. tap it to start the music and it unfolds again.
+- on home it shows whenever the play controls are out of view, above or below, and goes away once they are back in view.
+- with reduced motion on, it just appears and disappears.
+
 ## 0.15.18 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T07:10:00-06:00" -->
 
