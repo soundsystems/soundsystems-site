@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.24 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:45:00-06:00" -->
+
+### Changes
+
+- the **mixer** sheet on phones now closes the way you expect. tap anywhere outside it, or drag it down by the handle at the top. it follows your finger and slides away.
+- a short pull springs back, a long pull or a quick flick down closes it. dragging a fader, knob or pad inside the sheet never moves the sheet.
+- with reduced motion on, it just fades.
+
 ## 0.15.23 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:55:00-06:00" -->
 

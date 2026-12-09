@@ -2628,6 +2628,7 @@ button:focus:not(:focus-visible),
   }
 
   html.mixer-open .mixer-backdrop {
+    pointer-events: auto; /* a tap on the dim area closes the sheet */
     opacity: 1;
     transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
@@ -2662,14 +2663,33 @@ button:focus:not(:focus-visible),
   outline: none;
 }
 
-/* Small grab handle at the top of the sheet (drag down to close). */
+/* Grab strip at the top of the sheet: a full-width touch target (drag down to
+   close) with the small handle drawn in it. touch-action: none keeps the
+   browser from turning the drag into a scroll. It stays put when the sheet's
+   content scrolls. */
 .mixer-grab {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: stretch;
+  flex: none;
+  height: 1.75rem;
+  margin: -0.5rem -1rem 0;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+}
+
+.mixer-grab::before {
+  content: "";
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
   width: 36px;
   height: 4px;
-  margin: 0.25rem 0 0.5rem;
+  margin-left: -18px;
   border-radius: 2px;
   background: rgb(255 255 255 / 0.28);
-  touch-action: none;
 }
 
 /* The crossfader on the page, under the beat tools. */
