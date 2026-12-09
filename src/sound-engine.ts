@@ -36,7 +36,12 @@ class Deck extends AudioWorkletProcessor {
     this.nv = po.voices === 2 ? 2 : 1
     this.v = []
     for (let i = 0; i < this.nv; i++) {
-      this.v.push({ pos: 0, r: 0, ended: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false })
+      this.v.push({
+        pos: 0, r: 0, ended: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
+        // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
+        fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
+        rolling: false, ls: 0, slip: 0, tp: 0, tn: 0
+      })
     }
     this.blocks = 0
     this.port.onmessage = (e) => {
@@ -70,6 +75,14 @@ class Deck extends AudioWorkletProcessor {
           one.pos = Math.max(0, Math.min(one.len - 1, one.pos + d.skip * one.sr))
           one.ended = false
         }
+      } else if (d.fx) {
+        for (let i = 0; i < this.nv; i++) {
+          const v = this.v[i]
+          v.fk = d.fx.kind
+          v.fon = !!d.fx.on
+          v.fd = Math.max(0, Math.min(1, d.fx.depth))
+          v.fl = Math.max(0.002, d.fx.steps[i] || d.fx.steps[0] || 0.5)
+        }
       } else if (d.double) {
         // Instant doubles: voice "to" takes voice "from" 's buffer, playhead and speed.
         const f = this.v[d.double.from]
@@ -83,6 +96,8 @@ class Deck extends AudioWorkletProcessor {
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
+          t.rolling = false
+          t.tn = 0
         }
       }
     }
@@ -96,16 +111,63 @@ class Deck extends AudioWorkletProcessor {
     }
     return v.buf[i] * v.scale
   }
+  cubic(v, p) {
+    const i0 = Math.floor(p)
+    const f = p - i0
+    const y0 = this.at(v, i0 - 1)
+    const y1 = this.at(v, i0)
+    const y2 = this.at(v, i0 + 1)
+    const y3 = this.at(v, i0 + 2)
+    const c1 = 0.5 * (y2 - y0)
+    const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3
+    const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
+    return ((c3 * f + c2) * f + c1) * f + y1
+  }
   render(v, vi, target, L, R) {
     const n = L.length
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
+    const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
+    const fade = Math.max(16, Math.round(sampleRate * 0.003)) // declick for loop jumps
     const step = v.sr / sampleRate
     const len = v.len
+    // Roll: loop the slice that starts where it was engaged while the "slip"
+    // playhead keeps running; on release the read head jumps to the slip head.
+    const want = v.fk === 2 && v.fon && !v.loop
+    if (want && !v.rolling) {
+      v.rolling = true
+      v.ls = v.pos
+      v.slip = v.pos
+      v.tn = 0
+    } else if (!want && v.rolling) {
+      v.rolling = false
+      v.tp = v.pos
+      v.tn = fade
+      v.pos = Math.max(0, Math.min(len - 1, v.slip))
+    }
+    const gating = v.fk === 1 && v.fon
+    const gdepth = v.fd
+    const gstep = v.fl * v.sr
     for (let i = 0; i < n; i++) {
       v.r += (target - v.r) * k
       const r = v.r
-      let p = v.pos + r * step
-      if (v.loop) {
+      const adv = r * step
+      let p = v.pos + adv
+      if (v.rolling) {
+        v.slip += adv
+        if (v.slip > len - 1) v.slip = len - 1
+        else if (v.slip < 0) v.slip = 0
+        const ll = Math.max(32, Math.min(v.fl * v.sr, len - 2 - v.ls))
+        const le = v.ls + ll
+        if (p >= le) {
+          v.tp = p
+          v.tn = fade
+          p = v.ls + ((p - le) % ll)
+        } else if (p < v.ls) {
+          v.tp = p
+          v.tn = fade
+          p = le - ((v.ls - p) % ll)
+        }
+      } else if (v.loop) {
         if (p >= len) p -= len
         else if (p < 0) p += len
       } else if (p >= len - 1) {
@@ -118,16 +180,22 @@ class Deck extends AudioWorkletProcessor {
         p = 0
       }
       v.pos = p
-      const i0 = Math.floor(p)
-      const f = p - i0
-      const y0 = this.at(v, i0 - 1)
-      const y1 = this.at(v, i0)
-      const y2 = this.at(v, i0 + 1)
-      const y3 = this.at(v, i0 + 2)
-      const c1 = 0.5 * (y2 - y0)
-      const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3
-      const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
-      let s = ((c3 * f + c2) * f + c1) * f + y1
+      let s = this.cubic(v, p)
+      if (v.tn > 0) {
+        v.tp += adv
+        const w = v.tn / fade
+        s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
+        v.tn--
+      }
+      // Trans: on for the first half of every step, phase-locked to the
+      // playhead (the beat grid starts at the top of the track).
+      let gt = 1
+      if (gating) {
+        const ph = p / gstep
+        gt = ph - Math.floor(ph) < 0.5 ? 1 : 1 - gdepth
+      }
+      v.gg += (gt - v.gg) * kg
+      s *= v.gg
       const a = Math.abs(r) * 8
       s *= a < 1 ? a : 1
       L[i] = s
@@ -279,7 +347,7 @@ const makeNoise = (ctx: BaseAudioContext): AudioBuffer => {
 }
 
 export type DeckId = "a" | "b"
-export type FxType = "reverb" | "flanger"
+export type FxType = "reverb" | "flanger" | "trans" | "roll" | "filter"
 
 // FX step limits. Shortest flanger LFO period 1/16 s (16 Hz): at 1/32 beat and
 // a high tempo the raw step is a few ms, which would turn the sweep into a
@@ -340,7 +408,21 @@ export type Engine = {
    * length in time (beats x 60 / tempo): reverb decay (RT60) or flanger LFO period.
    * Clamped so the extremes stay musical: flanger period 1/16 s to 64 s (LFO
    * 0.0156 to 16 Hz), reverb RT60 0.12 s to 32 s. */
-  setFx(fx: { type: FxType; wet: number; seconds: number }): void
+  setFx(fx: {
+    type: FxType
+    wet: number
+    seconds: number
+    /** trans / roll: step length in track time per deck (beats x 60 / that deck's BPM). */
+    steps: { a: number; b: number }
+    /** filter: knob position -1 (low-pass side) .. 1 (high-pass side), 0 = band-pass. */
+    pos: number
+    /** filter: sweep the cutoff with a beat-synced LFO (period = seconds). */
+    wobble: boolean
+  }): void
+  /** Channel up-fader (volume before the crossfader), 0..1. */
+  setVolume(deck: DeckId, v: number): void
+  /** Channel filter knob -1 (low-pass sweep) .. 0 (off) .. 1 (high-pass sweep). */
+  setChannelFilter(deck: DeckId, k: number): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
    * rates on the audio clock. Frames take over again by themselves. */
   driveRates(a: number, b: number, tau: number): void
@@ -383,8 +465,26 @@ export const createEngine = async (
   gainA.gain.value = 0
   gainB.gain.value = 0
   scratch.connect(scratchGain)
-  track.connect(gainA, 0)
-  track.connect(gainB, 1)
+  // Channel strip per deck: filter (high-pass then low-pass, both wide open
+  // at the centre) -> up-fader -> crossfader gain.
+  const strip = (out: number, xfade: GainNode) => {
+    const hp = ctx.createBiquadFilter()
+    hp.type = "highpass"
+    hp.frequency.value = 20
+    hp.Q.value = 0
+    const lp = ctx.createBiquadFilter()
+    lp.type = "lowpass"
+    lp.frequency.value = 20000
+    lp.Q.value = 0
+    const vol = ctx.createGain()
+    track.connect(hp, out)
+    hp.connect(lp).connect(vol).connect(xfade)
+    return { hp, lp, vol }
+  }
+  const stripA = strip(0, gainA)
+  const stripB = strip(1, gainB)
+  const strips = { a: stripA, b: stripB }
+  const volume = { a: 1, b: 1 }
 
   const noiseGain = ctx.createGain()
   noiseGain.gain.value = 0
@@ -452,12 +552,43 @@ export const createEngine = async (
   lfoDepth.gain.value = 0.0022
   lfo.connect(lfoDepth).connect(flgDelay.delayTime)
   lfo.start()
+  // Filter FX: band-pass / low-pass / high-pass in parallel, crossfaded by
+  // the knob. Centre = narrow band-pass (the most filtering); either way it
+  // opens up, into a low-pass whose cutoff rises or a high-pass whose cutoff
+  // falls, until it is wide open (nearly transparent) at the ends. An optional
+  // LFO wobbles the cutoff (detune) in time with the step dial.
+  const fltWet = ctx.createGain()
+  fltWet.gain.value = 0
+  fltWet.connect(comp)
+  const fltBands = (["bandpass", "lowpass", "highpass"] as const).map((type) => {
+    const f = ctx.createBiquadFilter()
+    f.type = type
+    f.frequency.value = 1000
+    f.Q.value = type === "bandpass" ? 6 : 1
+    const g = ctx.createGain()
+    g.gain.value = type === "bandpass" ? 1 : 0
+    f.connect(g).connect(fltWet)
+    return { f, g }
+  })
+  const fltLfo = ctx.createOscillator()
+  fltLfo.type = "sine"
+  fltLfo.frequency.value = 1
+  const fltLfoDepth = ctx.createGain()
+  fltLfoDepth.gain.value = 0
+  fltLfo.connect(fltLfoDepth)
+  fltBands.forEach(({ f }) => fltLfoDepth.connect(f.detune))
+  fltLfo.start()
   let fxType: FxType = "reverb"
   let fxWet = 0
   let revOn = false
   let flgOn = false
+  let fltOn = false
   let offTimer = 0
-  const setBranch = (which: "rev" | "flg", on: boolean) => {
+  const setBranch = (which: "rev" | "flg" | "flt", on: boolean) => {
+    if (which === "flt" && on !== fltOn) {
+      fltOn = on
+      fltBands.forEach(({ f }) => (on ? lowpass.connect(f) : lowpass.disconnect(f)))
+    }
     if (which === "rev" && on !== revOn) {
       revOn = on
       if (on) convs.forEach((c) => lowpass.connect(c))
@@ -585,8 +716,8 @@ export const createEngine = async (
       gainA.gain.value = loaded.a ? g.a : 0
       gainB.gain.value = loaded.b ? g.b : 0
       // Surface noise and brightness follow whichever deck is being worked.
-      const ga = any ? (loaded.a ? g.a : 0) : 1
-      const gb = any && loaded.b ? g.b : 0
+      const ga = any ? (loaded.a ? g.a * volume.a ** 2 : 0) : 1
+      const gb = any && loaded.b ? g.b * volume.b ** 2 : 0
       const work = Math.max(active.a ? speed * ga : 0, active.b ? speedOf.b * gb : 0)
       const anyActive = (active.a && ga > 0.05) || (active.b && gb > 0.05)
       const noiseTarget = anyActive ? Math.min(1, work / 3) * (any ? 0.1 : 0.28) : 0
@@ -647,13 +778,40 @@ export const createEngine = async (
       gainB.gain.value = loaded.b ? g.b : 0
     },
     xfadeGains: xg,
-    setFx({ type, wet, seconds }) {
+    setVolume(deck, v) {
+      volume[deck] = Math.max(0, Math.min(1, v))
+      strips[deck].vol.gain.setTargetAtTime(volume[deck] ** 2, ctx.currentTime, 0.015)
+    },
+    setChannelFilter(deck, k) {
+      const t = ctx.currentTime
+      const dead = 0.04 // small dead zone around the centre
+      const m = Math.max(0, (Math.abs(k) - dead) / (1 - dead))
+      const { hp, lp } = strips[deck]
+      // Exponential cutoff maps: low-pass 20 kHz down to 150 Hz, high-pass
+      // 20 Hz up to 7 kHz, with a little resonance towards the ends.
+      const lpF = k < 0 ? 20000 * (150 / 20000) ** m : 20000
+      const hpF = k > 0 ? 20 * (7000 / 20) ** m : 20
+      const q = 4 * m
+      const to = (prm: AudioParam, v: number) => {
+        const cur = prm.value
+        prm.cancelScheduledValues(t)
+        prm.setValueAtTime(cur, t)
+        if (v > 0) prm.exponentialRampToValueAtTime(Math.max(0.001, v), t + 0.05)
+        else prm.linearRampToValueAtTime(v, t + 0.05)
+      }
+      to(lp.frequency, lpF)
+      to(hp.frequency, hpF)
+      lp.Q.setTargetAtTime(k < 0 ? q : 0, t, 0.03)
+      hp.Q.setTargetAtTime(k > 0 ? q : 0, t, 0.03)
+    },
+    setFx({ type, wet, seconds, steps, pos, wobble }) {
       const t = ctx.currentTime
       const w = Math.max(0, Math.min(1, wet))
       const sec = Math.max(FX_LFO_MIN_PERIOD, Math.min(FX_LFO_MAX_PERIOD, seconds))
       fxType = type
       fxWet = w
       window.clearTimeout(offTimer)
+      const mixed = type === "reverb" || type === "flanger" || type === "filter"
       const dryG = Math.cos((w * Math.PI) / 2)
       const wetG = Math.sin((w * Math.PI) / 2)
       // Linear ramps land exactly on the target (bit-exact dry at wet 0).
@@ -663,17 +821,44 @@ export const createEngine = async (
         prm.setValueAtTime(cur, t)
         prm.linearRampToValueAtTime(v, t + 0.03)
       }
-      ramp(dry.gain, w === 0 ? 1 : dryG)
-      if (w > 0) setBranch(type === "reverb" ? "rev" : "flg", true)
+      // trans and roll work inside the decks (see the worklet): the master
+      // path stays the plain dry one.
+      ramp(dry.gain, w === 0 || !mixed ? 1 : dryG)
+      if (w > 0 && mixed) setBranch(type === "reverb" ? "rev" : type === "flanger" ? "flg" : "flt", true)
       ramp(revWet.gain, type === "reverb" ? wetG : 0)
       ramp(flgWet.gain, type === "flanger" ? wetG : 0)
+      ramp(fltWet.gain, type === "filter" ? wetG : 0)
       if (type === "reverb" || revRt === 0) setReverbTime(Math.max(FX_REVERB_MIN_RT60, Math.min(FX_REVERB_MAX_RT60, sec)))
       lfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
+      if (type === "filter") {
+        const p = Math.max(-1, Math.min(1, pos))
+        const m = Math.abs(p)
+        const lpF = 1000 * 20 ** m // 1 kHz -> 20 kHz
+        const hpF = 1000 * 0.02 ** m // 1 kHz -> 20 Hz
+        const fc = p < 0 ? lpF : hpF
+        const bpQ = 0.7 + 7 * (1 - m) ** 2
+        const resDb = 1 + 5 * (1 - m)
+        const [bp, lpB, hpB] = fltBands
+        const goto = (prm: AudioParam, v: number, tc = 0.02) => prm.setTargetAtTime(v, t, tc)
+        for (const b of fltBands) goto(b.f.frequency, fc)
+        goto(bp.f.Q, bpQ)
+        goto(lpB.f.Q, resDb)
+        goto(hpB.f.Q, resDb)
+        goto(bp.g.gain, Math.cos((m * Math.PI) / 2) * (1 + 1.5 * (1 - m)))
+        goto(lpB.g.gain, p < 0 ? Math.sin((m * Math.PI) / 2) : 0)
+        goto(hpB.g.gain, p > 0 ? Math.sin((m * Math.PI) / 2) : 0)
+        goto(fltLfoDepth.gain, wobble ? 1200 : 0, 0.05)
+        fltLfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
+      }
+      track.port.postMessage({
+        fx: { kind: type === "trans" ? 1 : type === "roll" ? 2 : 0, on: w > 0, depth: w, steps: [steps.a, steps.b] }
+      })
       // Disconnect idle branches once their gain has faded (saves CPU; at
       // wet 0 the path is exactly the dry one).
       offTimer = window.setTimeout(() => {
         if (fxWet === 0 || fxType !== "flanger") setBranch("flg", false)
         if (fxWet === 0 || fxType !== "reverb") setBranch("rev", false)
+        if (fxWet === 0 || fxType !== "filter") setBranch("flt", false)
       }, 300)
     },
     driveRates(a, b, tau) {
@@ -703,6 +888,7 @@ export const createEngine = async (
       } catch {}
       try {
         lfo.stop()
+        fltLfo.stop()
       } catch {}
       scratch.disconnect()
       track.disconnect()

@@ -119,9 +119,14 @@ html {
   padding: 0.25rem 0.25rem;
 }
 
-.connect-email:hover,
 .connect-email:focus-visible {
   text-decoration-color: #ededed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .connect-email:hover {
+    text-decoration-color: #ededed;
+  }
 }
 
 .connect-socials {
@@ -147,10 +152,12 @@ html {
   transition: color 140ms ease, background-color 140ms ease;
 }
 
-.connect-social:hover,
-.connect-close:hover {
-  color: #fff;
-  background: rgb(255 255 255 / 0.08);
+@media (hover: hover) and (pointer: fine) {
+  .connect-social:hover,
+  .connect-close:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.08);
+  }
 }
 
 .connect-social:focus-visible,
@@ -530,9 +537,14 @@ html {
   transition: color 0.15s ease;
 }
 
-.cd-btn:hover,
 .cd-btn:focus-visible {
   color: #ededed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cd-btn:hover:not(:disabled) {
+    color: #ededed;
+  }
 }
 
 .cd-btn:focus-visible {
@@ -630,9 +642,14 @@ html {
   transition: color 0.15s ease;
 }
 
-.cd-sound:hover,
 .cd-sound:focus-visible {
   color: #ededed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cd-sound:hover:not(:disabled) {
+    color: #ededed;
+  }
 }
 
 .cd-sound:focus-visible {
@@ -827,14 +844,6 @@ html {
 
 .dj[hidden] {
   display: none;
-}
-
-.dj-deck-row {
-  display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
 }
 
 .dj-fader {
@@ -1200,14 +1209,19 @@ html {
   transition: color 0.15s ease;
 }
 
-.dj-tool:hover:not(:disabled),
 .dj-tool:focus-visible {
   color: #ededed;
 }
 
-.dj-tool:active:not(:disabled) {
-  color: #fff;
-  background: rgb(255 255 255 / 0.06);
+@media (hover: hover) and (pointer: fine) {
+  .dj-tool:hover:not(:disabled) {
+    color: #ededed;
+  }
+
+  .dj-tool:active:not(:disabled) {
+    color: #fff;
+    background: rgb(255 255 255 / 0.06);
+  }
 }
 
 .dj-tool:disabled {
@@ -1231,27 +1245,6 @@ html {
   font-size: 0.7rem;
   letter-spacing: 0.02em;
   color: #d6d6d6;
-}
-
-/* Link / pitch range | FX type, dry/wet dial, beat dial. ~16rem; fits 320px. */
-.dj-fx-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.75rem;
-  width: 100%;
-  max-width: 17rem;
-}
-
-.dj-fx-group {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.125rem;
-}
-
-.dj-fx-group + .dj-fx-group {
-  padding-left: 0.75rem;
-  border-left: 1px solid rgb(255 255 255 / 0.1);
 }
 
 .dj-link[aria-pressed="true"] {
@@ -1561,11 +1554,16 @@ html.queue-open {
   transition: color 0.15s ease;
 }
 
-.queue-close:hover,
-.queue-grip:hover,
 .queue-close:focus-visible,
 .queue-grip:focus-visible {
   color: #ededed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .queue-close:hover,
+  .queue-grip:hover {
+    color: #ededed;
+  }
 }
 
 .queue-close:focus-visible,
@@ -1722,24 +1720,31 @@ html.queue-open {
   inset: -7px -3px;
 }
 
-.queue-load:hover,
 .queue-load:focus-visible {
   color: #fff;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7);
 }
 
-.queue-load:active {
-  background: rgb(255 255 255 / 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .queue-load:hover {
+    color: #fff;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7);
+  }
+
+  .queue-load:active {
+    background: rgb(255 255 255 / 0.1);
+  }
 }
 
-.queue-empty,
-.queue-hint {
+.queue-empty {
   margin: 0.5rem 0.5rem 0;
   font-size: 0.7rem;
   line-height: 1.4;
   color: #8a8a8a;
 }
 
+
+.queue-hint,
 .queue-live {
   position: absolute;
   width: 1px;
@@ -1758,4 +1763,366 @@ html.queue-open {
   .queue-row {
     transition: none;
   }
+}
+
+/* ---- Tap feedback ----------------------------------------------------------
+   Every button and knob plays this once per press (src/tap.ts adds .is-tap on
+   pointerdown and it removes itself): a small scale dip with a soft fill pulse
+   that fades out on its own. Nothing is tied to :focus or :hover, so nothing
+   stays lit on touch. Reduced motion gets a plain opacity flash. */
+@keyframes tap-pop {
+  0% {
+    scale: 1;
+    background-color: rgb(255 255 255 / 0.18);
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.18);
+  }
+  35% {
+    scale: 0.9;
+    background-color: rgb(255 255 255 / 0.14);
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 0.06);
+  }
+  100% {
+    scale: 1;
+    background-color: rgb(255 255 255 / 0);
+    box-shadow: 0 0 0 8px rgb(255 255 255 / 0);
+  }
+}
+
+@keyframes tap-flash {
+  0% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+button.is-tap,
+.dj-knob.is-tap {
+  animation: tap-pop 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.is-tap,
+  .dj-knob.is-tap {
+    animation: tap-flash 160ms ease-out;
+  }
+}
+
+/* No grey flash from the browser, and no focus ring from a tap or click:
+   keyboard focus (:focus-visible) keeps its ring. */
+button,
+.dj-knob {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus:not(:focus-visible),
+.dj-knob:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---- Mixer drawer ----------------------------------------------------------
+   A native <dialog> bottom sheet: two channels either side of one shared FX
+   block, the 33/66, link and sync tools, and the crossfader along the bottom.
+   Fits 375px without scrolling in most phones; shorter screens scroll. */
+.mixer-dialog {
+  box-sizing: border-box;
+  width: min(100vw, 26rem);
+  max-width: 100vw;
+  max-height: min(100dvh, 34rem);
+  margin: auto auto 0;
+  padding: 0;
+  background: #000;
+  color: #ededed;
+  border: 1px solid #2a2a2a;
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  box-shadow: 0 -16px 60px rgb(0 0 0 / 0.7);
+  overflow: hidden;
+}
+
+.mixer-dialog[open] {
+  display: flex;
+  animation: mixer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.mixer-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+@keyframes mixer-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+.mixer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mixer-close {
+  align-self: flex-end;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+}
+
+.mixer-close:focus-visible {
+  color: #ededed;
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: -4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mixer-close:hover {
+    color: #ededed;
+  }
+}
+
+.mixer-chans {
+  display: grid;
+  grid-template-columns: 1fr 7.5rem 1fr;
+  align-items: start;
+  width: 100%;
+}
+
+.mixer-chan {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.mixer-faders {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.mixer-knobs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* Up-fader: same hardware as the pitch fader, but up is louder, so the low
+   end of the range is at the bottom. */
+.dj-vol {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 44px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.dj-vol::-webkit-slider-runnable-track {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dj-vol::-moz-range-track {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dj-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 14px;
+  margin-left: -13px;
+  border-radius: 3px;
+  background: linear-gradient(#3a3a3a, #1c1c1c);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 6.5px 0 -5.5px #ededed,
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-vol::-moz-range-thumb {
+  width: 30px;
+  height: 14px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(#3a3a3a, #1c1c1c);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 6.5px 0 -5.5px #ededed,
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.dj-vol:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.dj-vol-val {
+  font-size: 0.68rem;
+  color: #c9c9c9;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The volume fader has no centre detent tick. */
+.dj-fader-track.is-vol::before {
+  display: none;
+}
+
+.dj-fader-track.is-vol::after {
+  top: 0;
+  height: 100%;
+  border-block: 0;
+}
+
+/* The mixer's faders are a little shorter than they were on the page. */
+.mixer .dj-fader-track {
+  height: 8.5rem;
+}
+
+.mixer .dj-fader {
+  width: 44px;
+}
+
+.mixer .dj-pitch-val,
+.mixer .dj-vol-val {
+  font-size: 0.62rem;
+}
+
+/* Shared FX block: the middle column, between the channels. */
+.mixer-fx {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-top: 0.25rem;
+}
+
+.mixer-types {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 7.5rem;
+}
+
+.mixer-types .dj-fx-type {
+  width: 40px;
+  height: 36px;
+}
+
+.mixer-fx-row {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  gap: 0.25rem 0.5rem;
+  justify-content: center;
+}
+
+.knob-pos[hidden] {
+  display: none;
+}
+
+/* FX on/off: a small pill, lit while the effect is on (aria-pressed). */
+.dj-fx-on {
+  position: relative;
+  align-self: start;
+  justify-self: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #d6d6d6;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  cursor: pointer;
+  isolation: isolate;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-fx-on::before {
+  content: "";
+  position: absolute;
+  inset: 11px 6px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  z-index: -1;
+}
+
+.dj-fx-on[aria-pressed="true"] {
+  color: #0a0a0a;
+}
+
+.dj-fx-on[aria-pressed="true"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.dj-fx-on:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
+/* Effect type buttons: the one that is selected is filled (aria-pressed). */
+.dj-fx-type[aria-pressed="true"] {
+  color: #0a0a0a;
+}
+
+.dj-fx-type[aria-pressed="true"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.mixer-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.mixer .dj-xfade-row {
+  max-width: 100%;
+  margin-top: 0.125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mixer-dialog[open] {
+    animation: none;
+  }
+}
+
+/* Rest of the page is not scrollable behind the open sheet. */
+html.mixer-open {
+  overflow: hidden;
 }

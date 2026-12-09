@@ -46,8 +46,40 @@ let active: Deck = "a" // last touched deck: Space, the skip buttons and the med
 let fetched = false
 let gone = 0
 
-const SPIN_UP_RATE = 5.5 // 0 -> 1x in about half a second
-const WIND_DOWN = { velocity: 0, rate: 2.2, decel: 170 } // 1x -> stop in about a second
+// Turntable wind up and down. The brake knob (one per deck, in the mixer)
+// sets the stop time: 0 is an instant cut, the default (about 1 s, the
+// original feel) is the middle of the knob, the far end is a long screwed-down
+// stop of 3.5 s. Starting up takes half as long as stopping. Persisted in
+// localStorage, per deck.
+const BRAKE_KEY = "ss.brake"
+export const BRAKE_DEFAULT = 0.53
+export const BRAKE_MAX_SECONDS = 3.5
+/** Stop time in seconds for a knob position 0..1 (0 = instant). */
+export const brakeSeconds = (b: number) => (b < 0.02 ? 0 : BRAKE_MAX_SECONDS * b * b)
+const brake: Record<Deck, number> = { a: BRAKE_DEFAULT, b: BRAKE_DEFAULT }
+try {
+  const saved = JSON.parse(localStorage.getItem(BRAKE_KEY) ?? "null") as Partial<Record<Deck, number>> | null
+  for (const d of ["a", "b"] as const) {
+    const v = saved?.[d]
+    if (typeof v === "number" && Number.isFinite(v)) brake[d] = Math.max(0, Math.min(1, v))
+  }
+} catch {}
+const windUp = (d: Deck) => {
+  const t = brakeSeconds(brake[d])
+  return t === 0 ? 400 : 5.5 / t // 0 -> 1x in about half a second at the default
+}
+const windDown = (d: Deck) => {
+  const t = brakeSeconds(brake[d])
+  return t === 0 ? { velocity: 0, rate: 400, decel: 1e5 } : { velocity: 0, rate: 2.2 / t, decel: 170 / t }
+}
+export const getBrake = (d: Deck) => brake[d]
+export const setBrake = (d: Deck, v: number) => {
+  brake[d] = Math.max(0, Math.min(1, v))
+  try {
+    localStorage.setItem(BRAKE_KEY, JSON.stringify(brake))
+  } catch {}
+  applyTransport()
+}
 
 // Pitch per deck as a fraction (+0.08 = +8%). Like a turntable's pitch fader
 // it changes the platter speed, so tempo and pitch move together.
@@ -62,13 +94,14 @@ const driveHidden = () => {
   const eng = getEngine()
   if (!eng || !document.hidden) return
   const rate = (d: Deck) => (decks[d].mode === "playing" ? 1 + pitch[d] : 0)
-  eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : 0.3)
+  const stop = Math.max(brakeSeconds(brake.a), brakeSeconds(brake.b))
+  eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : Math.max(0.005, 0.3 * stop))
 }
 
 const applyDeckTransport = (d: Deck) => {
   const m = decks[d].mode
   setTransport(
-    m === "playing" ? { velocity: 200 * (1 + pitch[d]), rate: SPIN_UP_RATE } : m === "paused" ? WIND_DOWN : null,
+    m === "playing" ? { velocity: 200 * (1 + pitch[d]), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
     d
   )
 }
@@ -601,8 +634,16 @@ export const installPlayer = () => {
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-mixer")
     if (!btn) return
+    if (btn.matches(".cd-mixer")) {
+      // The mixer drawer lives in dj.ts (lazy, installed once there is music).
+      void import("./dj.ts").then((m) => {
+        m.installDj()
+        m.openMixer(btn)
+      }).catch(() => {})
+      return
+    }
     if (btn.matches(".cd-queue")) {
       // The playlist dialog loads on first use, like the decks.
       void import("./queue.ts").then((m) => m.openQueue(btn)).catch(() => {})

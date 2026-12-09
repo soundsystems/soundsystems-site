@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T20:10:00-06:00" -->
+
+### Changes
+
+- the player row is lighter. a new **mixer button** opens the **mixer drawer**, and the heavier controls moved into it. the **jump buttons** and the **instant doubles** stay outside.
+- the **mixer drawer** is a small two channel mixer: each deck gets a **volume fader**, its **pitch fader**, a **filter knob** and a **brake knob**, the **fx** sit in the middle, and the **crossfader** runs along the bottom. close it with esc, the x, or a tap outside. the music keeps playing while it's open.
+- new **trans** fx: a beat synced gate that chops the sound on and off in time with the track. the **fx beat dial** sets how fast, the dry/wet dial sets how deep.
+- new **roll** fx: grabs a slice of the beat and loops it while it's on, then drops back to where the track would be, as if it never stopped.
+- new **filter** fx: a beat synced filter sweep. a **filter position** dial slides it from a narrow band-pass in the middle out to low-pass on the left and high-pass on the right, and the step dial makes it wobble with the beat.
+- each deck has a **filter knob**: left is low-pass, right is high-pass, the middle is off.
+- each deck has a **brake knob** that sets how long play and pause take to wind down and back up, from an instant stop to a slow 3.5 second screw down. it remembers your setting.
+- a new **fx on/off button**: tap to switch the fx on or off, hold it to use the fx only while you're pressing. press f on a keyboard to do the same.
+- buttons and knobs no longer stay lit after a tap on a phone. each one gives a quick press animation instead, and the real on/off ones, like **33/66**, **link** and the fx type, stay lit only when they're on.
+- the **playlist dialog** no longer shows its help text on screen. it's still read out to screen readers.
+
 ## 0.14.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T19:05:05-06:00" -->
 

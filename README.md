@@ -47,6 +47,12 @@ the browser's web audio engine.
   and pitch are copied to the other deck. both decks share one audioworklet
   node with a voice each, and the copy happens inside the audio thread, so it
   is sample exact and the decoded track is held once.
+- a **mixer drawer** (`MixerDrawer` in `src/App.ts`, a native `<dialog>` bottom
+  sheet) holds the heavier controls: per deck an up-fader (volume before the
+  crossfader), the pitch fader, a filter knob (low-pass left, high-pass right)
+  and a brake knob (how long play and pause wind down, instant to 3.5 s, saved
+  in localStorage); the shared fx; link, 33/66 and sync; and the crossfader.
+  the jump buttons and instant doubles stay on the page.
 - vertical pitch faders, ±33% or ±66% with a shared range toggle. the curve is
   non-linear (pct = range × position²), so the middle is fine and the ends are
   fast. centre detent, double-tap to reset. pitch link (off by default) moves
@@ -61,9 +67,15 @@ the browser's web audio engine.
   each deck and what's up next. drag a row by its grip, or use the arrow keys,
   to reorder the queue, and load any track onto deck a or b. when a track
   ends, that deck plays the next one in the queue.
-- beat fx on the master bus after the crossfader: reverb or flanger, a dry/wet
-  dial, and a beat dial from 1/32 to 32 beats that follows the track's tempo.
-  the reverb impulse is generated in code.
+- beat fx on the master bus after the crossfader: reverb, flanger, trans (a
+  beat synced gate), roll (a slip style beat loop) and filter (band-pass in the
+  middle opening to low-pass left and high-pass right, with a beat synced
+  wobble), a dry/wet dial, and a beat dial from 1/32 to 32 beats that follows
+  the track's tempo. an fx on/off button latches on tap and is momentary when
+  held (f on a keyboard). the reverb impulse is generated in code.
+- touch: hover styles only apply where hover exists, focus styles are
+  `:focus-visible`, and `src/tap.ts` plays a short press animation on every
+  button and knob; on states use `aria-pressed`.
 - tempo: detected in the browser (`src/bpm.ts`, onset strength plus
   autocorrelation with a log-normal prior around 120 bpm), or set by hand in
   /admin.
