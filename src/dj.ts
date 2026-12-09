@@ -64,6 +64,7 @@ let fxBeat = 5 // index into BEATS (1 beat)
 let fxPos = 0 // filter FX position, -100 (low-pass side) .. 100 (high-pass side), 0 = band-pass
 let fxOn = true // master FX switch (keeps the dry/wet and type while off)
 const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
+const muted: Record<Deck, boolean> = { a: false, b: false } // A/B chip mutes the channel
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
 let xf = 0.5
@@ -115,6 +116,7 @@ const applyMixer = () => {
   e.setXfade(xf)
   for (const d of ["a", "b"] as const) {
     e.setVolume(d, vol[d])
+    e.setMute(d, muted[d])
     e.setChannelFilter(d, chanFilter[d] / 100)
   }
   applyFx()
@@ -284,7 +286,9 @@ const sync = (force = false) => {
       const chip = root.querySelector<HTMLElement>(`.dj-chip[data-deck="${d}"]`)
       if (chip) {
         chip.classList.toggle("is-target", target === d)
-        chip.setAttribute("aria-pressed", target === d ? "true" : "false")
+        chip.classList.toggle("is-muted", muted[d])
+        chip.setAttribute("aria-pressed", muted[d] ? "true" : "false")
+        chip.closest(".mixer-chan")?.classList.toggle("is-muted", muted[d])
       }
       const bpmEl = root.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {
@@ -942,7 +946,12 @@ export const installDj = () => {
       doubleDeck(btn.dataset.from === "b" ? "b" : "a")
       sync()
     } else if (btn.classList.contains("dj-aim")) setTarget(getActive() === "a" ? "b" : "a")
-    else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
+    else if (btn.classList.contains("dj-chip")) {
+      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+      muted[d] = !muted[d]
+      getEngine()?.setMute(d, muted[d])
+      sync()
+    }
   })
 
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.6 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
+
+### Changes
+
+- tap the **a** or **b** letter in the mixer to mute that deck. the letter and its up-fader dim. tap again to unmute.
+- knobs, fx and the crossfader keep working while a deck is muted.
 ## 0.15.5 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:45:00-06:00" -->
 

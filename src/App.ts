@@ -394,9 +394,9 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
         type: "button",
         class: "dj-chip",
         "data-deck": deck,
-        "aria-pressed": deck === "a" ? "true" : "false",
-        "aria-label": `Deck ${deck.toUpperCase()}: aim beat jumps here`,
-        title: `deck ${deck}`
+        "aria-pressed": "false",
+        "aria-label": `Mute deck ${deck.toUpperCase()}`,
+        title: `mute ${deck}`
       })
       .children(deck),
     h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck)),
