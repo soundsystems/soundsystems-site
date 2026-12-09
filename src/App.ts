@@ -29,7 +29,7 @@ const AppDef = Html.component({
 const siteUrl = "https://sndsys.co"
 
 const homeDescription =
-  "sound systems: product & design, engineering, commerce and ongoing support. i build cool things pretty fast."
+  "sound systems: product & design, engineering, commerce and ongoing support. i build cool tings pretty fast."
 const stackDescription =
   "the tools and tech behind sound systems: swiftui, react native, expo, effect, typescript, tailwind css, next.js, vercel, shopify and more."
 
@@ -672,7 +672,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
 const Home = AppDef.fragment((h, flipped: boolean) =>
   h.div.children(
     h.h1.class("wordmark text-6xl py-16").children("sound systems"),
-    h.p.class("mb-12").children("i build cool things pretty fast."),
+    h.p.class("mb-12").children("i build cool tings pretty fast."),
     h.section.class("mb-16 projects").children(
       h.h2.class("mb-4 section-heading").children("selected works"),
       h.ol.class("border-t").children(
