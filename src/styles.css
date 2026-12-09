@@ -1133,9 +1133,9 @@ html {
 }
 
 /* Last touched deck: beat jumps go here. */
+/* Last touched deck: brighter letter only. */
 .dj-chip.is-target {
   color: #ededed;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
 }
 
 /* Muted channel: letter and up-fader dim; knobs and FX stay as they are. */
