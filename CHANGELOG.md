@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.28 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:35:00-06:00" -->
+
+### Changes
+
+- the disc **reflections** now follow the disc's speed. as it slows down (pause, brake, holding it, a scratch stop) the glint and sheen ease down to a subtle resting glint, and ease back in when it spins up again.
+
 ## 0.15.27 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:30:00-06:00" -->
 

@@ -398,19 +398,29 @@ html {
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
-  /* Fixed light: the sheen streak counter-rotates by the full spin angle so it
-     stays in the same place on screen while the disc turns beneath it. The
-     fine groove rings are circular, so they look the same either way. */
+  /* Fixed light: the sheen streak (on ::after) counter-rotates by the full spin
+     angle so it stays in the same place on screen while the disc turns beneath
+     it. The fine groove rings are circular, so they look the same either way. */
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
-  background:
-    linear-gradient(
-      115deg,
-      transparent calc(38% - var(--cd-spd, 0) * 10%),
-      rgb(255 255 255 / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
-      transparent calc(58% + var(--cd-spd, 0) * 10%)
-    ),
-    repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
+  background: repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
   mix-blend-mode: soft-light;
+}
+
+/* The sheen streak on its own layer, so its strength can follow the platter
+   speed with opacity only (--cd-refl) without repainting the groove rings.
+   soft-light on a child group equals soft-light on the element for one layer. */
+.cd-grooves::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    115deg,
+    transparent calc(38% - var(--cd-spd, 0) * 10%),
+    rgb(255 255 255 / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
+    transparent calc(58% + var(--cd-spd, 0) * 10%)
+  );
+  opacity: var(--cd-refl, 1);
 }
 
 /* Everything that turns with --cd-spin gets its own compositor layer. Without
@@ -422,6 +432,8 @@ html {
 .dj-spin,
 .cd-face::before,
 .cd-grooves,
+.cd-grooves::after,
+.dj-light::after,
 .cd-face > .disc-glint,
 .disc-glint-tex {
   will-change: transform;
@@ -438,7 +450,11 @@ html {
    the flecks give way to a soft shimmer as it speeds up, and everything
    settles back when the disc stops. Reduced motion: hidden (the static sheen
    stays). */
+/* Reflection intensity follows the platter speed: --cd-refl (cd-drag.ts) goes
+   from 1 while playing at 1x down to a subtle resting glint when still. Only
+   opacity changes, on layers that are already composited. */
 .disc-glint {
+  opacity: var(--cd-refl, 1);
   --gl: 255 255 255;
   position: absolute;
   inset: 0;
@@ -1387,14 +1403,22 @@ html {
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
-  background:
-    linear-gradient(
-      125deg,
-      transparent calc(30% - var(--cd-spd, 0) * 10%),
-      rgb(255 255 255 / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
-      transparent calc(56% + var(--cd-spd, 0) * 10%)
-    ),
-    radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
+  background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
+}
+
+/* Streak on its own layer: follows the platter speed through opacity only. */
+.dj-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    125deg,
+    transparent calc(30% - var(--cd-spd, 0) * 10%),
+    rgb(255 255 255 / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
+    transparent calc(56% + var(--cd-spd, 0) * 10%)
+  );
+  opacity: var(--cd-refl, 1);
 }
 
 .dj-disc.is-target .dj-vinyl {

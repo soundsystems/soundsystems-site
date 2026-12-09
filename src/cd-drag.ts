@@ -102,6 +102,7 @@ const observed: Record<Deck, HTMLElement | null> = { a: null, b: null }
 
 const writeGlint = (d: Deck) => {
   const g = Math.round(glintSpd[d] * 200) / 200
+  writeRefl(d)
   glintShown[d] = g
   sceneFor(d)?.style.setProperty("--cd-spd", String(g))
 }
@@ -142,6 +143,7 @@ const syncObserved = () => {
     if (!el) continue
     onScreen[d] = true
     shownSpin[d] = ""
+    reflShown[d] = ""
     io.observe(el)
     apply(d, true)
     writeGlint(d)
@@ -192,6 +194,31 @@ const glintStep = (deck: Deck, omega: number, dt: number) => {
   if (shown === glintShown[deck] || !onScreen[deck]) return
   glintShown[deck] = shown
   sceneFor(deck)?.style.setProperty("--cd-spd", String(shown))
+}
+
+// Reflection intensity: the glint, sheen and streak layers fade with the
+// platter's real speed (the same speed the glint reads), down to a subtle
+// resting glint when the disc is still: a still CD still catches some light.
+// Eased exponentially over a few hundred ms both ways so it never pops.
+// Written as --cd-refl on the scene and only used as opacity in CSS, so the
+// composited reflection layers are not repainted. Reduced motion: resting.
+const REFL_PLAY = 200 // deg/s at 1x play: full reflections
+const REFL_REST = 0.35 // intensity of the resting glint
+const REFL_EASE = 4 // 1/s, about 250 ms time constant
+const reflLevel: Record<Deck, number> = { a: REFL_REST, b: REFL_REST }
+const reflShown: Record<Deck, string> = { a: "", b: "" }
+function writeRefl(deck: Deck) {
+  const g = reflLevel[deck].toFixed(3)
+  if (g === reflShown[deck] || !onScreen[deck]) return
+  reflShown[deck] = g
+  sceneFor(deck)?.style.setProperty("--cd-refl", g)
+}
+const reflStep = (deck: Deck, speed: number, dt: number) => {
+  const target = reducedMotion() ? REFL_REST : REFL_REST + (1 - REFL_REST) * Math.min(1, speed / REFL_PLAY)
+  const cur = reflLevel[deck]
+  const next = cur + (target - cur) * (1 - Math.exp(-REFL_EASE * dt))
+  reflLevel[deck] = Math.abs(next - target) < 0.002 ? target : next
+  writeRefl(deck)
 }
 
 const pointerAngle = (e: PointerEvent, el: HTMLElement) => {
@@ -336,6 +363,7 @@ const step = (deck: Deck, now: number, dt: number) => {
   p.prevFrameAngle = p.angle
   const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
   glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
+  if (dt > 0) reflStep(deck, Math.abs(p.angle - prev) / dt, dt)
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
 }
 

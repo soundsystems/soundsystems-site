@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.28 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:35:00-06:00" -->
+
+- `src/cd-drag.ts`: new `--cd-refl` (reflection intensity) per platter, from the same per-frame angle delta the glint reads. Target = 0.35 + 0.65 * min(1, speed / 200 deg/s), so 1x play is full and a still disc keeps a subtle resting glint. Eased exponentially (4/s, about 250 ms) both ways, written on the scene only when the 3-decimal value changes and the disc is on screen. Reduced motion: resting.
+- `src/styles.css`: `--cd-refl` only drives `opacity` on `.disc-glint`, `.cd-grooves::after` (the sheen streak, split out of `.cd-grooves`, which keeps the groove rings) and `.dj-light::after` (deck B streak, split out of `.dj-light`, which keeps the hotspot). The new pseudo layers get `will-change: transform` and `border-radius: 50%`; the #34 rules (composited rotating layers, round rainbow ring) are unchanged. The existing `--cd-spd` gradient effects are untouched.
+
 ## 0.15.27 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:30:00-06:00" -->
 
