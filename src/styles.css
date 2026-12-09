@@ -1662,6 +1662,8 @@ html.queue-open {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
   overscroll-behavior: contain;
   position: relative;
 }
@@ -1674,7 +1676,7 @@ html.queue-open {
 
 .queue-row {
   position: relative;
-  padding-right: 0.125rem;
+  padding-right: 0.625rem;
   background: #000;
   transition: transform 160ms ease;
 }
