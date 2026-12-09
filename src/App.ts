@@ -610,17 +610,8 @@ const MixerDrawer = (h: H) =>
                 h.span.class("dj-mode-slice").children("slice")
               )
           ),
-          // Play/pause for the selected deck (the lit A/B chip).
-          h.div.attrs({ class: "mixer-transport", role: "group", "aria-label": "Selected deck transport" }).children(
-            h.button
-              .attrs({ type: "button", class: "cd-btn dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
-              .children(
-                icon(h, [
-                  ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
-                  ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
-                ])
-              )
-          )
+          // Empty slot: the page's tempo readout (BPM and scopes) glides in here.
+          h.div.attrs({ class: "dj-tempo-slot", "aria-hidden": "true" })
         ),
         MixerChannel(h, "b")
       ),
@@ -638,6 +629,14 @@ const MixerDrawer = (h: H) =>
               h,
               "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
             )
+          ),
+        h.button
+          .attrs({ type: "button", class: "dj-tool dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
+          .children(
+            icon(h, [
+              ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+              ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+            ])
           ),
         h.button
           .attrs({

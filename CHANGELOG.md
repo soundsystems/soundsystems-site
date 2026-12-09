@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.27 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:30:00-06:00" -->
+
+### Changes
+
+- the **play/pause** button in the **mixer** moved into the bottom row, right next to the **33/66** button. it still plays or pauses the selected deck.
+- the **bpm** readout with the two live scopes now shows in the middle of the mixer sheet on phones. when you open the sheet it glides up from its spot on the page and settles in the sheet, and it glides back when you close it. the scopes are a bit bigger there.
+- with reduced motion on, it just appears in the sheet.
+- on desktop the readout stays on the page, right above the mixer.
+
 ## 0.15.26 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
 

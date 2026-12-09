@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.27 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:30:00-06:00" -->
+
+- `.mixer-transport` is gone. The play/pause button (`.dj-play`) is now a `.dj-tool` in `.mixer-tools`, between `.dj-link` and `.dj-range`; same handler, `sync()` labels and `ic-play`/`ic-pause` toggling. The middle column of `.mixer-fx` ends with an empty `.dj-tempo-slot` (`flex: 1`, hidden at 64rem and up).
+- The traveling-element code in `dj.ts` for the crossfader is generalized into a small `Trav` descriptor (`find`, `slot`, placeholder class, float class, `sizeAnim`) with `tLift`/`tGlide`/`tLand`/`tToSheet`/`tToPage`/`tSnapHome`; `xfT` (crossfader) and `tpT` (the `.dj-tempo` readout) share the same open/close hooks, easing, duration, follow loop and reduced-motion path. Behavior of the crossfader is unchanged.
+- `.dj-tempo` is the one existing node: it is never reparented or duplicated. While the sheet is open it is `position: fixed; z-index: 70` (`.is-tp-float`) with a `.dj-tempo-ph` placeholder holding its place in `.cd-readouts`, and its transform, width and height glide to the slot (`sizeAnim`). `.is-tp-dock` switches it to a single column with 60x20 scopes and "bpm" under the lines. The z-index 70 from the start of the open is not visible as a dim jump because the backdrop (z 55) starts transparent.
+- `scope.ts`: `fit()` sizes the canvas backing store from `clientWidth/clientHeight`, so the bigger docked scopes stay sharp (the page size is the fallback). New `holdScope(on)` keeps the single rAF loop drawing while the readout is in the sheet, because the one `IntersectionObserver` on `.cd-readouts` watches the page spot, which can be off screen then. Analysers and listeners are untouched.
+- Desktop: the readout stays on the page. It already sits right above the inline mixer, and moving a vdom-managed node into the mixer would fight the home page's remounts.
+
 ## 0.15.26 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
 
