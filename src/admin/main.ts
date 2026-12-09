@@ -56,11 +56,11 @@ class ApiError extends Error {
 
 const api = async <T>(action: string, body?: unknown): Promise<T> => {
   const init: RequestInit = {
-    method: action === "state" ? "GET" : "POST",
+    method: action === "state" || action === "changelog" ? "GET" : "POST",
     headers: { "content-type": "application/json" },
     credentials: "same-origin"
   }
-  if (action !== "state") init.body = JSON.stringify(body ?? {})
+  if (init.method === "POST") init.body = JSON.stringify(body ?? {})
   const res = await fetch(`/api/admin?a=${action}`, init)
   const data = (await res.json().catch(() => ({}))) as { error?: string }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `error ${res.status}`)
