@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "ab-mute",
+      "date": "2026-12-08",
+      "version": "0.15.6",
+      "kind": "release",
+      "title": "A/B chips mute their deck",
+      "summary": "Tap the A or B letter in the mixer to mute that deck; tap again to bring it back.",
+      "changes": [
+        "Tapping the A or B chip in the mixer mutes that deck (short ramp, no click).",
+        "Muted decks dim the letter and the up-fader; knobs and FX stay live."
+      ]
+    },
+    {
       "id": "headers-pixel-circle",
       "date": "2026-12-08",
       "version": "0.15.5",

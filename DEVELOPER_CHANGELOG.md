@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.6 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
+
+- `setMute(deck, muted)` on the sound engine: the channel gain ramps to 0 (and back) with a 20 ms time constant, so there is no click. The up-fader value is untouched.
+- The A/B chip in the mixer now toggles mute (`aria-pressed` = muted, `.is-muted` dims the letter and up-fader). Aiming beat jumps still works through the aim button and by touching a platter.
 ## 0.15.5 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:45:00-06:00" -->
 

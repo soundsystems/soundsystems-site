@@ -455,6 +455,8 @@ export type Engine = {
   }): void
   /** Channel up-fader (volume before the crossfader), 0..1. */
   setVolume(deck: DeckId, v: number): void
+  /** Channel mute: a short gain ramp to silence (and back), up-fader kept. */
+  setMute(deck: DeckId, muted: boolean): void
   /** Channel filter knob -1 (low-pass sweep) .. 0 (off) .. 1 (high-pass sweep). */
   setChannelFilter(deck: DeckId, k: number): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
@@ -522,6 +524,8 @@ export const createEngine = async (
   const stripB = strip(1, gainB)
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
+  const muted = { a: false, b: false }
+  const level = (d: DeckId) => (muted[d] ? 0 : volume[d] ** 2)
 
   const noiseGain = ctx.createGain()
   noiseGain.gain.value = 0
@@ -776,8 +780,8 @@ export const createEngine = async (
       gainA.gain.value = loaded.a ? g.a : 0
       gainB.gain.value = loaded.b ? g.b : 0
       // Surface noise and brightness follow whichever deck is being worked.
-      const ga = any ? (loaded.a ? g.a * volume.a ** 2 : 0) : 1
-      const gb = any && loaded.b ? g.b * volume.b ** 2 : 0
+      const ga = any ? (loaded.a ? g.a * level("a") : 0) : 1
+      const gb = any && loaded.b ? g.b * level("b") : 0
       const work = Math.max(active.a ? speed * ga : 0, active.b ? speedOf.b * gb : 0)
       const anyActive = (active.a && ga > 0.05) || (active.b && gb > 0.05)
       const noiseTarget = anyActive ? Math.min(1, work / 3) * (any ? 0.1 : 0.28) : 0
@@ -840,7 +844,12 @@ export const createEngine = async (
     xfadeGains: xg,
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
-      strips[deck].vol.gain.setTargetAtTime(volume[deck] ** 2, ctx.currentTime, 0.015)
+      strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
+    },
+    setMute(deck, m) {
+      muted[deck] = m
+      // ~20 ms time constant: settles in under 100 ms, so no click either way
+      strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.02)
     },
     setChannelFilter(deck, k) {
       const t = ctx.currentTime
