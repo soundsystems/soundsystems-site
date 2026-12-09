@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.29 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T11:20:00-06:00" -->
+
+### Changes
+
+- deck b's track line under the **bpm** readout now shows its **cover art**, and both track lines (deck a above the bpm, deck b below) match: same art size, gap, type size and centring, so they read as a pair.
+- long titles now cut off with "…" at the same width on both lines.
+
 ## 0.15.28 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:35:00-06:00" -->
 

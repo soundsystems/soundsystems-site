@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.29 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T11:20:00-06:00" -->
+
+- `src/App.ts`: deck B's now-playing line (`.dj-track` in `.cd-readouts`) had no `<img>`; it now has the same `img.cd-track-art` as deck A's `.cd-track`. The existing loop in `src/player.ts` `syncUi()` already selects `.cd-track,.dj-track` and fills any `.cd-track-art` inside from `decks[d].track.art`, so it updates on deck B track changes with no JS change.
+- `src/styles.css`: `.dj-track` was a plain centred block at 0.7rem. It is now a flex row like `.cd-track` (centred, gap 0.5rem, 0.8rem, same colour). `.dj-track-title` drops `display: block`; both title spans get `min-width: 0` so ellipsis works inside the flex row.
+- `src/styles.css`: `.cd-track` max-width `min(88vw, 30rem)` -> `min(100%, 30rem)`, the shared parent `.cd-controls-wrap`. On phones 88vw exceeded the `px-6` padded column (375: 330px vs 327px), so the two lines truncated at different widths.
+
 ## 0.15.28 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:35:00-06:00" -->
 

@@ -367,7 +367,10 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
           ),
           h.p
             .attrs({ class: "dj-track font-mono", "data-deck": "b", hidden: "", "aria-live": "polite" })
-            .children(h.span.class("dj-track-title"))
+            .children(
+              h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
+              h.span.class("dj-track-title")
+            )
         )
       : null
   )
