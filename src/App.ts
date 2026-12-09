@@ -98,7 +98,7 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
               dialog.close(h.button.attrs({ type: "button", "aria-label": "close" }))
                 .class("connect-close")
                 .children(CloseIcon(h)),
-              dialog.title(h.h2).class("connect-title section-heading").children("connect"),
+              dialog.title(h.h2).class("connect-title page-heading").children("connect"),
               h.a.attr("href", `mailto:${contactEmail}`).class("connect-email")
                 .children(contactEmail),
               h.div.class("connect-socials").children(
@@ -648,7 +648,7 @@ const DjPanel = AppDef.fragment((h) =>
 
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
   h.section.class("mb-16 cd-section").children(
-    h.h2.class("mb-6 section-heading").children("services"),
+    h.h2.class("mb-6 page-heading").children("services"),
     h.button
       .attrs({
         type: "button",
@@ -684,7 +684,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
     h.h1.class("wordmark text-6xl wordmark-hero").children("sound systems"),
     h.p.class("mb-12").children("i build cool tings pretty fast."),
     h.section.class("mb-16 projects").children(
-      h.h2.class("mb-4 section-heading").children("selected works"),
+      h.h2.class("mb-4 page-heading").children("selected works"),
       h.ol.class("border-t").children(
         projects.map((project) =>
           h.li.key(project.name).class("border-b").children(
@@ -709,7 +709,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
 
 const StackPage = AppDef.fragment((h) =>
   h.div.children(
-    h.h1.class("mb-4 section-heading").children("stack"),
+    h.h1.class("mb-4 page-heading").children("stack"),
     h.ul.class("border-t").children(
       stack.map((name) => {
         const icon = stackIcons[name]
@@ -767,7 +767,7 @@ const ChangelogPromo = AppDef.fragment((h) =>
 
 const ChangelogPage = AppDef.fragment((h) =>
   h.div.class("changelog").children(
-    h.h1.class("mb-4 section-heading").children("changelog"),
+    h.h1.class("mb-4 page-heading").children("changelog"),
     ChangelogPromo(h),
     releases.map((release) =>
       h.section.key(release.version).class("changelog-release border-t").children(

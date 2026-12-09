@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.5 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:45:00-06:00" -->
+
+- Self-hosted `GeistPixel-Circle.woff2` (geist npm 1.9.2, SIL OFL 1.1) in `public/fonts`, preloaded in `index.html`.
+- New `.page-heading` class (1.5rem, 1.75rem from 48rem) replaces `.section-heading` on services, selected works, stack, changelog and the connect dialog title. `.section-heading` stays on the small disc side labels.
+- ASSETS.md font credits updated.
 ## 0.15.4 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:30:00-06:00" -->
 

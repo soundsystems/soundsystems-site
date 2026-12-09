@@ -9,6 +9,31 @@
   font-display: swap;
 }
 
+/* Geist Pixel Circle (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Page headers. */
+@font-face {
+  font-family: "Geist Pixel Circle";
+  src: url("/fonts/GeistPixel-Circle.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Page and section headers (services, selected works, stack, changelog,
+   connect): one size and one face everywhere. */
+.page-heading {
+  font-family: "Geist Pixel Circle", ui-monospace, monospace;
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+@media (min-width: 48rem) {
+  .page-heading {
+    font-size: 1.75rem;
+  }
+}
+
 .wordmark {
   font-family: "Geist Pixel Grid", ui-monospace, monospace;
   font-weight: 400;
@@ -29,8 +54,9 @@
   }
 }
 
-/* Geist ships no "Geist Pixel Mono", so section headings use Geist Mono Bold
-   (geist npm 1.9.2). Headings only: Services, side a/b, Webography, Contact. */
+/* Geist ships no "Geist Pixel Mono", so the small labels (side a/b on the disc)
+   use Geist Mono Bold (geist npm 1.9.2). Page headers use Geist Pixel Circle
+   (see .page-heading). */
 /* Geist Sans (geist npm 1.9.2). CD label group titles (Bold) and service lines (Regular). */
 @font-face {
   font-family: "Geist";
@@ -121,7 +147,6 @@ html {
 }
 
 .connect-title {
-  font-size: 1.25rem;
   margin: 0 0 1.25rem;
 }
 

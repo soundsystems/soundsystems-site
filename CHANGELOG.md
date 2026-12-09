@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.5 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:45:00-06:00" -->
+
+### Changes
+
+- the **services**, **selected works**, **stack** and **changelog** headers are now all the same size, set in a round pixel font.
+- the **connect** title matches. the wordmark keeps its own pixel look.
 ## 0.15.4 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:30:00-06:00" -->
 
