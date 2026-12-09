@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mini-player",
+      "date": "2026-12-09",
+      "version": "0.15.19",
+      "kind": "release",
+      "title": "Mini player",
+      "summary": "A small floating player follows you off the home page, and shows up on home whenever the play controls are out of view.",
+      "changes": [
+        "Added a small floating mini player on the changelog and stack pages: song name, spinning disc, and a speaker button for play and pause.",
+        "It folds into a round speaker button when nothing is playing and unfolds when you tap it.",
+        "On the home page it appears whenever the play controls are out of view, above or below, and hides once they are back in view."
+      ]
+    },
+    {
       "id": "smooth-disc-spin",
       "date": "2026-12-09",
       "version": "0.15.18",

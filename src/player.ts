@@ -585,6 +585,7 @@ const syncUi = () => {
   document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
     b.disabled = !has
   })
+  syncMini()
   listeners.forEach((fn) => fn())
 }
 
@@ -623,6 +624,118 @@ const loadPlaylist = async () => {
     upNext = list.slice(2)
     syncUi()
   } catch {}
+}
+
+// ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)
+// Away from home it shows whenever there is music; on home it shows once the
+// decks have scrolled out of view (an
+// IntersectionObserver on them: no scroll listeners). Folded into a round sound
+// button while nothing plays, unfolded (disc + song name) while it does.
+// It sits in the layout, so route changes never remount it: one element, one
+// observer, listeners on document installed once.
+const isHome = () => location.pathname.replace(/\/+$/, "") === ""
+const MINI_WATCH = ".cd-scene"
+// Decks count as scrolled past once they sit under the header line.
+const MINI_EDGE = 88
+let miniIo: IntersectionObserver | null = null
+const miniWatched = new Set<Element>()
+let miniDecksAbove = false
+let miniTap = false
+
+const miniRecalc = () => {
+  const rects = [...miniWatched]
+    .filter((el) => el.isConnected)
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.height > 0)
+  const above = rects.length > 0 && rects.every((r) => r.bottom <= MINI_EDGE)
+  if (above === miniDecksAbove) return false
+  miniDecksAbove = above
+  return true
+}
+
+// Home remounts its content on every visit: keep the observer on whatever
+// player area is in the DOM now.
+const miniWatch = () => {
+  if (typeof IntersectionObserver !== "function") return
+  if (!miniIo) {
+    miniIo = new IntersectionObserver(
+      () => {
+        if (miniRecalc()) syncMini()
+      },
+      { rootMargin: `-${MINI_EDGE}px 0px 0px 0px` },
+    )
+  }
+  for (const el of miniWatched) {
+    if (el.isConnected) continue
+    miniIo.unobserve(el)
+    miniWatched.delete(el)
+  }
+  document.querySelectorAll(MINI_WATCH).forEach((el) => {
+    if (miniWatched.has(el)) return
+    miniWatched.add(el)
+    miniIo!.observe(el)
+  })
+}
+
+const syncMini = () => {
+  const mini = document.querySelector<HTMLElement>(".mini")
+  if (!mini) return
+  const home = isHome()
+  if (home) {
+    miniWatch()
+    miniRecalc()
+  } else miniDecksAbove = false
+  const has = !!(decks.a.track || decks.b.track)
+  const playing = anyPlaying()
+  const d: Deck = decks.a.mode === "playing" ? "a" : decks.b.mode === "playing" ? "b" : decks[active].track ? active : "a"
+  if (playing || !decks[d].loading) miniTap = false
+  const shown = has && (!home || miniDecksAbove)
+  const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
+  if (mini.dataset.mini !== state) mini.dataset.mini = state
+  document.documentElement.classList.toggle("has-mini", state !== "off")
+  const on = playing || (miniTap && decks[d].loading)
+  const btn = mini.querySelector<HTMLButtonElement>(".mini-sound")
+  if (btn) {
+    btn.classList.toggle("is-on", on)
+    btn.classList.toggle("is-loading", decks[d].loading)
+    setLabel(btn, on ? "Pause" : "Play")
+  }
+  const t = decks[d].track
+  const title = mini.querySelector<HTMLElement>(".mini-title")
+  const text = t ? trackLabel(d) : ""
+  if (title && title.textContent !== text) title.textContent = text
+  const art = mini.querySelector<HTMLImageElement>(".mini-art")
+  if (art) {
+    const src = t?.art ?? ""
+    if ((art.getAttribute("src") ?? "") !== src) {
+      if (src) art.setAttribute("src", src)
+      else art.removeAttribute("src")
+    }
+    art.hidden = !src
+  }
+}
+
+const miniToggle = () => {
+  if (anyPlaying()) {
+    for (const d of DECKS) if (decks[d].mode === "playing") playDeck(d)
+    return
+  }
+  const d: Deck = decks[active].track ? active : "a"
+  if (!decks[d].track) return
+  miniTap = true
+  playDeck(d)
+  syncMini()
+}
+
+const miniHome = (e: MouseEvent) => {
+  const link = (e.target as Element | null)?.closest?.(".mini-home")
+  if (!link || !isHome()) return
+  // Already home: take the user back up to the player instead of navigating.
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  const target = document.querySelector<HTMLElement>(".cd-controls-wrap")
+  const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+  target?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" })
 }
 
 const SPACE_OWN_MEANING = [
@@ -666,10 +779,15 @@ export const installPlayer = () => {
   })
   onPlatterWork(updateSlip)
 
+  document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer,.mini-sound")
     if (!btn) return
+    if (btn.matches(".mini-sound")) {
+      miniToggle()
+      return
+    }
     if (btn.matches(".cd-mixer")) {
       // The mixer drawer lives in dj.ts (lazy, installed once there is music).
       void import("./dj.ts").then((m) => {
@@ -717,9 +835,11 @@ export const installPlayer = () => {
   // playback carries on across in-site navigation. When the controls mount
   // again, syncUi() repaints them from that state.
   const check = () => {
-    if (document.querySelector(".cd-player") === null) return
+    // The player area is on home; the mini player needs the playlist on the
+    // other pages too (loadPlaylist fetches once).
     void loadPlaylist()
-    syncUi()
+    if (document.querySelector(".cd-player") !== null) syncUi()
+    else syncMini()
   }
   let queued = false
   const root = document.getElementById("app")
