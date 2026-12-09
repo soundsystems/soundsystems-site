@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.11 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
+
+- Self-hosted `GeistPixel-Triangle.woff2` (geist npm 1.9.2, SIL OFL 1.1) in `public/fonts`, preloaded in `index.html`; `.cd-hint` uses it.
+- `.cd-track`, `.dj-track` and `.queue-title` use `"Geist"` (Regular). Titles keep one line with ellipsis. ASSETS.md updated.
 ## 0.15.10 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:55:00-06:00" -->
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.11 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
+
+### Changes
+
+- the **tap to flip** hint is now in a triangle pixel font.
+- song names under the discs and in the playlist are now in the regular sans font instead of mono.
 ## 0.15.10 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:55:00-06:00" -->
 
