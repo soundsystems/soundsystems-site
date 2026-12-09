@@ -70,6 +70,103 @@ let linked = false // pitch link: moving one pitch fader moves the other
 let xf = 0.5
 let installed = false
 
+// ---- pad layers ----------------------------------------------------------
+// One chip cycles what the FX block shows: the effect dials, hold-to-roll pads
+// or slice pads. It only swaps what is visible. Audio is never touched by a
+// mode change: a latched FX keeps running with its settings, a held roll
+// keeps rolling, and the dials always read the live values.
+type PadMode = "fx" | "roll" | "slice"
+const MODES: readonly PadMode[] = ["fx", "roll", "slice"]
+let padMode: PadMode = "fx"
+const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
+let rollHold: { id: number; deck: Deck; pad: number } | null = null
+/** Seconds per beat in track time (the pitch fader moves the clock, not the grid). */
+const beatSeconds = (d: Deck) => 60 / (currentBpm(d) || 120)
+const fxLive = () => fxOn && fxWet > 0
+
+const syncModes = () => {
+  document.querySelectorAll<HTMLElement>(".mixer-fx").forEach((fx) => {
+    fx.dataset.mode = padMode
+    fx.querySelectorAll<HTMLElement>(".mixer-layer").forEach((l) => {
+      const off = l.dataset.layer !== padMode
+      l.toggleAttribute("inert", off)
+      l.setAttribute("aria-hidden", off ? "true" : "false")
+    })
+    const on = fx.querySelector<HTMLElement>(".dj-fx-on")
+    on?.toggleAttribute("inert", padMode !== "fx")
+    const chip = fx.querySelector<HTMLElement>(".dj-mode")
+    if (chip) {
+      const next = MODES[(MODES.indexOf(padMode) + 1) % MODES.length]
+      chip.dataset.mode = padMode
+      const live = padMode !== "fx" && fxLive()
+      chip.dataset.live = live ? "true" : "false"
+      const label = `Pad mode: ${padMode}${live ? ", effect running" : ""}. Tap for ${next}`
+      if (chip.getAttribute("aria-label") !== label) chip.setAttribute("aria-label", label)
+    }
+  })
+}
+
+const markRollPad = (i: number | null) => {
+  document.querySelectorAll<HTMLElement>('.dj-pad[data-layer="roll"]').forEach((el) => {
+    el.setAttribute("aria-pressed", String(Number(el.dataset.pad) === i))
+  })
+}
+const rollStart = (id: number, deck: Deck, pad: number) => {
+  rollHold = { id, deck, pad }
+  getEngine()?.roll(deck, true, ROLL_BEATS[pad] * beatSeconds(deck))
+  markRollPad(pad)
+}
+const rollEnd = () => {
+  if (!rollHold) return
+  getEngine()?.roll(rollHold.deck, false, 0)
+  rollHold = null
+  markRollPad(null)
+}
+const sliceHit = (deck: Deck, i: number, el?: HTMLElement | null) => {
+  getEngine()?.slice(deck, i, beatSeconds(deck))
+  if (el && !reduceMotion.matches) {
+    el.classList.add("is-hit")
+    window.setTimeout(() => el.classList.remove("is-hit"), 160)
+  }
+}
+
+// Slicer light: one pad is lit for the slice that is playing now, and steps
+// along as the track runs through the bar (8 slices per bar, same grid as the
+// slice jump). It reads the audible playhead the engine reports, so while a
+// slice is being replayed the light sits on that slice. Reduced motion keeps
+// the light itself (it is a position, not an animation) but drops the fade
+// and the tap flash.
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+let sliceLit = -1
+let sliceRaf = 0
+const sliceTick = () => {
+  sliceRaf = 0
+  if (padMode !== "slice") {
+    setSliceLit(-1)
+    return
+  }
+  const d = getActive()
+  const e = getEngine()
+  let lit = -1
+  if (e && trackReady(d) && currentBpm(d)) {
+    const t = e.trackTime(d)
+    const slice = beatSeconds(d) / 2
+    lit = ((Math.floor(t / slice) % 8) + 8) % 8
+  }
+  setSliceLit(lit)
+  sliceRaf = requestAnimationFrame(sliceTick)
+}
+const setSliceLit = (i: number) => {
+  if (i === sliceLit) return
+  sliceLit = i
+  document.querySelectorAll<HTMLElement>('.dj-pad[data-layer="slice"]').forEach((el) => {
+    el.classList.toggle("is-now", Number(el.dataset.pad) === i)
+  })
+}
+const watchSlice = () => {
+  if (padMode === "slice" && !sliceRaf) sliceRaf = requestAnimationFrame(sliceTick)
+}
+
 /** Seconds per jump at the current BPM and interval (pitch not included:
  * the jump is in track time, which is what stays on the beat grid). */
 export const jumpSeconds = () => {
@@ -350,6 +447,8 @@ const sync = (force = false) => {
       on.setAttribute("aria-pressed", fxOn ? "true" : "false")
       on.setAttribute("aria-label", `Effect ${fxOn ? "on" : "off"}. Tap to switch, hold for momentary`)
     }
+    syncModes()
+    watchSlice()
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
     root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {
@@ -895,6 +994,32 @@ export const installDj = () => {
     fxPress = { id: e.pointerId, at: performance.now(), prev: fxOn }
     if (!fxOn) setFxOn(true)
   })
+  // Pads. Roll: press and hold loops that many beats, slide a finger to
+  // another pad to change the size, let go to rejoin the running track. Slice:
+  // a tap queues the jump for the next slice line.
+  document.addEventListener("pointerdown", (e) => {
+    const pad = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-pad")
+    if (!pad || (e.pointerType === "mouse" && e.button !== 0)) return
+    const i = Number(pad.dataset.pad) || 0
+    if (pad.dataset.layer === "slice") return sliceHit(getActive(), i, pad)
+    if (!rollHold) rollStart(e.pointerId, getActive(), i)
+  })
+  document.addEventListener("pointermove", (e) => {
+    if (!rollHold || e.pointerId !== rollHold.id) return
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest?.<HTMLElement>('.dj-pad[data-layer="roll"]')
+    const i = under ? Number(under.dataset.pad) : -1
+    if (i < 0 || i === rollHold.pad) return
+    rollHold.pad = i
+    getEngine()?.roll(rollHold.deck, true, ROLL_BEATS[i] * beatSeconds(rollHold.deck))
+    markRollPad(i)
+  })
+  const padRelease = (e: PointerEvent) => {
+    if (rollHold && e.pointerId === rollHold.id) rollEnd()
+  }
+  document.addEventListener("pointerup", padRelease)
+  document.addEventListener("pointercancel", padRelease)
+  window.addEventListener("blur", rollEnd)
+
   const fxRelease = (e: PointerEvent, cancelled: boolean) => {
     if (!fxPress || e.pointerId !== fxPress.id) return
     const { at, prev } = fxPress
@@ -910,9 +1035,25 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad"
     )
     if (!btn) return
+    if (btn.classList.contains("dj-mode")) {
+      padMode = MODES[(MODES.indexOf(padMode) + 1) % MODES.length]
+      return sync()
+    }
+    if (btn.classList.contains("dj-pad")) {
+      // Pointer presses are handled on pointerdown; this is the keyboard.
+      if (e.detail !== 0) return
+      const i = Number(btn.dataset.pad) || 0
+      const deck = getActive()
+      if (btn.dataset.layer === "slice") sliceHit(deck, i, btn)
+      else if (!rollHold) {
+        rollStart(-1, deck, i)
+        window.setTimeout(rollEnd, Math.max(300, ROLL_BEATS[i] * beatSeconds(deck) * 3000))
+      }
+      return
+    }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
     if (btn.classList.contains("dj-slip")) {
       const d: Deck = btn.dataset.deck === "b" ? "b" : "a"

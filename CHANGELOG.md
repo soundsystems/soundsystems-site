@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.15.8 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:40:00-06:00" -->
+
+### Changes
+
+- **roll** now has eight pads in a 4 by 2 grid: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2 and 4 beats, the same as serato's default roll range. slide between them to change the size live, as before.
+- on **slice**, a soft white light follows playback and sits on the slice that is playing now. the pad you tap flashes briefly too.
+
+## 0.15.7 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:40:00-06:00" -->
+
+### Changes
+
+- a small chip in the mixer's middle column cycles **fx**, **roll** and **slice**. it only changes what you see: nothing you hear stops or restarts.
+- **roll**: hold a pad to loop 1/8, 1/4, 1/2 or 1 beat, slide to another pad to change the size live, let go and the track picks up where it would have been.
+- **slice**: eight pads, one per eighth of the bar. tap one and the deck jumps to that slice on the next slice line, then rejoins the track at the end of the bar.
+- a small dot on the chip says an effect is still running while you are on roll or slice. the fx on/off button now reads **on**.
 ## 0.15.6 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
 

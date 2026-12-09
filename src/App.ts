@@ -416,6 +416,10 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
           .children("slip")
   )
 
+// Serato DJ Pro's default Loop Roll range for its eight pads (Serato Support,
+// XDJ-AN quickstart: "holding pads A-H activates a loop roll of sizes from 1/32 to 4 beats").
+const ROLL_PADS = ["1/32", "1/16", "1/8", "1/4", "1/2", "1", "2", "4"] as const
+
 const FX_TYPES = [
   ["reverb", "rev"],
   ["flanger", "flg"],
@@ -437,26 +441,75 @@ const MixerDrawer = (h: H) =>
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
-          h.div
-            .attrs({ class: "mixer-types", role: "group", "aria-label": "Effect" })
-            .children(
-              ...FX_TYPES.map(([type, short]) =>
-                h.button
-                  .attrs({
-                    type: "button",
-                    class: "dj-fx-type font-mono",
-                    "data-type": type,
-                    "aria-pressed": type === "reverb" ? "true" : "false",
-                    "aria-label": type,
-                    title: type
-                  })
-                  .children(short)
+          h.div.class("mixer-layers").children(
+            h.div.attrs({ class: "mixer-layer", "data-layer": "fx" }).children(
+              h.div
+                .attrs({ class: "mixer-types", role: "group", "aria-label": "Effect" })
+                .children(
+                  ...FX_TYPES.map(([type, short]) =>
+                    h.button
+                      .attrs({
+                        type: "button",
+                        class: "dj-fx-type font-mono",
+                        "data-type": type,
+                        "aria-pressed": type === "reverb" ? "true" : "false",
+                        "aria-label": type,
+                        title: type
+                      })
+                      .children(short)
+                  )
+                ),
+              h.div.class("mixer-fx-row").children(
+                Knob(h, "wet", "Effect dry/wet", "0%"),
+                Knob(h, "beat", "Effect step", "1"),
+                Knob(h, "pos", "Filter position", "bp")
               )
             ),
-          h.div.class("mixer-fx-row").children(
-            Knob(h, "wet", "Effect dry/wet", "0%"),
-            Knob(h, "beat", "Effect step", "1"),
-            Knob(h, "pos", "Filter position", "bp"),
+            h.div
+              .attrs({
+                class: "mixer-layer dj-pads is-roll",
+                "data-layer": "roll",
+                role: "group",
+                "aria-label": "Roll pads: hold to loop that many beats (1/32 to 4), slide to change size"
+              })
+              .children(
+                ...ROLL_PADS.map((label, i) =>
+                  h.button
+                    .attrs({
+                      type: "button",
+                      class: "dj-pad font-mono",
+                      "data-layer": "roll",
+                      "data-pad": String(i),
+                      "aria-pressed": "false",
+                      "aria-label": `Roll ${label} beat. Hold`,
+                      title: `roll ${label}`
+                    })
+                    .children(label)
+                )
+              ),
+            h.div
+              .attrs({
+                class: "mixer-layer dj-pads is-slice",
+                "data-layer": "slice",
+                role: "group",
+                "aria-label": "Slice pads: jump to an eighth of the current bar"
+              })
+              .children(
+                ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+                  h.button
+                    .attrs({
+                      type: "button",
+                      class: "dj-pad font-mono",
+                      "data-layer": "slice",
+                      "data-pad": String(n - 1),
+                      "aria-label": `Slice ${n} of 8`,
+                      title: `slice ${n}`
+                    })
+                    .children(String(n))
+                )
+              )
+          ),
+          h.div.class("mixer-foot").children(
             h.button
               .attrs({
                 type: "button",
@@ -465,7 +518,20 @@ const MixerDrawer = (h: H) =>
                 "aria-label": "Effect on. Tap to switch on or off, hold for momentary",
                 title: "fx on/off (f)"
               })
-              .children("fx")
+              .children("on"),
+            h.button
+              .attrs({
+                type: "button",
+                class: "dj-mode font-mono",
+                "data-mode": "fx",
+                "aria-label": "Pad mode: fx. Tap for roll",
+                title: "mode: fx, roll, slice"
+              })
+              .children(
+                h.span.class("dj-mode-fx").children("fx"),
+                h.span.class("dj-mode-roll").children("roll"),
+                h.span.class("dj-mode-slice").children("slice")
+              )
           )
         ),
         MixerChannel(h, "b")
