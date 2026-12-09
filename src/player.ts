@@ -533,6 +533,218 @@ let djLoaded = false
 const setLabel = (el: Element | null, label: string) => {
   if (el && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label)
 }
+// Track change crossfade for the deck A (.cd-track) and deck B (.dj-track)
+// now-playing rows. When a deck's track changes, a snapshot of what the row
+// shows right now (a .track-ghost, holding clones of the art and title plus any
+// older ghosts still fading) is laid over the row, centred like it; the row's
+// own art and title switch to the new track underneath and the ghost fades out
+// (opacity, plus a small blur) over XFADE_MS. The new art is only revealed once
+// it has loaded and decoded, so it never pops in blank. Only opacity and
+// filter are animated: if the new title is a different length the row takes
+// its new width at once, as it did before. Reduced motion and the first paint
+// of a row (page load, or home remounting after navigation) swap instantly.
+const XFADE_MS = 280
+const XFADE_BLUR = "2.5px"
+const XFADE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)"
+const XFADE_MAX_WAIT = 1500 // never hold the old track longer than this waiting for art
+
+type RowFade = {
+  shownId: string | null // the track the row's own art and title show
+  targetId: string | null
+  waiting: boolean // holding the old track while the new art loads
+  gen: number // bumps on every track change; stale async steps bail out
+  ghosts: { el: HTMLElement; anim: Animation }[]
+  artAnim: Animation | null
+}
+const rowFades = new WeakMap<HTMLElement, RowFade>()
+
+const reduceMotionNow = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+
+// Resolves true once the image is loaded and decoded, false if it fails.
+const artLoads = new Map<string, Promise<boolean>>()
+const artOk = new Map<string, boolean>()
+const preloadArt = (src: string): Promise<boolean> => {
+  if (!src) return Promise.resolve(true)
+  let p = artLoads.get(src)
+  if (!p) {
+    p = new Promise<boolean>((resolve) => {
+      const img = new Image()
+      img.decoding = "async"
+      img.onload = () => {
+        if (typeof img.decode === "function") img.decode().then(() => resolve(true), () => resolve(true))
+        else resolve(true)
+      }
+      img.onerror = () => resolve(false)
+      img.src = src
+    }).then((ok) => {
+      artOk.set(src, ok)
+      return ok
+    })
+    artLoads.set(src, p)
+  }
+  return p
+}
+
+const rowArt = (row: HTMLElement) => row.querySelector<HTMLImageElement>(":scope > .cd-track-art")
+const rowTitle = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > .cd-track-title, :scope > .dj-track-title")
+
+// Writes title + art into a row (or a ghost's content). artOkNow: the art is
+// decoded, so it can be shown.
+const writeRow = (row: HTMLElement, text: string, src: string, showArt: boolean) => {
+  const label = rowTitle(row)
+  if (label && label.textContent !== text) label.textContent = text
+  const art = rowArt(row)
+  if (art) {
+    if ((art.getAttribute("src") ?? "") !== src) {
+      if (src) art.setAttribute("src", src)
+      else art.removeAttribute("src")
+    }
+    art.hidden = !src || !showArt
+  }
+}
+
+const dropGhost = (st: RowFade, g: { el: HTMLElement; anim: Animation }) => {
+  g.anim.cancel()
+  g.el.remove()
+  st.ghosts = st.ghosts.filter((x) => x !== g)
+}
+
+// Lays a fading snapshot of the row's current look over it.
+const addGhost = (row: HTMLElement, st: RowFade) => {
+  const ghost = document.createElement("span")
+  ghost.className = "track-ghost"
+  ghost.setAttribute("aria-hidden", "true")
+  const content = document.createElement("span")
+  content.className = "track-ghost-content"
+  for (const child of [...row.children]) {
+    if (child.classList.contains("track-ghost")) continue
+    const c = child.cloneNode(true) as HTMLElement
+    c.removeAttribute("id")
+    content.appendChild(c)
+  }
+  ghost.appendChild(content)
+  // Older ghosts still fading move inside the new one, so the snapshot is the
+  // composite on screen and they all fade out together with it.
+  for (const g of st.ghosts) {
+    // Freeze its current look first: cancelling would snap it back to full.
+    const cs = getComputedStyle(g.el)
+    g.el.style.opacity = cs.opacity
+    g.el.style.filter = cs.filter === "none" ? "" : cs.filter
+    g.anim.cancel()
+    ghost.appendChild(g.el)
+  }
+  st.ghosts = []
+  row.appendChild(ghost)
+  const anim = ghost.animate(
+    [
+      { opacity: 1, filter: "blur(0px)" },
+      { opacity: 0, filter: `blur(${XFADE_BLUR})` }
+    ],
+    { duration: XFADE_MS, easing: XFADE_EASE, fill: "forwards" }
+  )
+  const entry = { el: ghost, anim }
+  st.ghosts.push(entry)
+  anim.onfinish = () => dropGhost(st, entry)
+}
+
+const clearGhosts = (st: RowFade) => {
+  for (const g of [...st.ghosts]) dropGhost(st, g)
+}
+
+const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
+  const t = decks[d].track!
+  const text = trackLabel(d)
+  const src = t.art ?? ""
+  let st = rowFades.get(row)
+  if (!st) {
+    st = { shownId: null, targetId: null, gen: 0, ghosts: [], artAnim: null, waiting: false }
+    rowFades.set(row, st)
+  }
+  // shownId: the track the row's own art and title currently show.
+  // targetId: the track the row is heading to (differs while waiting for art).
+  if (st.waiting && st.targetId === t.id) return
+  if (st.shownId === t.id) {
+    // Back on the track the row already shows: drop any pending change.
+    if (st.waiting) {
+      st.gen++
+      st.waiting = false
+    }
+    st.targetId = t.id
+    // Same track: only the label can change ("loading x" -> "x", or a failure
+    // note). Instant, as before.
+    const label = rowTitle(row)
+    if (label && label.textContent !== text) label.textContent = text
+    const art = rowArt(row)
+    if (art && !st.waiting && artOk.get(src) !== false && (art.getAttribute("src") ?? "") === src) art.hidden = !src
+    return
+  }
+  const firstPaint = st.shownId === null || wasHidden
+  const gen = ++st.gen
+  st.targetId = t.id
+  st.waiting = false
+  if (firstPaint || reduceMotionNow() || typeof row.animate !== "function") {
+    st.shownId = t.id
+    clearGhosts(st)
+    st.artAnim?.cancel()
+    st.artAnim = null
+    writeRow(row, text, src, true)
+    if (src) void preloadArt(src)
+    return
+  }
+  const commit = (ok: boolean) => {
+    if (gen !== st!.gen || !row.isConnected) return
+    st!.waiting = false
+    st!.shownId = t.id
+    if (reduceMotionNow()) {
+      clearGhosts(st!)
+      writeRow(row, trackLabel(d), src, true)
+      return
+    }
+    st!.artAnim?.cancel()
+    st!.artAnim = null
+    addGhost(row, st!)
+    const artReady = ok && !!src
+    // Not decoded yet (slow network past XFADE_MAX_WAIT): keep the art hidden
+    // and fade it in when it arrives, instead of a blank box or a pop.
+    writeRow(row, trackLabel(d), src, artReady)
+    const liveArt = rowArt(row)
+    if (liveArt && artReady) {
+      st!.artAnim = liveArt.animate([{ filter: `blur(${XFADE_BLUR})` }, { filter: "blur(0px)" }], {
+        duration: XFADE_MS,
+        easing: XFADE_EASE
+      })
+    } else if (liveArt && src && !ok) {
+      void preloadArt(src).then((late) => {
+        if (!late || gen !== st!.gen || !row.isConnected) return
+        liveArt.hidden = false
+        st!.artAnim = liveArt.animate(
+          [
+            { opacity: 0, filter: `blur(${XFADE_BLUR})` },
+            { opacity: 1, filter: "blur(0px)" }
+          ],
+          { duration: XFADE_MS, easing: XFADE_EASE }
+        )
+      })
+    }
+  }
+  const ready = !src || artOk.get(src) === true
+  if (ready) {
+    commit(true)
+    return
+  }
+  // Keep showing the old track until the new art is loaded and decoded.
+  st.waiting = true
+  let done = false
+  const finish = (ok: boolean) => {
+    if (done) return
+    done = true
+    commit(ok)
+  }
+  void preloadArt(src).then(finish)
+  window.setTimeout(() => finish(artOk.get(src) === true), XFADE_MAX_WAIT)
+}
+
 const syncUi = () => {
   syncMediaSession()
   const has = !!(decks.a.track || decks.b.track)
@@ -571,20 +783,10 @@ const syncUi = () => {
   document.querySelectorAll<HTMLElement>(".cd-track,.dj-track").forEach((el) => {
     const d: Deck = el.dataset.deck === "b" ? "b" : "a"
     const t = decks[d].track
+    const wasHidden = el.hasAttribute("hidden")
     el.hidden = !t
     if (!t) return
-    const text = trackLabel(d)
-    const label = el.querySelector<HTMLElement>(".cd-track-title,.dj-track-title")
-    if (label && label.textContent !== text) label.textContent = text
-    const art = el.querySelector<HTMLImageElement>(".cd-track-art")
-    if (art) {
-      const src = t.art ?? ""
-      if ((art.getAttribute("src") ?? "") !== src) {
-        if (src) art.setAttribute("src", src)
-        else art.removeAttribute("src")
-      }
-      art.hidden = !src
-    }
+    paintTrackRow(el, d, wasHidden)
   })
   document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
     b.disabled = !has

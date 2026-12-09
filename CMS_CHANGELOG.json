@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "track-change-crossfade",
+      "date": "2026-12-09",
+      "version": "0.15.30",
+      "kind": "release",
+      "title": "Cover art and title crossfade on track change",
+      "summary": "When a deck changes track, its cover art and title now crossfade smoothly with a tiny blur, the same on both decks.",
+      "changes": [
+        "Crossfade the cover art and title when a deck's track changes, about 280 ms.",
+        "Wait for the new cover art to load before showing it.",
+        "Quick double-skips end on the right track.",
+        "Reduced motion and the first load swap instantly."
+      ]
+    },
+    {
       "id": "deck-b-cover-art-symmetry",
       "date": "2026-12-09",
       "version": "0.15.29",

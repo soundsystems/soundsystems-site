@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.30 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T13:40:00-06:00" -->
+
+### Changes
+
+- when a deck changes **track**, its **cover art** and **title** now crossfade: the old ones fade out with a tiny blur while the new ones fade in, over about 280 ms. same on deck a and deck b.
+- the new cover art only shows once it has loaded, so it never pops in blank.
+- skipping quickly twice lands on the right track.
+- with reduced motion on, it still swaps instantly. the first load doesn't animate.
+
 ## 0.15.29 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T11:20:00-06:00" -->
 

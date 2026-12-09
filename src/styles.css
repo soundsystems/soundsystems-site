@@ -1789,6 +1789,7 @@ html {
   font-size: 0.8rem;
   color: #c9c9c9;
   text-align: center;
+  position: relative; /* anchors the .track-ghost snapshot */
 }
 
 .dj-track[hidden] {
@@ -1800,6 +1801,33 @@ html {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+/* Track change crossfade (paintTrackRow in src/player.ts). A snapshot of the
+   previous art and title (.track-ghost) lies over the row, centred like it,
+   and fades out; the row's own content underneath is already the new track.
+   Absolute, so it never changes the row's layout. */
+
+.track-ghost {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.track-ghost > * {
+  grid-area: 1 / 1;
+}
+
+.track-ghost-content {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
 }
 
 /* b -> a is the same icon turned around */
