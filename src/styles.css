@@ -365,9 +365,222 @@ html {
      fine groove rings are circular, so they look the same either way. */
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
-    linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.45) 48%, transparent 58%),
+    linear-gradient(
+      115deg,
+      transparent calc(38% - var(--cd-spd, 0) * 10%),
+      rgb(255 255 255 / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
+      transparent calc(58% + var(--cd-spd, 0) * 10%)
+    ),
     repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
   mix-blend-mode: soft-light;
+}
+
+/* ---- Disc glint: the reflection reacts to the disc's real rotation ---------
+   One reflection per disc, never stacked. .disc-glint is a window that stays
+   fixed in screen space (a streak-shaped mask: a faint floor everywhere, full
+   strength along the light streak). Inside it, .disc-glint-tex turns with the
+   disc (--cd-spin, set on the scene by cd-drag.ts) and carries the surface:
+   tiny dust specks and irregular groove flecks that glint as they cross the
+   streak. --cd-spd (0 to 1, smoothed) is the disc's real speed from the
+   platter, so scratch, reverse and brake all count: the streak widens and
+   the flecks give way to a soft shimmer as it speeds up, and everything
+   settles back when the disc stops. Reduced motion: hidden (the static sheen
+   stays). */
+.disc-glint {
+  --gl: 255 255 255;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    115deg,
+    rgb(0 0 0 / 0.07) calc(41% - var(--cd-spd, 0) * 14%),
+    #000 50%,
+    rgb(0 0 0 / 0.07) calc(59% + var(--cd-spd, 0) * 14%)
+  );
+  mask-image: linear-gradient(
+    115deg,
+    rgb(0 0 0 / 0.07) calc(41% - var(--cd-spd, 0) * 14%),
+    #000 50%,
+    rgb(0 0 0 / 0.07) calc(59% + var(--cd-spd, 0) * 14%)
+  );
+}
+
+/* On the services disc the faces turn with the spin layer, so the window
+   counter-rotates by the spin angle to stay fixed on screen. */
+.cd-face > .disc-glint {
+  transform: rotate(calc(var(--cd-spin, 0deg) * -1));
+}
+
+.disc-glint-tex {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  transform: rotate(var(--cd-spin, 0deg));
+  /* surface imperfections: tiny dust specks, they ride around with the disc */
+  background:
+    radial-gradient(circle at 80.0% 67.5%, rgb(var(--gl) / 0.9) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 40.3% 34.2%, rgb(var(--gl) / 0.5) 0 1.0px, transparent 1.6px),
+    radial-gradient(circle at 57.4% 67.4%, rgb(var(--gl) / 0.7) 0 1.0px, transparent 1.6px),
+    radial-gradient(circle at 45.3% 41.6%, rgb(var(--gl) / 0.7) 0 0.5px, transparent 1.1px),
+    radial-gradient(circle at 72.6% 21.3%, rgb(var(--gl) / 0.5) 0 0.6px, transparent 1.2px),
+    radial-gradient(circle at 16.7% 23.7%, rgb(var(--gl) / 0.7) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 84.5% 78.1%, rgb(var(--gl) / 0.5) 0 0.6px, transparent 1.2px),
+    radial-gradient(circle at 16.1% 19.4%, rgb(var(--gl) / 0.5) 0 1.0px, transparent 1.6px),
+    radial-gradient(circle at 85.1% 55.8%, rgb(var(--gl) / 0.7) 0 0.5px, transparent 1.1px),
+    radial-gradient(circle at 91.4% 83.5%, rgb(var(--gl) / 0.7) 0 1.0px, transparent 1.6px),
+    radial-gradient(circle at 8.3% 16.1%, rgb(var(--gl) / 0.7) 0 1.0px, transparent 1.6px),
+    radial-gradient(circle at 25.7% 79.6%, rgb(var(--gl) / 0.9) 0 0.6px, transparent 1.2px);
+}
+
+/* groove flecks: thin irregular wedges, shown only in a few irregular groove
+   bands, so each one is a short bright arc of groove that glints as it passes
+   the streak (not a spoke) */
+.disc-glint-tex::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      transparent 3.39deg, rgb(var(--gl) / 0.33) 3.54deg, rgb(var(--gl) / 0.33) 3.74deg, transparent 3.89deg,
+      transparent 8.01deg, rgb(var(--gl) / 0.54) 8.16deg, rgb(var(--gl) / 0.54) 8.61deg, transparent 8.76deg,
+      transparent 13.03deg, rgb(var(--gl) / 0.33) 13.18deg, rgb(var(--gl) / 0.33) 13.48deg, transparent 13.63deg,
+      transparent 16.25deg, rgb(var(--gl) / 0.54) 16.40deg, rgb(var(--gl) / 0.54) 16.70deg, transparent 16.85deg,
+      transparent 19.67deg, rgb(var(--gl) / 0.54) 19.82deg, rgb(var(--gl) / 0.54) 20.02deg, transparent 20.17deg,
+      transparent 26.58deg, rgb(var(--gl) / 0.54) 26.73deg, rgb(var(--gl) / 0.54) 26.85deg, transparent 27.00deg,
+      transparent 33.11deg, rgb(var(--gl) / 0.54) 33.26deg, rgb(var(--gl) / 0.54) 33.56deg, transparent 33.71deg,
+      transparent 38.74deg, rgb(var(--gl) / 0.54) 38.89deg, rgb(var(--gl) / 0.54) 39.19deg, transparent 39.34deg,
+      transparent 45.50deg, rgb(var(--gl) / 0.54) 45.65deg, rgb(var(--gl) / 0.54) 46.35deg, transparent 46.50deg,
+      transparent 48.63deg, rgb(var(--gl) / 0.54) 48.78deg, rgb(var(--gl) / 0.54) 48.98deg, transparent 49.13deg,
+      transparent 54.99deg, rgb(var(--gl) / 0.33) 55.14deg, rgb(var(--gl) / 0.33) 55.84deg, transparent 55.99deg,
+      transparent 62.88deg, rgb(var(--gl) / 0.60) 63.03deg, rgb(var(--gl) / 0.60) 63.15deg, transparent 63.30deg,
+      transparent 70.94deg, rgb(var(--gl) / 0.54) 71.09deg, rgb(var(--gl) / 0.54) 71.21deg, transparent 71.36deg,
+      transparent 75.71deg, rgb(var(--gl) / 0.33) 75.86deg, rgb(var(--gl) / 0.33) 76.56deg, transparent 76.71deg,
+      transparent 78.17deg, rgb(var(--gl) / 0.54) 78.32deg, rgb(var(--gl) / 0.54) 79.02deg, transparent 79.17deg,
+      transparent 82.87deg, rgb(var(--gl) / 0.60) 83.02deg, rgb(var(--gl) / 0.60) 83.32deg, transparent 83.47deg,
+      transparent 90.21deg, rgb(var(--gl) / 0.33) 90.36deg, rgb(var(--gl) / 0.33) 90.66deg, transparent 90.81deg,
+      transparent 96.14deg, rgb(var(--gl) / 0.54) 96.29deg, rgb(var(--gl) / 0.54) 96.99deg, transparent 97.14deg,
+      transparent 102.54deg, rgb(var(--gl) / 0.54) 102.69deg, rgb(var(--gl) / 0.54) 102.99deg, transparent 103.14deg,
+      transparent 110.38deg, rgb(var(--gl) / 0.42) 110.53deg, rgb(var(--gl) / 0.42) 110.73deg, transparent 110.88deg,
+      transparent 115.27deg, rgb(var(--gl) / 0.24) 115.42deg, rgb(var(--gl) / 0.24) 115.72deg, transparent 115.87deg,
+      transparent 121.33deg, rgb(var(--gl) / 0.60) 121.48deg, rgb(var(--gl) / 0.60) 121.68deg, transparent 121.83deg,
+      transparent 129.04deg, rgb(var(--gl) / 0.60) 129.19deg, rgb(var(--gl) / 0.60) 129.39deg, transparent 129.54deg,
+      transparent 134.82deg, rgb(var(--gl) / 0.33) 134.97deg, rgb(var(--gl) / 0.33) 135.67deg, transparent 135.82deg,
+      transparent 140.71deg, rgb(var(--gl) / 0.24) 140.86deg, rgb(var(--gl) / 0.24) 141.31deg, transparent 141.46deg,
+      transparent 142.77deg, rgb(var(--gl) / 0.60) 142.92deg, rgb(var(--gl) / 0.60) 143.22deg, transparent 143.37deg,
+      transparent 145.80deg, rgb(var(--gl) / 0.54) 145.95deg, rgb(var(--gl) / 0.54) 146.65deg, transparent 146.80deg,
+      transparent 147.85deg, rgb(var(--gl) / 0.42) 148.00deg, rgb(var(--gl) / 0.42) 148.70deg, transparent 148.85deg,
+      transparent 151.22deg, rgb(var(--gl) / 0.24) 151.37deg, rgb(var(--gl) / 0.24) 151.67deg, transparent 151.82deg,
+      transparent 155.87deg, rgb(var(--gl) / 0.33) 156.02deg, rgb(var(--gl) / 0.33) 156.22deg, transparent 156.37deg,
+      transparent 161.56deg, rgb(var(--gl) / 0.60) 161.71deg, rgb(var(--gl) / 0.60) 162.16deg, transparent 162.31deg,
+      transparent 169.95deg, rgb(var(--gl) / 0.54) 170.10deg, rgb(var(--gl) / 0.54) 170.30deg, transparent 170.45deg,
+      transparent 176.40deg, rgb(var(--gl) / 0.42) 176.55deg, rgb(var(--gl) / 0.42) 177.25deg, transparent 177.40deg,
+      transparent 180.14deg, rgb(var(--gl) / 0.24) 180.29deg, rgb(var(--gl) / 0.24) 180.49deg, transparent 180.64deg,
+      transparent 183.12deg, rgb(var(--gl) / 0.60) 183.27deg, rgb(var(--gl) / 0.60) 183.97deg, transparent 184.12deg,
+      transparent 190.98deg, rgb(var(--gl) / 0.33) 191.13deg, rgb(var(--gl) / 0.33) 191.58deg, transparent 191.73deg,
+      transparent 198.24deg, rgb(var(--gl) / 0.54) 198.39deg, rgb(var(--gl) / 0.54) 198.84deg, transparent 198.99deg,
+      transparent 202.30deg, rgb(var(--gl) / 0.42) 202.45deg, rgb(var(--gl) / 0.42) 202.90deg, transparent 203.05deg,
+      transparent 207.44deg, rgb(var(--gl) / 0.54) 207.59deg, rgb(var(--gl) / 0.54) 208.29deg, transparent 208.44deg,
+      transparent 210.79deg, rgb(var(--gl) / 0.42) 210.94deg, rgb(var(--gl) / 0.42) 211.14deg, transparent 211.29deg,
+      transparent 216.69deg, rgb(var(--gl) / 0.24) 216.84deg, rgb(var(--gl) / 0.24) 217.04deg, transparent 217.19deg,
+      transparent 223.21deg, rgb(var(--gl) / 0.24) 223.36deg, rgb(var(--gl) / 0.24) 223.81deg, transparent 223.96deg,
+      transparent 229.70deg, rgb(var(--gl) / 0.60) 229.85deg, rgb(var(--gl) / 0.60) 230.05deg, transparent 230.20deg,
+      transparent 234.44deg, rgb(var(--gl) / 0.42) 234.59deg, rgb(var(--gl) / 0.42) 234.89deg, transparent 235.04deg,
+      transparent 239.49deg, rgb(var(--gl) / 0.42) 239.64deg, rgb(var(--gl) / 0.42) 239.76deg, transparent 239.91deg,
+      transparent 243.33deg, rgb(var(--gl) / 0.33) 243.48deg, rgb(var(--gl) / 0.33) 243.60deg, transparent 243.75deg,
+      transparent 251.09deg, rgb(var(--gl) / 0.24) 251.24deg, rgb(var(--gl) / 0.24) 251.36deg, transparent 251.51deg,
+      transparent 256.73deg, rgb(var(--gl) / 0.33) 256.88deg, rgb(var(--gl) / 0.33) 257.08deg, transparent 257.23deg,
+      transparent 263.38deg, rgb(var(--gl) / 0.24) 263.53deg, rgb(var(--gl) / 0.24) 263.83deg, transparent 263.98deg,
+      transparent 266.40deg, rgb(var(--gl) / 0.60) 266.55deg, rgb(var(--gl) / 0.60) 267.25deg, transparent 267.40deg,
+      transparent 274.78deg, rgb(var(--gl) / 0.42) 274.93deg, rgb(var(--gl) / 0.42) 275.63deg, transparent 275.78deg,
+      transparent 280.07deg, rgb(var(--gl) / 0.60) 280.22deg, rgb(var(--gl) / 0.60) 280.34deg, transparent 280.49deg,
+      transparent 284.18deg, rgb(var(--gl) / 0.60) 284.33deg, rgb(var(--gl) / 0.60) 284.63deg, transparent 284.78deg,
+      transparent 290.40deg, rgb(var(--gl) / 0.42) 290.55deg, rgb(var(--gl) / 0.42) 290.67deg, transparent 290.82deg,
+      transparent 294.70deg, rgb(var(--gl) / 0.33) 294.85deg, rgb(var(--gl) / 0.33) 295.15deg, transparent 295.30deg,
+      transparent 301.19deg, rgb(var(--gl) / 0.60) 301.34deg, rgb(var(--gl) / 0.60) 301.46deg, transparent 301.61deg,
+      transparent 308.59deg, rgb(var(--gl) / 0.24) 308.74deg, rgb(var(--gl) / 0.24) 308.94deg, transparent 309.09deg,
+      transparent 311.86deg, rgb(var(--gl) / 0.54) 312.01deg, rgb(var(--gl) / 0.54) 312.21deg, transparent 312.36deg,
+      transparent 319.56deg, rgb(var(--gl) / 0.54) 319.71deg, rgb(var(--gl) / 0.54) 319.83deg, transparent 319.98deg,
+      transparent 327.58deg, rgb(var(--gl) / 0.42) 327.73deg, rgb(var(--gl) / 0.42) 327.93deg, transparent 328.08deg,
+      transparent 330.12deg, rgb(var(--gl) / 0.42) 330.27deg, rgb(var(--gl) / 0.42) 330.72deg, transparent 330.87deg,
+      transparent 337.14deg, rgb(var(--gl) / 0.42) 337.29deg, rgb(var(--gl) / 0.42) 337.99deg, transparent 338.14deg,
+      transparent 341.89deg, rgb(var(--gl) / 0.60) 342.04deg, rgb(var(--gl) / 0.60) 342.16deg, transparent 342.31deg,
+      transparent 347.86deg, rgb(var(--gl) / 0.60) 348.01deg, rgb(var(--gl) / 0.60) 348.71deg, transparent 348.86deg,
+      transparent 351.14deg, rgb(var(--gl) / 0.42) 351.29deg, rgb(var(--gl) / 0.42) 351.49deg, transparent 351.64deg,
+      transparent 360deg
+  );
+  -webkit-mask-image: radial-gradient(
+      circle closest-side,
+      transparent 0, transparent 20.7%, #000 20.9%, #000 22.8%, transparent 23.0%,
+      transparent 27.2%, #000 27.4%, #000 29.7%, transparent 29.9%, transparent 33.9%,
+      #000 34.1%, #000 36.3%, transparent 36.5%, transparent 37.5%, #000 37.7%, #000 39.0%,
+      transparent 39.2%, transparent 44.1%, #000 44.3%, #000 46.0%, transparent 46.2%,
+      transparent 50.9%, #000 51.1%, #000 51.8%, transparent 52.0%, transparent 54.8%,
+      #000 55.0%, #000 56.0%, transparent 56.2%, transparent 59.3%, #000 59.5%, #000 61.1%,
+      transparent 61.3%, transparent 62.2%, #000 62.4%, #000 63.3%, transparent 63.5%,
+      transparent 65.5%, #000 65.7%, #000 67.9%, transparent 68.1%, transparent 72.2%,
+      #000 72.4%, #000 73.2%, transparent 73.4%, transparent 77.7%, #000 77.9%, #000 78.6%,
+      transparent 78.8%, transparent 82.3%, #000 82.5%, #000 83.2%, transparent 83.4%,
+      transparent 84.2%, #000 84.4%, #000 86.6%, transparent 86.8%, transparent 88.5%,
+      #000 88.7%, #000 89.6%, transparent 89.8%, transparent 94.8%, #000 95.0%, #000 97.2%,
+      transparent 97.4%, transparent 100%
+    );
+  mask-image: radial-gradient(
+      circle closest-side,
+      transparent 0, transparent 20.7%, #000 20.9%, #000 22.8%, transparent 23.0%,
+      transparent 27.2%, #000 27.4%, #000 29.7%, transparent 29.9%, transparent 33.9%,
+      #000 34.1%, #000 36.3%, transparent 36.5%, transparent 37.5%, #000 37.7%, #000 39.0%,
+      transparent 39.2%, transparent 44.1%, #000 44.3%, #000 46.0%, transparent 46.2%,
+      transparent 50.9%, #000 51.1%, #000 51.8%, transparent 52.0%, transparent 54.8%,
+      #000 55.0%, #000 56.0%, transparent 56.2%, transparent 59.3%, #000 59.5%, #000 61.1%,
+      transparent 61.3%, transparent 62.2%, #000 62.4%, #000 63.3%, transparent 63.5%,
+      transparent 65.5%, #000 65.7%, #000 67.9%, transparent 68.1%, transparent 72.2%,
+      #000 72.4%, #000 73.2%, transparent 73.4%, transparent 77.7%, #000 77.9%, #000 78.6%,
+      transparent 78.8%, transparent 82.3%, #000 82.5%, #000 83.2%, transparent 83.4%,
+      transparent 84.2%, #000 84.4%, #000 86.6%, transparent 86.8%, transparent 88.5%,
+      #000 88.7%, #000 89.6%, transparent 89.8%, transparent 94.8%, #000 95.0%, #000 97.2%,
+      transparent 97.4%, transparent 100%
+    );
+  opacity: calc(1 - var(--cd-spd, 0) * 0.55);
+}
+
+/* soft shimmer that takes over as the disc speeds up */
+.disc-glint-tex::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      transparent 41.4deg, rgb(var(--gl) / 0.29) 50.2deg, transparent 59.0deg,
+      transparent 77.4deg, rgb(var(--gl) / 0.39) 84.6deg, transparent 91.8deg,
+      transparent 103.5deg, rgb(var(--gl) / 0.24) 112.0deg, transparent 120.4deg,
+      transparent 133.3deg, rgb(var(--gl) / 0.20) 137.0deg, transparent 140.7deg,
+      transparent 175.9deg, rgb(var(--gl) / 0.39) 180.6deg, transparent 185.3deg,
+      transparent 205.4deg, rgb(var(--gl) / 0.26) 210.5deg, transparent 215.5deg,
+      transparent 249.0deg, rgb(var(--gl) / 0.21) 256.9deg, transparent 264.7deg,
+      transparent 271.8deg, rgb(var(--gl) / 0.32) 281.2deg, transparent 290.7deg,
+      transparent 312.4deg, rgb(var(--gl) / 0.29) 321.4deg, transparent 330.4deg,
+      transparent 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 16%, #000 42%);
+  mask-image: radial-gradient(circle closest-side, transparent 16%, #000 42%);
+  opacity: clamp(0, calc((var(--cd-spd, 0) - 0.12) * 1.8), 1);
+}
+
+.sad-scene .disc-glint {
+  --gl: 255 196 186;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-glint {
+    display: none;
+  }
 }
 
 /* Dark printed label in the middle keeps the text readable. */
@@ -778,11 +991,11 @@ html {
     /* diagonal sheen streak */
     linear-gradient(
       118deg,
-      transparent 34%,
+      transparent calc(34% - var(--cd-spd, 0) * 10%),
       rgb(255 190 180 / 0.07) 46%,
-      rgb(255 220 210 / 0.12) 50%,
+      rgb(255 220 210 / calc(0.12 - var(--cd-spd, 0) * 0.04)) 50%,
       rgb(255 190 180 / 0.06) 54%,
-      transparent 66%
+      transparent calc(66% + var(--cd-spd, 0) * 10%)
     ),
     /* hotspot: where the lamp hits the disc */
     radial-gradient(
@@ -1114,7 +1327,12 @@ html {
   border-radius: 50%;
   pointer-events: none;
   background:
-    linear-gradient(125deg, transparent 30%, rgb(255 255 255 / 0.1) 44%, transparent 56%),
+    linear-gradient(
+      125deg,
+      transparent calc(30% - var(--cd-spd, 0) * 10%),
+      rgb(255 255 255 / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
+      transparent calc(56% + var(--cd-spd, 0) * 10%)
+    ),
     radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
 }
 

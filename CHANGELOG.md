@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.3 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:00:00-06:00" -->
+
+### Changes
+
+- the shine on the **discs** now reacts to the disc's real spin. fine groove flecks and tiny specks turn with the disc and glint as they pass under the light, the streak stretches wider the faster the disc goes, and it settles when the disc stops. it follows scratching, reverse and brake, and works on the services disc, deck b and the 404 disc. with reduced motion the shine stays still.
 ## 0.15.2 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:45:00-06:00" -->
 
