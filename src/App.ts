@@ -3,6 +3,7 @@ import { Dialog } from "@effect/ui-kit"
 import { Html, HtmlHead } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
+import { stackIcons } from "./stack-icons.ts"
 import { releases } from "./changelog.ts"
 import { splitEmphasis } from "./emphasis.ts"
 import { Logo } from "./Logo.ts"
@@ -710,9 +711,17 @@ const StackPage = AppDef.fragment((h) =>
   h.div.children(
     h.h1.class("mb-4 section-heading").children("stack"),
     h.ul.class("border-t").children(
-      stack.map((name) =>
-        h.li.key(name).class("border-b py-3").children(name)
-      )
+      stack.map((name) => {
+        const icon = stackIcons[name]
+        return h.li.key(name).class("border-b py-3 stack-item").children(
+          icon
+            ? h.svg
+                .attrs({ viewBox: icon.viewBox, class: "stack-icon", "aria-hidden": "true" })
+                .children(icon.paths.map((d) => h.path.attrs({ d, fill: "currentColor" })))
+            : null,
+          name
+        )
+      })
     )
   )
 )

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.4 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:30:00-06:00" -->
+
+### Changes
+
+- every tool on the **stack** page now has its logo in front of it, small and white.
+- **claude** is now **claude code** on the stack page.
 ## 0.15.3 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:00:00-06:00" -->
 

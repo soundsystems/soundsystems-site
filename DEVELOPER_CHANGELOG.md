@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.4 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:30:00-06:00" -->
+
+- Stack logos (`src/stack-icons.ts`, `src/App.ts`, `src/styles.css`, `ASSETS.md`): each stack item gets an inline single-color SVG (`.stack-icon`, 0.875rem, `currentColor` at 80% opacity, centred on the text line in a flex row), keyed by the item name in `content.ts`. Paths are inlined in the bundle, no runtime requests. Eleven come from Simple Icons v16.40.0 (cc0); the rest (T3 Code, Grok, Codex, Hermes, Serato DJ, Ableton Live, Logic Pro) are official marks from the brand's own repo or site, or a traced single path of the official artwork, listed with sources in ASSETS.md. `Claude` is renamed `Claude Code`.
 ## 0.15.3 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:00:00-06:00" -->
 
