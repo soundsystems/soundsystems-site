@@ -16,6 +16,8 @@
         "Pressing Space plays or pauses the music, with the same turntable-style wind up and wind down as the play button. Space keeps its normal job when you are typing in a field or when a button, link or slider is focused, including the main disc (which flips) and the play button, so it never fires twice. It also stops the page from scrolling.",
         "The hint under the disc (\"Tap to Flip for Side A/B\") now says \"Click to Flip\" on computers with a mouse or trackpad, and still says \"Tap\" on touch screens.",
         "The FX beat-step dial now runs from 1/32 beat to 32 beats in power-of-two steps: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32. It still starts at 1 beat. At the short end the flanger sweep is limited to 16 Hz so it stays smooth instead of buzzy, and at the long end 32 beats gives a slow sweep (reverb tails can now last up to 32 seconds).",
+        "Four new tracks are in the playlist: dreamland (saveher + snowee) at 104 BPM, feelnothing prod. amy axegale at 151 BPM, dontwakemeup at 68 BPM and still at 83.5 BPM. Each has its SoundCloud artwork.",
+        "The public player shuffles the playlist on every page load, so deck A starts on a different song each visit. Deck B doubles whatever deck A loads. The order in /admin is unchanged and stays the saved order.",
         "Versions skip the number 12: this release is 0.13.0, following 0.11.0."
       ]
     },

@@ -328,6 +328,16 @@ const syncUi = () => {
   listeners.forEach((fn) => fn())
 }
 
+// Fisher-Yates: every permutation equally likely. Returns a new array.
+const shuffle = <T,>(list: readonly T[]): T[] => {
+  const out = list.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
 const loadPlaylist = async () => {
   if (fetched) return
   fetched = true
@@ -335,7 +345,11 @@ const loadPlaylist = async () => {
     const res = await fetch("/api/playlist", { cache: "no-cache", headers: { accept: "application/json" } })
     if (!res.ok) return
     const data = (await res.json()) as { tracks?: Track[] }
-    tracks = (data.tracks ?? []).filter((t) => t && typeof t.url === "string" && typeof t.title === "string")
+    // Public player only: shuffle once per page load (client side, after the
+    // fetch), so a different song starts on deck A each visit. Deck B is an
+    // instant double of whatever deck A loads. /admin reads its own copy and
+    // keeps the canonical order.
+    tracks = shuffle((data.tracks ?? []).filter((t) => t && typeof t.url === "string" && typeof t.title === "string"))
     index = 0
     syncUi()
   } catch {}

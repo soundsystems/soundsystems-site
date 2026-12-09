@@ -11,6 +11,8 @@
 - press space to play or pause the music. the disc winds up and down like a turntable, same as the play button.
 - on a computer, the hint under the disc says "click" instead of "tap". touch screens still say "tap".
 - the fx beat dial now goes from 1/32 beat all the way to 32 beats: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32. the short end stays smooth instead of buzzy, and 32 beats is a long, slow sweep.
+- four new tracks on the player: dreamland (saveher + snowee), feelnothing prod. amy axegale, dontwakemeup and still.
+- the playlist shuffles every time you load the page, so a different song is on deck a each visit.
 
 ## 0.10.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T17:55:00-06:00" -->
