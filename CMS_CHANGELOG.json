@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-traveling-crossfader",
+      "date": "2026-12-08",
+      "version": "0.15.2",
+      "kind": "release",
+      "title": "Crossfader travels into the phone mixer sheet",
+      "summary": "On phones the one **crossfader** glides from the page into the bottom of the **mixer** sheet and back.",
+      "changes": [
+        "On phones there is still just one **crossfader**. When the **mixer** sheet opens, it glides from its spot on the page into a slot at the bottom of the sheet, with the same timing as the sheet sliding up, and glides back when the sheet closes. Dragging it while it moves keeps its value. With reduced motion it switches spots instantly."
+      ]
+    },
+    {
       "id": "2026-12-08-phone-mixer-sheet-fix",
       "date": "2026-12-08",
       "version": "0.15.1",

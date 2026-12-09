@@ -2197,8 +2197,37 @@ button:focus:not(:focus-visible),
   margin-top: 0.25rem;
 }
 
+/* The crossfader inside the mixer: only in the inline mixer on wide screens.
+   On phones it is an invisible slot at the bottom of the sheet that reserves
+   room for the one crossfader from the page, which glides into it. */
 .dj-xfade-desk {
   display: none;
+}
+
+@media (max-width: 63.999rem) {
+  .dj-xfade-desk {
+    display: grid;
+    visibility: hidden;
+    width: 100%;
+    margin-top: 0.25rem;
+    pointer-events: none;
+  }
+}
+
+/* Phones: while the mixer sheet is open (or opening/closing) the page
+   crossfader is taken out of the flow and positioned on the viewport, so it
+   can glide between its spot on the page (held open by .dj-xfade-ph) and its
+   slot in the sheet. It sits above the sheet (z 60). */
+.dj-xfade-main.is-xf-float {
+  position: fixed;
+  z-index: 70;
+  margin: 0;
+  will-change: transform;
+}
+
+.dj-xfade-ph {
+  flex: none;
+  pointer-events: none;
 }
 
 /* Wide screens: the mixer is inline between the decks, always visible, and

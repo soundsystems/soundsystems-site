@@ -492,12 +492,191 @@ const clearClosing = (dlg: HTMLDialogElement) => {
 const slideSheetIn = (dlg: HTMLDialogElement) => {
   if (reducedMotion()) {
     dlg.classList.add("is-sheet-in")
+    xfToSheet(dlg)
     return
   }
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      if (dlg.open && !closingTimer) dlg.classList.add("is-sheet-in")
+      if (dlg.open && !closingTimer) {
+        dlg.classList.add("is-sheet-in")
+        xfToSheet(dlg) // same frame as the sheet starts sliding up
+      }
     })
+  })
+}
+
+// ---- phones: the one crossfader travels into the mixer sheet ---------------
+// On phones there is a single crossfader, the one on the page (.dj-xfade-main).
+// When the mixer sheet opens it glides from its spot on the page into an
+// invisible slot at the bottom of the sheet (the .dj-xfade-desk row, which is
+// only a visible crossfader in the inline mixer on wide screens). On close it
+// glides back. It is the same DOM node the whole time (never reparented, so a
+// drag in progress keeps its pointer and its value): it is switched to
+// position: fixed on the viewport, a placeholder (.dj-xfade-ph) holds its spot
+// on the page, and a transform moves it. The transform transition uses the
+// same duration and easing as the sheet's slide.
+const XF_OPEN_EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)"
+const XF_CLOSE_EASE = "cubic-bezier(0.4, 0, 1, 1)"
+type XfWhere = "page" | "sheet"
+let xfWhere: XfWhere = "page"
+let xfPh: HTMLElement | null = null
+let xfFollow = 0
+
+const xfMain = () => document.querySelector<HTMLElement>(".dj-xfade-main")
+
+// The resting spot of the slot: where .dj-xfade-desk is once the sheet is
+// fully up (no slide offset, no pull-down transform).
+const xfSlotRest = (dlg: HTMLDialogElement) => {
+  const slot = dlg.querySelector<HTMLElement>(".dj-xfade-desk")
+  if (!slot) return null
+  const s = slot.getBoundingClientRect()
+  const d = dlg.getBoundingClientRect()
+  const shift = d.top - (window.innerHeight - d.height)
+  return { left: s.left, top: s.top - shift, width: s.width, height: s.height }
+}
+// Where the slot is right now (it moves with the sheet while it slides or is pulled).
+const xfSlotNow = (dlg: HTMLDialogElement) => {
+  const rest = xfSlotRest(dlg)
+  if (!rest) return null
+  const d = dlg.getBoundingClientRect()
+  return { ...rest, top: rest.top + (d.top - (window.innerHeight - d.height)) }
+}
+
+const xfSetBase = (el: HTMLElement, r: { left: number; top: number; width: number; height: number }) => {
+  el.style.transition = "none"
+  el.style.transform = ""
+  el.style.left = `${r.left}px`
+  el.style.top = `${r.top}px`
+  el.style.width = `${r.width}px`
+  el.style.height = `${r.height}px`
+}
+
+const xfLift = (el: HTMLElement) => {
+  if (xfPh) return
+  const r = el.getBoundingClientRect()
+  const cs = getComputedStyle(el)
+  const ph = document.createElement("div")
+  ph.className = "dj-xfade-ph"
+  ph.setAttribute("aria-hidden", "true")
+  ph.style.width = `${r.width}px`
+  ph.style.height = `${r.height}px`
+  ph.style.marginTop = cs.marginTop
+  el.before(ph)
+  xfPh = ph
+  el.classList.add("is-xf-float")
+  xfSetBase(el, r)
+}
+
+const xfLand = (el: HTMLElement) => {
+  el.classList.remove("is-xf-float")
+  el.style.cssText = ""
+  xfPh?.remove()
+  xfPh = null
+}
+
+const xfStopFollow = () => {
+  if (xfFollow) cancelAnimationFrame(xfFollow)
+  xfFollow = 0
+}
+
+// Docked in the open sheet: stay glued to the slot, which moves when the
+// sheet is pulled down or its content scrolls.
+const xfStartFollow = (dlg: HTMLDialogElement) => {
+  xfStopFollow()
+  const el = xfMain()
+  if (!el) return
+  let last = ""
+  const tick = () => {
+    xfFollow = 0
+    if (xfWhere !== "sheet" || !dlg.open || closingTimer || wideMixer.matches) return
+    const now = xfSlotNow(dlg)
+    if (now) {
+      const key = `${now.left}|${now.top}|${now.width}`
+      if (key !== last) {
+        last = key
+        xfSetBase(el, now)
+      }
+    }
+    xfFollow = requestAnimationFrame(tick)
+  }
+  xfFollow = requestAnimationFrame(tick)
+}
+
+// Glide the floating crossfader from wherever it is drawn now to `to`.
+const xfGlide = (el: HTMLElement, to: { left: number; top: number; width: number; height: number }, ease: string, done: () => void) => {
+  const from = el.getBoundingClientRect()
+  xfGen++
+  xfSetBase(el, { left: from.left, top: from.top, width: to.width, height: to.height })
+  const dx = to.left - from.left
+  const dy = to.top - from.top
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+    xfSetBase(el, to)
+    done()
+    return
+  }
+  void el.offsetWidth // commit the start position before the transition
+  el.style.transition = `transform ${SHEET_MS}ms ${ease}`
+  el.style.transform = `translate(${dx}px, ${dy}px)`
+  const gen = ++xfGen
+  let finished = false
+  const end = (e?: TransitionEvent) => {
+    if (e && (e.target !== el || e.propertyName !== "transform")) return
+    if (finished) return
+    finished = true
+    el.removeEventListener("transitionend", end)
+    window.clearTimeout(timer)
+    if (gen !== xfGen) return // a newer glide took over
+    // Rebase onto the destination so later moves start from here.
+    if (el.classList.contains("is-xf-float")) xfSetBase(el, to)
+    done()
+  }
+  const timer = window.setTimeout(() => end(), SHEET_MS + 80)
+  el.addEventListener("transitionend", end)
+}
+let xfGen = 0
+
+// Put the crossfader straight back on the page (sheet closed, wide screen).
+const xfSnapHome = () => {
+  const el = xfMain()
+  xfWhere = "page"
+  xfGen++
+  xfStopFollow()
+  if (el && xfPh) xfLand(el)
+}
+
+
+// Called at the same moment the sheet starts sliding in.
+const xfToSheet = (dlg: HTMLDialogElement) => {
+  const el = xfMain()
+  if (!el || wideMixer.matches) return
+  xfWhere = "sheet"
+  xfStopFollow()
+  xfLift(el)
+  const slot = xfSlotRest(dlg)
+  if (!slot) return
+  if (reducedMotion()) {
+    xfSetBase(el, slot)
+    xfStartFollow(dlg)
+    return
+  }
+  xfGlide(el, slot, XF_OPEN_EASE, () => {
+    if (xfWhere === "sheet" && !closingTimer) xfStartFollow(dlg)
+  })
+}
+
+// Called when the sheet starts sliding out.
+const xfToPage = () => {
+  const el = xfMain()
+  if (!el || !xfPh) return
+  xfWhere = "page"
+  xfStopFollow()
+  const home = xfPh.getBoundingClientRect()
+  if (reducedMotion()) {
+    xfLand(el)
+    return
+  }
+  xfGlide(el, home, XF_CLOSE_EASE, () => {
+    if (xfWhere === "page") xfLand(el)
   })
 }
 
@@ -511,6 +690,7 @@ export const openMixer = (from?: HTMLElement | null) => {
       document.documentElement.classList.add("mixer-open")
       dlg.style.transform = ""
       dlg.classList.add("is-sheet-in")
+      xfToSheet(dlg)
     }
     return
   }
@@ -532,6 +712,7 @@ const closeMixer = () => {
   }
   document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
   dlg.classList.remove("is-sheet-in")
+  xfToPage() // the crossfader glides back to its spot on the page with the sheet
   sheetEnd = (e: TransitionEvent) => {
     if (e.target === dlg && (e.propertyName === "translate" || e.propertyName === "opacity")) finish()
   }
@@ -557,6 +738,7 @@ const applyWide = () => {
     dlg.close() // was the inline mixer on a wide screen
   }
   syncMixerButton()
+  if (wideMixer.matches) xfSnapHome()
 }
 
 // ---- FX on/off: tap latches, hold (> 250 ms) is momentary ------------------
@@ -767,6 +949,7 @@ export const installDj = () => {
   dlg?.addEventListener("close", () => {
     document.documentElement.classList.remove("mixer-open")
     dlg.style.transform = ""
+    xfSnapHome()
     syncMixerButton()
     if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
     mixerOpener = null
@@ -786,7 +969,7 @@ export const installDj = () => {
     if (!sheetOpen() || !dlg) return
     const t = e.target as Node | null
     // Playing the decks (platters, crossfader, beat tools) doesn't close it.
-    if (t && (dlg.contains(t) || (t as Element).closest?.(".cd-mixer,.cd-scene,.dj-disc,.dj-xfade,.dj-tools,.dj-slip-row,.dj-deck-ctl"))) return
+    if (t && (dlg.contains(t) || (t as Element).closest?.(".cd-mixer,.cd-scene,.dj-disc,.dj-xfade,.dj-xfade-row,.dj-tools,.dj-slip-row,.dj-deck-ctl"))) return
     closeMixer()
   })
   // Drag the sheet down (from the grab handle or anywhere that isn't a

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.2 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:45:00-06:00" -->
+
+- Traveling crossfader (`src/dj.ts`, `src/styles.css`): on phones (< 64rem) the page crossfader (`.dj-xfade-main`) is the only crossfader. The mixer sheet's `.dj-xfade-desk` row is an invisible layout slot (`visibility: hidden`) at the bottom of the sheet. When the sheet starts sliding in (the frame `.is-sheet-in` is added), the page crossfader switches to `position: fixed` (z 70, above the sheet at 60), a `.dj-xfade-ph` placeholder keeps its spot on the page, and a `transform: translate()` transition moves it to the slot's resting rect (the slot rect minus the sheet's current downward shift). It uses the sheet's 260 ms and `cubic-bezier(0.2, 0.7, 0.2, 1)`. Closing glides it back to the placeholder with the close easing `cubic-bezier(0.4, 0, 1, 1)`, then puts it back in the flow. The node is never reparented, so a drag in progress keeps its value. While docked, a rAF loop keeps it glued to the slot (pull-down, inner scroll). A generation counter drops stale transition ends when open/close reverse mid-flight. Reduced motion: instant swap. The outside-tap close now also ignores `.dj-xfade-row` (the a/b labels of the traveling crossfader). Wide screens (>= 64rem) are unchanged: the inline mixer keeps its own crossfader.
+
 ## 0.15.1 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:25:00-06:00" -->
 
