@@ -32,7 +32,7 @@ import {
   trackReady
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
-import { installScope } from "./scope.ts"
+import { holdScope, installScope } from "./scope.ts"
 import type { FxType } from "./sound-engine.ts"
 
 const RANGES = [33, 66] as const // pitch fader range, +/- percent
@@ -634,29 +634,42 @@ const slideSheetIn = (dlg: HTMLDialogElement) => {
   })
 }
 
-// ---- phones: the one crossfader travels into the mixer sheet ---------------
-// On phones there is a single crossfader, the one on the page (.dj-xfade-main).
-// When the mixer sheet opens it glides from its spot on the page into an
-// invisible slot at the bottom of the sheet (the .dj-xfade-desk row, which is
-// only a visible crossfader in the inline mixer on wide screens). On close it
-// glides back. It is the same DOM node the whole time (never reparented, so a
-// drag in progress keeps its pointer and its value): it is switched to
-// position: fixed on the viewport, a placeholder (.dj-xfade-ph) holds its spot
-// on the page, and a transform moves it. The transform transition uses the
-// same duration and easing as the sheet's slide.
+// ---- phones: the crossfader and the tempo readout travel into the sheet ---
+// On phones there is a single crossfader (.dj-xfade-main) and a single tempo
+// readout (.dj-tempo, the two BPM lines with their scopes). When the mixer
+// sheet opens each glides from its spot on the page into an invisible slot in
+// the sheet (.dj-xfade-desk, which is only a visible crossfader in the inline
+// mixer on wide screens, and .dj-tempo-slot). On close each glides back. It is
+// the same DOM node the whole time (never reparented, so a drag in progress
+// keeps its pointer and its value, and the scope loop and analysers stay
+// single): it is switched to position: fixed on the viewport, a placeholder
+// holds its spot on the page, and a transform moves it. The transform
+// transition uses the same duration and easing as the sheet's slide. The
+// tempo readout also grows from its page width to the slot's while it moves
+// (sizeAnim), and sits above the sheet like the crossfader (z 70).
 const XF_OPEN_EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)"
 const XF_CLOSE_EASE = "cubic-bezier(0.4, 0, 1, 1)"
-type XfWhere = "page" | "sheet"
-let xfWhere: XfWhere = "page"
-let xfPh: HTMLElement | null = null
-let xfFollow = 0
+type Rect4 = { left: number; top: number; width: number; height: number }
+type Trav = {
+  find: () => HTMLElement | null
+  slot: string // selector of the slot inside the sheet
+  ph: string // class of the placeholder that holds the spot on the page
+  float: string // class of the floating element
+  sizeAnim: boolean // the size glides too (else it snaps to the slot's size)
+  where: "page" | "sheet"
+  phEl: HTMLElement | null
+  follow: number
+  gen: number
+}
+const mkTrav = (t: Pick<Trav, "find" | "slot" | "ph" | "float" | "sizeAnim">): Trav => ({ ...t, where: "page", phEl: null, follow: 0, gen: 0 })
+const xfT = mkTrav({ find: () => document.querySelector<HTMLElement>(".dj-xfade-main"), slot: ".dj-xfade-desk", ph: "dj-xfade-ph", float: "is-xf-float", sizeAnim: false })
+const tpT = mkTrav({ find: () => document.querySelector<HTMLElement>(".dj-tempo"), slot: ".dj-tempo-slot", ph: "dj-tempo-ph", float: "is-tp-float", sizeAnim: true })
+const travelers = [xfT, tpT]
 
-const xfMain = () => document.querySelector<HTMLElement>(".dj-xfade-main")
-
-// The resting spot of the slot: where .dj-xfade-desk is once the sheet is
-// fully up (no slide offset, no pull-down transform).
-const xfSlotRest = (dlg: HTMLDialogElement) => {
-  const slot = dlg.querySelector<HTMLElement>(".dj-xfade-desk")
+// The resting spot of the slot: where it is once the sheet is fully up (no
+// slide offset, no pull-down transform).
+const slotRest = (t: Trav, dlg: HTMLDialogElement): Rect4 | null => {
+  const slot = dlg.querySelector<HTMLElement>(t.slot)
   if (!slot) return null
   const s = slot.getBoundingClientRect()
   const d = dlg.getBoundingClientRect()
@@ -664,14 +677,14 @@ const xfSlotRest = (dlg: HTMLDialogElement) => {
   return { left: s.left, top: s.top - shift, width: s.width, height: s.height }
 }
 // Where the slot is right now (it moves with the sheet while it slides or is pulled).
-const xfSlotNow = (dlg: HTMLDialogElement) => {
-  const rest = xfSlotRest(dlg)
+const slotNow = (t: Trav, dlg: HTMLDialogElement): Rect4 | null => {
+  const rest = slotRest(t, dlg)
   if (!rest) return null
   const d = dlg.getBoundingClientRect()
   return { ...rest, top: rest.top + (d.top - (window.innerHeight - d.height)) }
 }
 
-const xfSetBase = (el: HTMLElement, r: { left: number; top: number; width: number; height: number }) => {
+const tSetBase = (el: HTMLElement, r: Rect4) => {
   el.style.transition = "none"
   el.style.transform = ""
   el.style.left = `${r.left}px`
@@ -680,73 +693,79 @@ const xfSetBase = (el: HTMLElement, r: { left: number; top: number; width: numbe
   el.style.height = `${r.height}px`
 }
 
-const xfLift = (el: HTMLElement) => {
-  if (xfPh) return
+const tLift = (t: Trav, el: HTMLElement) => {
+  if (t.phEl) return
   const r = el.getBoundingClientRect()
   const cs = getComputedStyle(el)
   const ph = document.createElement("div")
-  ph.className = "dj-xfade-ph"
+  ph.className = t.ph
   ph.setAttribute("aria-hidden", "true")
   ph.style.width = `${r.width}px`
   ph.style.height = `${r.height}px`
   ph.style.marginTop = cs.marginTop
   el.before(ph)
-  xfPh = ph
-  el.classList.add("is-xf-float")
-  xfSetBase(el, r)
+  t.phEl = ph
+  el.classList.add(t.float)
+  tSetBase(el, r)
 }
 
-const xfLand = (el: HTMLElement) => {
-  el.classList.remove("is-xf-float")
+const tLand = (t: Trav, el: HTMLElement) => {
+  el.classList.remove(t.float)
   el.style.cssText = ""
-  xfPh?.remove()
-  xfPh = null
+  t.phEl?.remove()
+  t.phEl = null
+  if (t === tpT) holdScope(false)
 }
 
-const xfStopFollow = () => {
-  if (xfFollow) cancelAnimationFrame(xfFollow)
-  xfFollow = 0
+const tStopFollow = (t: Trav) => {
+  if (t.follow) cancelAnimationFrame(t.follow)
+  t.follow = 0
 }
 
 // Docked in the open sheet: stay glued to the slot, which moves when the
 // sheet is pulled down or its content scrolls.
-const xfStartFollow = (dlg: HTMLDialogElement) => {
-  xfStopFollow()
-  const el = xfMain()
+const tStartFollow = (t: Trav, dlg: HTMLDialogElement) => {
+  tStopFollow(t)
+  const el = t.find()
   if (!el) return
   let last = ""
   const tick = () => {
-    xfFollow = 0
-    if (xfWhere !== "sheet" || !dlg.open || closingTimer || wideMixer.matches) return
-    const now = xfSlotNow(dlg)
+    t.follow = 0
+    if (t.where !== "sheet" || !dlg.open || closingTimer || wideMixer.matches) return
+    const now = slotNow(t, dlg)
     if (now) {
-      const key = `${now.left}|${now.top}|${now.width}`
+      const key = `${now.left}|${now.top}|${now.width}|${now.height}`
       if (key !== last) {
         last = key
-        xfSetBase(el, now)
+        tSetBase(el, now)
       }
     }
-    xfFollow = requestAnimationFrame(tick)
+    t.follow = requestAnimationFrame(tick)
   }
-  xfFollow = requestAnimationFrame(tick)
+  t.follow = requestAnimationFrame(tick)
 }
 
-// Glide the floating crossfader from wherever it is drawn now to `to`.
-const xfGlide = (el: HTMLElement, to: { left: number; top: number; width: number; height: number }, ease: string, done: () => void) => {
+// Glide the floating element from wherever it is drawn now to `to`.
+const tGlide = (t: Trav, el: HTMLElement, to: Rect4, ease: string, done: () => void) => {
   const from = el.getBoundingClientRect()
-  xfGen++
-  xfSetBase(el, { left: from.left, top: from.top, width: to.width, height: to.height })
+  t.gen++
+  tSetBase(el, t.sizeAnim ? from : { left: from.left, top: from.top, width: to.width, height: to.height })
   const dx = to.left - from.left
   const dy = to.top - from.top
-  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
-    xfSetBase(el, to)
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && (!t.sizeAnim || (Math.abs(to.width - from.width) < 0.5 && Math.abs(to.height - from.height) < 0.5))) {
+    tSetBase(el, to)
     done()
     return
   }
   void el.offsetWidth // commit the start position before the transition
-  el.style.transition = `transform ${SHEET_MS}ms ${ease}`
+  const tr = `transform ${SHEET_MS}ms ${ease}`
+  el.style.transition = t.sizeAnim ? `${tr}, width ${SHEET_MS}ms ${ease}, height ${SHEET_MS}ms ${ease}` : tr
   el.style.transform = `translate(${dx}px, ${dy}px)`
-  const gen = ++xfGen
+  if (t.sizeAnim) {
+    el.style.width = `${to.width}px`
+    el.style.height = `${to.height}px`
+  }
+  const gen = ++t.gen
   let finished = false
   const end = (e?: TransitionEvent) => {
     if (e && (e.target !== el || e.propertyName !== "transform")) return
@@ -754,59 +773,68 @@ const xfGlide = (el: HTMLElement, to: { left: number; top: number; width: number
     finished = true
     el.removeEventListener("transitionend", end)
     window.clearTimeout(timer)
-    if (gen !== xfGen) return // a newer glide took over
+    if (gen !== t.gen) return // a newer glide took over
     // Rebase onto the destination so later moves start from here.
-    if (el.classList.contains("is-xf-float")) xfSetBase(el, to)
+    if (el.classList.contains(t.float)) tSetBase(el, to)
     done()
   }
   const timer = window.setTimeout(() => end(), SHEET_MS + 80)
   el.addEventListener("transitionend", end)
 }
-let xfGen = 0
 
-// Put the crossfader straight back on the page (sheet closed, wide screen).
-const xfSnapHome = () => {
-  const el = xfMain()
-  xfWhere = "page"
-  xfGen++
-  xfStopFollow()
-  if (el && xfPh) xfLand(el)
+// Put it straight back on the page (sheet closed, wide screen).
+const tSnapHome = (t: Trav) => {
+  const el = t.find()
+  t.where = "page"
+  t.gen++
+  tStopFollow(t)
+  if (el && t.phEl) tLand(t, el)
 }
 
-
 // Called at the same moment the sheet starts sliding in.
-const xfToSheet = (dlg: HTMLDialogElement) => {
-  const el = xfMain()
+const tToSheet = (t: Trav, dlg: HTMLDialogElement) => {
+  const el = t.find()
   if (!el || wideMixer.matches) return
-  xfWhere = "sheet"
-  xfStopFollow()
-  xfLift(el)
-  const slot = xfSlotRest(dlg)
+  t.where = "sheet"
+  tStopFollow(t)
+  tLift(t, el)
+  if (t === tpT) {
+    el.classList.add("is-tp-dock") // bigger scopes, "bpm" under the lines
+    holdScope(true) // the scope loop keeps drawing while it is in the sheet
+  }
+  const slot = slotRest(t, dlg)
   if (!slot) return
   if (reducedMotion()) {
-    xfSetBase(el, slot)
-    xfStartFollow(dlg)
+    tSetBase(el, slot)
+    tStartFollow(t, dlg)
     return
   }
-  xfGlide(el, slot, XF_OPEN_EASE, () => {
-    if (xfWhere === "sheet" && !closingTimer) xfStartFollow(dlg)
+  tGlide(t, el, slot, XF_OPEN_EASE, () => {
+    if (t.where === "sheet" && !closingTimer) tStartFollow(t, dlg)
   })
 }
 
 // Called when the sheet starts sliding out.
-const xfToPage = () => {
-  const el = xfMain()
-  if (!el || !xfPh) return
-  xfWhere = "page"
-  xfStopFollow()
-  const home = xfPh.getBoundingClientRect()
+const tToPage = (t: Trav) => {
+  const el = t.find()
+  if (!el || !t.phEl) return
+  t.where = "page"
+  tStopFollow(t)
+  if (t === tpT) el.classList.remove("is-tp-dock")
+  const home = t.phEl.getBoundingClientRect()
   if (reducedMotion()) {
-    xfLand(el)
+    tLand(t, el)
     return
   }
-  xfGlide(el, home, XF_CLOSE_EASE, () => {
-    if (xfWhere === "page") xfLand(el)
+  tGlide(t, el, home, XF_CLOSE_EASE, () => {
+    if (t.where === "page") tLand(t, el)
   })
+}
+const xfToSheet = (dlg: HTMLDialogElement) => travelers.forEach((t) => tToSheet(t, dlg))
+const xfToPage = () => travelers.forEach((t) => tToPage(t))
+const xfSnapHome = () => {
+  travelers.forEach((t) => tSnapHome(t))
+  tpT.find()?.classList.remove("is-tp-dock")
 }
 
 export const openMixer = (from?: HTMLElement | null) => {

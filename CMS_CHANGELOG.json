@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mixer-sheet-tempo",
+      "date": "2026-12-09",
+      "version": "0.15.27",
+      "kind": "release",
+      "title": "BPM and scopes in the mixer sheet",
+      "summary": "On phones the BPM readout and scopes now glide into the middle of the mixer sheet, and play/pause sits next to the 33/66 button.",
+      "changes": [
+        "Play/pause moved to the bottom row of the mixer, next to the 33/66 button.",
+        "On phones the BPM readout with its scopes glides into the middle of the mixer sheet when it opens, and back when it closes.",
+        "Reduced motion skips the glide."
+      ]
+    },
+    {
       "id": "per-deck-pitch-range",
       "date": "2026-12-09",
       "version": "0.15.26",

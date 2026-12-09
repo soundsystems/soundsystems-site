@@ -2450,19 +2450,9 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Play/pause for the selected deck, in the empty bottom of the middle
-   column, level with the slip buttons. */
-.mixer-transport {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  margin-top: auto;
-}
-
+/* Play/pause for the selected deck: a tool in the mixer's bottom row. */
 .dj-play {
-  color: #ededed;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+  color: #d6d6d6;
 }
 
 .dj-play .ic-pause,
@@ -2472,6 +2462,15 @@ button:focus:not(:focus-visible),
 
 .dj-play.is-playing .ic-pause {
   display: inline;
+}
+
+/* The empty middle of the sheet (under the on / fx row): the page's tempo
+   readout glides in here on phones. Hidden on wide screens, where the readout
+   stays on the page right above the inline mixer. */
+.dj-tempo-slot {
+  flex: 1;
+  width: 100%;
+  min-height: 4.5rem;
 }
 
 /* Mode chip: cycles fx, roll, slice. A small dot says an effect is running
@@ -3210,4 +3209,59 @@ html.has-mini footer {
   grid-column: 3;
   grid-row: 1 / span 2;
   justify-self: start;
+}
+
+/* Phones: while the mixer sheet is open (or opening or closing) the tempo
+   readout is taken out of the flow and positioned on the viewport so it can
+   glide between its spot on the page (held by .dj-tempo-ph) and the slot in the
+   sheet (see dj.ts). Docked, it has bigger scopes and "bpm" under the lines. */
+.dj-tempo.is-tp-float {
+  position: fixed;
+  z-index: 70;
+  box-sizing: border-box;
+  margin: 0;
+  will-change: transform;
+}
+
+.dj-tempo-ph {
+  flex: none;
+  pointer-events: none;
+}
+
+.dj-tempo.is-tp-float .dj-scope {
+  transition: width 260ms cubic-bezier(0.2, 0.7, 0.2, 1), height 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.dj-tempo.is-tp-dock {
+  grid-template-columns: 1fr;
+  align-content: center;
+  justify-items: center;
+  row-gap: 0.3rem;
+}
+
+.dj-tempo.is-tp-dock .dj-tempo-row {
+  grid-column: 1;
+}
+
+.dj-tempo.is-tp-dock .dj-scope {
+  width: 3.75rem;
+  height: 1.25rem;
+}
+
+.dj-tempo.is-tp-dock .dj-tempo-unit {
+  grid-column: 1;
+  grid-row: 3;
+  justify-self: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dj-tempo.is-tp-float .dj-scope {
+    transition: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .dj-tempo-slot {
+    display: none;
+  }
 }

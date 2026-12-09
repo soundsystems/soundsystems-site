@@ -15,6 +15,7 @@ const SILENT = 3 // byte deviation from 128 that still counts as silence
 let installed = false
 let raf = 0
 let onScreen = false
+let held = false // the readout is in the open mixer sheet, which is on screen
 let buf: Uint8Array<ArrayBuffer> | null = null
 let io: IntersectionObserver | null = null
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
@@ -23,8 +24,10 @@ const canvases = (): HTMLCanvasElement[] => [...document.querySelectorAll<HTMLCa
 
 const fit = (c: HTMLCanvasElement) => {
   const dpr = Math.min(window.devicePixelRatio || 1, 3)
-  const w = Math.round(CSS_W * dpr)
-  const h = Math.round(CSS_H * dpr)
+  // The scopes are bigger while the readout is docked in the mixer sheet, so
+  // follow the canvas's laid-out size (the default size before layout).
+  const w = Math.round((c.clientWidth || CSS_W) * dpr)
+  const h = Math.round((c.clientHeight || CSS_H) * dpr)
   if (c.width !== w || c.height !== h) {
     c.width = w
     c.height = h
@@ -93,7 +96,7 @@ const frame = () => {
     an.getByteTimeDomainData(buf)
     drawLine(c, isSilent(buf) ? null : buf)
   }
-  if (!still && onScreen && !document.hidden) raf = requestAnimationFrame(frame)
+  if (!still && (onScreen || held) && !document.hidden) raf = requestAnimationFrame(frame)
 }
 
 const kick = () => {
@@ -127,6 +130,13 @@ const watch = () => {
   onScreen = false
   if (target) io.observe(target)
   else onScreen = false
+}
+
+/** The readout travels into the mixer sheet: keep drawing even though its
+ * spot on the page may be off-screen (the observer watches the page spot). */
+export const holdScope = (on: boolean) => {
+  held = on
+  if (on) kick()
 }
 
 export const refreshScope = () => {
