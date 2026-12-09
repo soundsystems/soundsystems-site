@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.31 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T14:50:00-06:00" -->
+
+### Changes
+
+- the **track lines** no longer say "loading" before the title. the title stays plain while the audio loads (the play buttons still show their own loading state). same in the mini player.
+- before the playlist and its cover art are ready, both track lines show a **skeleton**: a muted rounded art block and a title bar that pulse softly. once everything is ready, the skeleton crossfades into the real cover art and title.
+- with reduced motion on, the skeleton doesn't pulse, and it swaps to the real content without animating.
+- if cover art is slow to arrive on a later track change, the art's spot stays reserved, so the title no longer jumps sideways when the art shows up.
+
 ## 0.15.30 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T13:40:00-06:00" -->
 

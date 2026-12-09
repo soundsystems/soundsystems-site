@@ -3,6 +3,21 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "no-loading-text-skeleton",
+      "date": "2026-12-09",
+      "version": "0.15.31",
+      "kind": "release",
+      "title": "No loading text; skeleton placeholder for track lines",
+      "summary": "The track lines no longer say \"loading\". Before the playlist and cover art are ready, they show a softly pulsing skeleton that crossfades into the real content.",
+      "changes": [
+        "Remove the \"loading\" prefix from track titles, including the mini player.",
+        "Show a softly pulsing skeleton (art block and title bar) until the playlist and its art are ready.",
+        "Crossfade from the skeleton into the real cover art and title.",
+        "Reduced motion: static skeleton, instant swap.",
+        "Keep the cover art's spot reserved while slow art loads, so titles don't jump."
+      ]
+    },
+    {
       "id": "track-change-crossfade",
       "date": "2026-12-09",
       "version": "0.15.30",

@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@layer base {
+/* Art that is set but not decoded yet (slow network past the crossfade wait)
+   keeps its 20px slot, invisible, so the title doesn't jump sideways when the
+   art appears. A track with no art at all still takes no slot. */
+.cd-track .cd-track-art[hidden][src],
+.dj-track .cd-track-art[hidden][src] {
+  /* Tailwind's preflight puts [hidden] { display: none !important } in
+     @layer base, and layered !important beats unlayered !important, so this
+     override lives in the same layer, after it. */
+  display: block !important;
+  visibility: hidden;
+}
+}
+
 /* Geist Pixel Grid (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Wordmark only. */
 @font-face {
   font-family: "Geist Pixel Grid";
@@ -922,6 +936,7 @@ html {
   object-fit: cover;
 }
 
+
 @media (prefers-reduced-motion: reduce) {
   .cd-play.is-loading,
   .deck-play.is-loading {
@@ -1828,6 +1843,71 @@ html {
   align-items: center;
   gap: 0.5rem;
   white-space: nowrap;
+}
+
+/* Skeleton placeholder for the deck A / deck B now-playing rows (src/App.ts,
+   src/player.ts): shown before the playlist answers and while the first art
+   loads. A muted 20px art block and a title bar, both pulsing softly in
+   opacity (0.35 -> 0.7 -> 0.35, 1.6 s ease-in-out). Static at 0.5 under
+   reduced motion. The skeleton is visible by default so a snapshot of it
+   inside a .track-ghost keeps it; rows that are not .is-skel hide it. */
+.track-skel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+  animation: track-skel-pulse 1.6s ease-in-out infinite;
+}
+
+.cd-track:not(.is-skel) > .track-skel,
+.dj-track:not(.is-skel) > .track-skel {
+  display: none;
+}
+
+/* Placed after the reserved-slot rule above so it wins while the skeleton shows. */
+.is-skel > .cd-track-art,
+.is-skel > .cd-track-art[hidden][src],
+.is-skel > .cd-track-title,
+.is-skel > .dj-track-title {
+  display: none !important;
+}
+
+.track-skel-art {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  background: #3a3a3a;
+}
+
+.track-skel-bar {
+  width: 7rem;
+  max-width: 40vw;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: #3a3a3a;
+}
+
+@keyframes track-skel-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-skel {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* Before the playlist answers: keep the BPM stack's space, invisible. */
+.cd-readouts.is-pending .dj-tempo {
+  visibility: hidden;
 }
 
 /* b -> a is the same icon turned around */

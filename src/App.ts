@@ -291,15 +291,19 @@ const TrackLine = AppDef.fragment((h) =>
   h.button
     .attrs({
       type: "button",
-      class: "cd-track cd-track-btn font-mono",
+      class: "cd-track cd-track-btn font-mono is-skel",
       "data-deck": "a",
-      hidden: "",
       "aria-haspopup": "dialog",
       "aria-label": "Playlist"
     })
     .children(
       h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
-      h.span.class("cd-track-title")
+      h.span.class("cd-track-title"),
+      // Skeleton placeholder until the playlist (and its art) is ready; src/player.ts.
+      h.span.attrs({ class: "track-skel", "aria-hidden": "true" }).children(
+        h.span.class("track-skel-art"),
+        h.span.class("track-skel-bar")
+      )
     )
 )
 
@@ -354,7 +358,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
     ),
     withPlayer ? TrackLine(h) : null,
     withPlayer
-      ? h.div.attrs({ class: "cd-readouts", hidden: "" }).children(
+      ? h.div.attrs({ class: "cd-readouts is-pending" }).children(
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
@@ -366,10 +370,14 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
           ),
           h.p
-            .attrs({ class: "dj-track font-mono", "data-deck": "b", hidden: "", "aria-live": "polite" })
+            .attrs({ class: "dj-track font-mono is-skel", "data-deck": "b", "aria-live": "polite" })
             .children(
               h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
-              h.span.class("dj-track-title")
+              h.span.class("dj-track-title"),
+              h.span.attrs({ class: "track-skel", "aria-hidden": "true" }).children(
+                h.span.class("track-skel-art"),
+                h.span.class("track-skel-bar")
+              )
             )
         )
       : null

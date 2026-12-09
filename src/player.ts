@@ -44,6 +44,8 @@ const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
 let upNext: Track[] = []
 let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
 let fetched = false
+// True once the playlist request finished (with or without tracks).
+let playlistSettled = false
 
 // Turntable wind up and down. The brake knob (one per deck, in the mixer)
 // sets the stop time: 0 is an instant cut, the default (about 1 s, the
@@ -526,7 +528,9 @@ const trackLabel = (d: Deck) => {
   const st = decks[d]
   const t = st.track
   if (!t) return ""
-  return st.failed ? "couldn't load that one, try again" : st.loading ? `loading ${t.title}` : t.title
+  // No "loading <title>" prefix: while the audio loads the title stays plain
+  // (the play buttons show their own loading state).
+  return st.failed ? "couldn't load that one, try again" : t.title
 }
 
 let djLoaded = false
@@ -552,6 +556,7 @@ type RowFade = {
   shownId: string | null // the track the row's own art and title show
   targetId: string | null
   waiting: boolean // holding the old track while the new art loads
+  skelWaiting: boolean // skeleton showing while the first art loads
   gen: number // bumps on every track change; stale async steps bail out
   ghosts: { el: HTMLElement; anim: Animation }[]
   artAnim: Animation | null
@@ -658,7 +663,7 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
   const src = t.art ?? ""
   let st = rowFades.get(row)
   if (!st) {
-    st = { shownId: null, targetId: null, gen: 0, ghosts: [], artAnim: null, waiting: false }
+    st = { shownId: null, targetId: null, gen: 0, ghosts: [], artAnim: null, waiting: false, skelWaiting: false }
     rowFades.set(row, st)
   }
   // shownId: the track the row's own art and title currently show.
@@ -679,11 +684,16 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
     if (art && !st.waiting && artOk.get(src) !== false && (art.getAttribute("src") ?? "") === src) art.hidden = !src
     return
   }
-  const firstPaint = st.shownId === null || wasHidden
+  const skel = row.classList.contains("is-skel")
+  // Skeleton still waiting for this same track's art: keep that wait (and its
+  // generation) instead of restarting it on every syncUi().
+  if (skel && st.skelWaiting && st.targetId === t.id) return
+  const firstPaint = (st.shownId === null && !skel) || wasHidden
   const gen = ++st.gen
   st.targetId = t.id
   st.waiting = false
   if (firstPaint || reduceMotionNow() || typeof row.animate !== "function") {
+    row.classList.remove("is-skel")
     st.shownId = t.id
     clearGhosts(st)
     st.artAnim?.cancel()
@@ -695,8 +705,10 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
   const commit = (ok: boolean) => {
     if (gen !== st!.gen || !row.isConnected) return
     st!.waiting = false
+    st!.skelWaiting = false
     st!.shownId = t.id
     if (reduceMotionNow()) {
+      row.classList.remove("is-skel")
       clearGhosts(st!)
       writeRow(row, trackLabel(d), src, true)
       return
@@ -704,6 +716,7 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
     st!.artAnim?.cancel()
     st!.artAnim = null
     addGhost(row, st!)
+    row.classList.remove("is-skel")
     const artReady = ok && !!src
     // Not decoded yet (slow network past XFADE_MAX_WAIT): keep the art hidden
     // and fade it in when it arrives, instead of a blank box or a pop.
@@ -733,6 +746,13 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
     commit(true)
     return
   }
+  if (skel) {
+    // Still the skeleton: keep pulsing until the art is decoded (no cap), then
+    // crossfade from the skeleton into the real content.
+    st.skelWaiting = true
+    void preloadArt(src).then((ok) => commit(ok))
+    return
+  }
   // Keep showing the old track until the new art is loaded and decoded.
   st.waiting = true
   let done = false
@@ -752,8 +772,12 @@ const syncUi = () => {
     if (el.hidden !== !has) el.hidden = !has
   })
   // The BPM readout and deck B's title sit under deck A's title, outside .dj.
+  // Before the playlist answers, the readout stack is shown with the BPM
+  // invisible (visibility, so its space is kept) and deck B's row as a skeleton.
+  const pending = !has && !playlistSettled
   document.querySelectorAll<HTMLElement>(".cd-readouts").forEach((el) => {
-    if (el.hidden !== !has) el.hidden = !has
+    if (el.hidden !== !(has || pending)) el.hidden = !(has || pending)
+    el.classList.toggle("is-pending", pending)
   })
   if (has && !djLoaded && document.querySelector(".dj")) {
     // The decks (pitch, crossfader, beat jump) load only when there is music.
@@ -784,8 +808,11 @@ const syncUi = () => {
     const d: Deck = el.dataset.deck === "b" ? "b" : "a"
     const t = decks[d].track
     const wasHidden = el.hasAttribute("hidden")
-    el.hidden = !t
-    if (!t) return
+    el.hidden = !t && playlistSettled
+    if (!t) {
+      if (!playlistSettled) el.classList.add("is-skel")
+      return
+    }
     paintTrackRow(el, d, wasHidden)
   })
   document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
@@ -828,8 +855,9 @@ const loadPlaylist = async () => {
     decks.a.track = list[0] ?? null
     decks.b.track = list[1] ?? list[0] ?? null
     upNext = list.slice(2)
-    syncUi()
   } catch {}
+  playlistSettled = true
+  syncUi()
 }
 
 // ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)

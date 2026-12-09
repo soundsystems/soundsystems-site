@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.31 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T14:50:00-06:00" -->
+
+- `src/player.ts`: `trackLabel()` drops the `loading <title>` prefix (only the failure note remains), which also covers the mini player (`.mini-title`). New `playlistSettled` flag is set after the playlist request finishes. Until then the rows (`.cd-track`, `.dj-track`) render with `is-skel` and `.cd-readouts` has `is-pending` (BPM stack `visibility: hidden`, space kept) instead of being hidden. `RowFade.skelWaiting`: while the skeleton waits for the first art, repeated `syncUi()` calls don't restart the wait (they used to bump `gen` and drop the commit). The skeleton commits with the #44 ghost crossfade from the skeleton into the real content.
+- `src/App.ts`: both track rows and `.cd-readouts` are rendered visible with the skeleton markup (`span.track-skel` > `.track-skel-art` + `.track-skel-bar`, `aria-hidden`).
+- `src/styles.css`: `.track-skel` pulse `track-skel-pulse` (opacity 0.35 <-> 0.7, 1.6 s ease-in-out infinite; static 0.5 under reduced motion). Art that has a `src` but is still `hidden` keeps its 20px slot via `visibility: hidden`. This override sits in `@layer base` because Tailwind's preflight `[hidden] { display: none !important }` is layered, and layered `!important` beats unlayered `!important`.
+
 ## 0.15.30 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T13:40:00-06:00" -->
 
