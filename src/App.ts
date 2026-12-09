@@ -671,7 +671,7 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
 
 const Home = AppDef.fragment((h, flipped: boolean) =>
   h.div.children(
-    h.h1.class("wordmark text-6xl py-16").children("sound systems"),
+    h.h1.class("wordmark text-6xl wordmark-hero").children("sound systems"),
     h.p.class("mb-12").children("i build cool tings pretty fast."),
     h.section.class("mb-16 projects").children(
       h.h2.class("mb-4 section-heading").children("selected works"),
