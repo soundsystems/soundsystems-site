@@ -211,13 +211,13 @@ const icon = (h: Parameters<Parameters<typeof AppDef.fragment>[0]>[0], paths: Re
 // state and labels are owned by src/player.ts.
 const Player = AppDef.fragment((h) =>
   h.div
-    .attrs({ class: "cd-player", role: "group", "aria-label": "Player", hidden: "" })
+    .attrs({ class: "cd-player", role: "group", "aria-label": "Deck A player", hidden: "" })
     .children(
       h.button
-        .attrs({ type: "button", class: "cd-btn cd-prev", "aria-label": "Previous track" })
+        .attrs({ type: "button", class: "cd-btn cd-prev", "data-deck": "a", "aria-label": "Previous track on deck A" })
         .children(icon(h, [["", "M6 6h2v12H6zM19 6v12l-9.5-6z"]])),
       h.button
-        .attrs({ type: "button", class: "cd-btn cd-play", "aria-label": "Play" })
+        .attrs({ type: "button", class: "cd-btn cd-play", "data-deck": "a", "aria-label": "Play deck A" })
         .children(
           icon(h, [
             ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
@@ -225,14 +225,37 @@ const Player = AppDef.fragment((h) =>
           ])
         ),
       h.button
-        .attrs({ type: "button", class: "cd-btn cd-next", "aria-label": "Next track" })
-        .children(icon(h, [["", "M16 6h2v12h-2zM5 6v12l9.5-6z"]]))
+        .attrs({ type: "button", class: "cd-btn cd-next", "data-deck": "a", "aria-label": "Next track on deck A" })
+        .children(icon(h, [["", "M16 6h2v12h-2zM5 6v12l9.5-6z"]])),
+      // Playlist: opens the queue dialog (src/queue.ts, loaded on first use).
+      h.button
+        .attrs({
+          type: "button",
+          class: "cd-btn cd-queue",
+          "aria-haspopup": "dialog",
+          "aria-label": "Playlist",
+          title: "playlist"
+        })
+        .children(
+          h.svg
+            .attrs({ viewBox: "0 0 24 24", class: "cd-btn-icon", "aria-hidden": "true" })
+            .children(
+              h.path.attrs({
+                d: "M4 6.5h11M4 11.5h11M4 16.5h6",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": "1.8",
+                "stroke-linecap": "round"
+              }),
+              h.path.attrs({ d: "M15.5 14.2v6l5-3z", fill: "currentColor" })
+            )
+        )
     )
 )
 
 const TrackLine = AppDef.fragment((h) =>
   h.p
-    .attrs({ class: "cd-track font-mono", hidden: "", "aria-live": "polite" })
+    .attrs({ class: "cd-track font-mono", "data-deck": "a", hidden: "", "aria-live": "polite" })
     .children(
       h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
       h.span.class("cd-track-title")
@@ -326,9 +349,9 @@ const FxRow = (h: H) =>
         .attrs({
           type: "button",
           class: "dj-tool dj-link",
-          "aria-pressed": "true",
-          "aria-label": "Link decks: pitch and scratching move both",
-          title: "link decks"
+          "aria-pressed": "false",
+          "aria-label": "Pitch link: moving one pitch fader moves the other",
+          title: "pitch unlinked (tap to link)"
         })
         .children(
           strokeIcon(
@@ -360,7 +383,7 @@ const FxRow = (h: H) =>
     )
   )
 
-// Two decks: A is the big disc above, B (an instant double of the same track)
+// Two decks: A is the big disc above, B (its own track, cued next in the queue)
 // is the small disc here. Hidden until there is a playlist; behaviour lives in
 // src/dj.ts (lazy) and src/cd-drag.ts (the platters).
 const DjPanel = AppDef.fragment((h) =>
@@ -373,7 +396,7 @@ const DjPanel = AppDef.fragment((h) =>
             class: "dj-disc",
             "data-platter": "b",
             role: "img",
-            "aria-label": "Deck B, an instant double of deck A. Drag to scratch"
+            "aria-label": "Deck B. Drag to scratch, hold to pause"
           })
           .children(
             h.div.class("dj-spin").children(
@@ -386,6 +409,22 @@ const DjPanel = AppDef.fragment((h) =>
             ),
             h.span.class("dj-light").attr("aria-hidden", "true")
           ),
+        h.div.class("dj-deck-ctl").children(
+          h.button
+            .attrs({ type: "button", class: "cd-btn cd-btn-sm deck-play", "data-deck": "b", "aria-label": "Play deck B" })
+            .children(
+              icon(h, [
+                ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+                ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+              ])
+            ),
+          h.button
+            .attrs({ type: "button", class: "cd-btn cd-btn-sm deck-next", "data-deck": "b", "aria-label": "Next track on deck B" })
+            .children(icon(h, [["", "M16 6h2v12h-2zM5 6v12l9.5-6z"]]))
+        ),
+        h.p
+          .attrs({ class: "dj-track font-mono", "data-deck": "b", hidden: "", "aria-live": "polite" })
+          .children(h.span.class("dj-track-title")),
         h.p.class("dj-tempo font-mono").children(
           h.span.class("dj-tempo-deck").children("a "),
           h.span.attrs({ class: "dj-bpm", "data-deck": "a" }).children("--.-"),
@@ -404,9 +443,9 @@ const DjPanel = AppDef.fragment((h) =>
         min: "0",
         max: "1",
         step: "0.01",
-        value: "0",
+        value: "0.5",
         "aria-label": "Crossfader",
-        "aria-valuetext": "deck A",
+        "aria-valuetext": "both decks",
         title: "crossfader"
       }),
       h.span.attr("aria-hidden", "true").children("b")
@@ -423,13 +462,26 @@ const DjPanel = AppDef.fragment((h) =>
         .attrs({ type: "button", class: "dj-tool dj-interval", "aria-label": "Jump size: 1/4 beat. Tap to change", title: "jump 1/4 beat" })
         .children(h.span.class("dj-frac font-mono").children("1/4")),
       h.button
-        .attrs({ type: "button", class: "dj-tool dj-resync", "aria-label": "Resync deck B to deck A", title: "resync b to a", disabled: "" })
+        .attrs({ type: "button", class: "dj-tool dj-resync", "aria-label": "Sync deck B to deck A", title: "sync b to a", disabled: "" })
         .children(
           strokeIcon(
             h,
             "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.8 3.4v3.7h-3.7M6.2 20.6v-3.7h3.7"
           )
-        )
+        ),
+      // Instant doubles: two records and an arrow from the source deck to the other.
+      ...(["a", "b"] as const).map((from) =>
+        h.button
+          .attrs({
+            type: "button",
+            class: `dj-tool dj-double dj-double-${from}`,
+            "data-from": from,
+            "aria-label": `Instant double: copy deck ${from.toUpperCase()} onto deck ${from === "a" ? "B" : "A"}`,
+            title: `instant double ${from} \u2192 ${from === "a" ? "b" : "a"}`,
+            disabled: ""
+          })
+          .children(strokeIcon(h, "M3 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 18.5h13.5M15.5 15.5l3 3-3 3"))
+      )
     )
   )
 )

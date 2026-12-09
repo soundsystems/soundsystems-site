@@ -3,7 +3,8 @@
 //   "a": the big disc (.cd-scene: the services CD, or the 404 disc)
 //   "b": the second deck's disc (any element with data-platter="b")
 // Each keeps its own angle and speed, written to --cd-spin on its spin layer
-// (.cd-spin or .dj-spin), and both can be dragged at once (multi-touch).
+// (.cd-spin or .dj-spin). The decks are independent: each platter drives only
+// its own deck, and both can be dragged at once (multi-touch).
 // A press that moves less than DRAG_THRESHOLD px is a tap and falls through
 // to the element's click handler (the services CD flips).
 
@@ -58,26 +59,6 @@ const platters: Record<Deck, Platter> = { a: mkPlatter(), b: mkPlatter() }
 const DECKS: readonly Deck[] = ["a", "b"]
 
 let suppressClick = false
-// Linked: both platters move as one. Physics run on platter "a"; "b" copies
-// its motion frame by frame, keeping whatever angle offset it had.
-let linked = false
-export const setPlattersLinked = (on: boolean) => {
-  if (linked === on) return
-  // Hand any grab on b over to a so nothing is left half-dragged.
-  linked = on
-  if (on) {
-    const a = platters.a
-    const b = platters.b
-    if (b.dragging && !a.dragging) {
-      Object.assign(a, { dragging: true, moved: b.moved, pointerId: b.pointerId, scene: b.scene, lastAngle: b.lastAngle, samples: b.samples, startX: b.startX, startY: b.startY, velocity: 0 })
-    }
-    b.dragging = false
-    b.pointerId = null
-    b.velocity = a.velocity
-  }
-}
-export const plattersLinked = () => linked
-const phys = (deck: Deck): Deck => (linked ? "a" : deck)
 let raf = 0
 let loopOn = false
 let lastFrame = 0
@@ -91,7 +72,6 @@ const sceneOf = (deck: Deck) =>
   document.querySelector<HTMLElement>(deck === "b" ? '[data-platter="b"]' : ".cd-scene")
 
 const apply = (deck: Deck) => {
-  // Always the deck's own disc: when linked, a's drag geometry may come from b's disc.
   const scene = sceneOf(deck)
   const spin = scene?.querySelector<HTMLElement>(".cd-spin, .dj-spin")
   if (spin) spin.style.setProperty("--cd-spin", `${platters[deck].angle.toFixed(2)}deg`)
@@ -195,22 +175,8 @@ export const onPlatterTouch = (fn: TouchListener) => {
   touchListeners.add(fn)
 }
 
-let aDelta = 0
-let aOmega = 0
-let aHeld = false
-let aDriven = false
-
 const step = (deck: Deck, now: number, dt: number) => {
   const p = platters[deck]
-  if (deck === "b" && linked) {
-    // Mirror platter a: same motion, own angle offset.
-    p.velocity = platters.a.velocity
-    p.angle += aDelta
-    p.prevFrameAngle = p.angle
-    if (!reducedMotion() || platters.a.dragging) apply("b")
-    if (spinListener && dt > 0) spinListener({ omega: aOmega, held: aHeld, driven: aDriven, dt, now }, "b")
-    return
-  }
   let driven = p.dragging
   if (!p.dragging) {
     // Ease toward the idle speed (0 when paused), so momentum blends into
@@ -239,12 +205,6 @@ const step = (deck: Deck, now: number, dt: number) => {
   const prev = p.prevFrameAngle
   p.prevFrameAngle = p.angle
   const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
-  if (deck === "a") {
-    aDelta = p.angle - prev
-    aOmega = omega
-    aHeld = p.dragging
-    aDriven = driven
-  }
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
 }
 
@@ -293,7 +253,7 @@ const onDown = (e: PointerEvent) => {
   const target = (e.target as Element | null)?.closest?.<HTMLElement>(SCENE_SELECTOR)
   if (!target) return
   const deck = deckOf(target)
-  const p = platters[phys(deck)]
+  const p = platters[deck]
   if (p.dragging) return
   // Grabbing the disc stops any fling; the idle spin pauses while held and
   // comes back after release. The angle itself is untouched, so no jump.
@@ -326,10 +286,7 @@ const onMove = (e: PointerEvent) => {
   const d = wrap(a - p.lastAngle)
   p.lastAngle = a
   p.angle += d
-  if (linked) {
-    // a carries the physics; b turns by the same amount, either disc can drive.
-    apply("a")
-  } else apply(deckOf(p.scene))
+  apply(deckOf(p.scene))
   const now = performance.now()
   const prev = p.samples[p.samples.length - 1]
   p.samples.push({ t: now, a: prev.a + d })
