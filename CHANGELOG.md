@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.16 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:30:00-06:00" -->
+
+### Changes
+
+- music keeps playing when you go to the **changelog** or **stack** page and come back, with the decks, mixer settings, effects and spinning discs right where you left them.
+- press **space** on those pages to pause what is playing.
+
 ## 0.15.15 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:59:00-06:00" -->
 

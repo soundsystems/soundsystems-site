@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "keep-playing-across-pages",
+      "date": "2026-12-08",
+      "version": "0.15.16",
+      "kind": "release",
+      "title": "Music keeps playing when you move between pages",
+      "summary": "Going to the changelog or stack page and back no longer stops the music.",
+      "changes": [
+        "Fixed music stopping when moving between pages."
+      ]
+    },
+    {
       "id": "disc-spin-after-navigation",
       "date": "2026-12-08",
       "version": "0.15.15",
