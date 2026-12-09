@@ -2824,3 +2824,21 @@ button:focus:not(:focus-visible),
   color: #fff;
   opacity: 0.8;
 }
+
+/* Phones: more air under the disc. The flip hint, the transport row and the
+   now-playing line were cramped, so each gap is about 1.75x its old size
+   (disc to hint 1.25rem -> 2.25rem, hint to transport and transport to
+   now-playing 0.25rem -> 0.4375rem). Desktop is unchanged. */
+@media (max-width: 47.999rem) {
+  .cd-hint {
+    margin-top: 2.25rem;
+  }
+
+  .cd-controls {
+    margin-top: 0.4375rem;
+  }
+
+  .cd-track {
+    margin-top: 0.4375rem;
+  }
+}

@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "phone-disc-spacing",
+      "date": "2026-12-08",
+      "version": "0.15.9",
+      "kind": "release",
+      "title": "More room under the disc on phones",
+      "summary": "On phones the flip hint, the transport row and the now-playing line have more space between them.",
+      "changes": [
+        "More vertical space under the disc on phones (about 1.75x the old gaps)."
+      ]
+    },
+    {
       "id": "roll-eight-pads-slicer-light",
       "date": "2026-12-08",
       "version": "0.15.8",

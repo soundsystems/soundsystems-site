@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.9 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
+
+### Changes
+
+- on phones there is more space between the **tap to flip** hint, the player buttons and the song name under the disc.
+
 ## 0.15.8 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:40:00-06:00" -->
 
