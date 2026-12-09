@@ -14,6 +14,21 @@
   font-weight: 400;
 }
 
+/* Home hero wordmark spacing. Was py-16 (64px top and bottom); the gap above
+   the title was too big, so the top padding is halved on phones and trimmed a
+   little on wider screens. */
+.wordmark-hero {
+  padding-top: 2rem;
+  padding-bottom: 2.5rem;
+}
+
+@media (min-width: 48rem) {
+  .wordmark-hero {
+    padding-top: 3rem;
+    padding-bottom: 3.5rem;
+  }
+}
+
 /* Geist ships no "Geist Pixel Mono", so section headings use Geist Mono Bold
    (geist npm 1.9.2). Headings only: Services, side a/b, Webography, Contact. */
 /* Geist Sans (geist npm 1.9.2). CD label group titles (Bold) and service lines (Regular). */
