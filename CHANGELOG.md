@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.15 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:59:00-06:00" -->
+
+### Changes
+
+- the discs keep spinning after you go to the **changelog** and come back.
+
 ## 0.15.14 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:20:00-06:00" -->
 

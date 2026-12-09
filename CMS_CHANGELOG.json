@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "disc-spin-after-navigation",
+      "date": "2026-12-08",
+      "version": "0.15.15",
+      "kind": "release",
+      "title": "Fix: discs keep spinning after going to the changelog and back",
+      "summary": "Going from home to the changelog and back no longer stops the discs from spinning.",
+      "changes": [
+        "Fixed discs not spinning after returning from the changelog."
+      ]
+    },
+    {
       "id": "performance-pass",
       "date": "2026-12-08",
       "version": "0.15.14",
