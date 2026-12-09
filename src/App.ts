@@ -220,7 +220,10 @@ const icon = (h: Parameters<Parameters<typeof AppDef.fragment>[0]>[0], paths: Re
 // state and labels are owned by src/player.ts.
 const Player = AppDef.fragment((h) =>
   h.div
-    .attrs({ class: "cd-player", role: "group", "aria-label": "Deck A player", hidden: "" })
+    // Not hidden while the playlist loads: the row keeps its space
+    // (visibility) so the skeleton rows below start at their final left
+    // edge. src/player.ts marks it is-waiting until the playlist answers.
+    .attrs({ class: "cd-player is-waiting", role: "group", "aria-label": "Deck A player" })
     .children(
       // Playlist: opens the queue dialog (src/queue.ts, loaded on first use).
       h.button
@@ -692,7 +695,7 @@ const MixerDrawer = (h: H) =>
 // in the mixer drawer. Hidden until there is a playlist; behaviour lives in
 // src/dj.ts (lazy) and src/cd-drag.ts (the platters).
 const DjPanel = AppDef.fragment((h) =>
-  h.div.attrs({ class: "dj", role: "group", "aria-label": "Decks", hidden: "" }).children(
+  h.div.attrs({ class: "dj is-waiting", role: "group", "aria-label": "Decks" }).children(
     h.div.class("dj-disc-col").children(
       h.div
         .attrs({

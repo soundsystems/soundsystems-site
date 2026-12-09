@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.33 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T16:20:00-06:00" -->
+
+### Changes
+
+- no more **layout shift** on home while the playlist loads. the **transport controls** (including the playlist button) keep their spot from the first frame, invisible, so the **skeleton** track lines already start at their final left edge and don't jump sideways when the music arrives.
+- the controls, the deck b panel and, on wide screens, the inline **mixer** fade in softly (about 300 ms) once the playlist is ready, at the same moment they used to appear.
+- on wide screens, opening the inline mixer no longer scrolls the page down to it on load.
+
 ## 0.15.32 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T15:00:00-06:00" -->
 

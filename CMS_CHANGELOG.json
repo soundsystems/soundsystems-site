@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "no-layout-shift-home-load",
+      "date": "2026-12-09",
+      "version": "0.15.33",
+      "kind": "release",
+      "title": "No layout shift while the playlist loads",
+      "summary": "The transport controls keep their space from the first frame, so the skeleton track lines start at their final position and nothing jumps when the music arrives.",
+      "changes": [
+        "Reserve the transport controls' space while the playlist loads, so the skeleton rows don't shift sideways.",
+        "Fade the controls, deck b panel and inline mixer in softly once the playlist is ready.",
+        "Stop the inline mixer from scrolling the page down on wide screens."
+      ]
+    },
+    {
       "id": "track-lines-left-align-playlist-icon",
       "date": "2026-12-09",
       "version": "0.15.32",

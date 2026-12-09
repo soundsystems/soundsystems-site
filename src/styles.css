@@ -1950,6 +1950,44 @@ html {
   visibility: hidden;
 }
 
+/* Waiting for the playlist: the transport controls (.cd-player) and the deck
+   B panel (.dj) keep their space but are invisible, so the skeleton rows and
+   the footer don't move when the music arrives. They fade in once it does
+   (src/player.ts toggles is-waiting). If the playlist comes back empty they
+   are hidden as before. */
+.cd-player,
+.dj {
+  transition: opacity 0.3s ease;
+}
+
+.cd-player.is-waiting,
+.dj.is-waiting {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Wide screens, before the playlist answers: the inline mixer keeps its
+   space but is invisible, and fades in with the music. */
+@media (min-width: 64rem) {
+  .mixer-dialog {
+    transition: opacity 0.3s ease;
+  }
+
+  .dj.is-waiting .mixer-dialog {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-player,
+  .dj,
+  .mixer-dialog {
+    transition: none;
+  }
+}
+
 /* b -> a is the same icon turned around */
 .dj-double-b .dj-icon {
   transform: scaleX(-1);
@@ -2960,6 +2998,10 @@ button:focus:not(:focus-visible),
 
   .mixer-dialog {
     grid-row: 5;
+    /* Wide screens show the mixer inline. Render it before its show() (which
+       waits for the lazy dj module) so the page below doesn't jump when it
+       opens. */
+    display: block;
     position: static;
     inset: auto;
     translate: none;

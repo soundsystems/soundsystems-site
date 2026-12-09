@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.33 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T16:20:00-06:00" -->
+
+- `src/App.ts`: `.cd-player` and `.dj` are prerendered without `hidden` and with `is-waiting`, so their space is reserved from the first paint.
+- `src/player.ts` `syncUi()`: `.cd-player` and `.dj` are `hidden` only when the playlist has settled with no tracks (`!has && playlistSettled`); `is-waiting` is set while `pending` (`!has && !playlistSettled`). `pending` moved above the `.dj` loop.
+- `src/styles.css`: `.cd-player.is-waiting, .dj.is-waiting { visibility: hidden; opacity: 0; pointer-events: none }`; `.cd-player, .dj` get `transition: opacity 0.3s ease` (none under reduced motion). Wide screens (>= 64rem): `.mixer-dialog { display: block }` so the inline mixer is laid out before the lazy dj module calls `show()`; `.dj.is-waiting .mixer-dialog` is invisible until the playlist answers. On phones the closed dialog stays `display: none`.
+- `src/dj.ts` `applyWide()`: `dlg.show()` focuses into the dialog and scrolled the page down to the inline mixer (~1239px at 1280). Save `scrollX/scrollY` before and restore after if they changed.
+
 ## 0.15.32 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T15:00:00-06:00" -->
 

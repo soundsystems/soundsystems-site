@@ -771,13 +771,14 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
 const syncUi = () => {
   syncMediaSession()
   const has = !!(decks.a.track || decks.b.track)
+  const pending = !has && !playlistSettled
   document.querySelectorAll<HTMLElement>(".dj").forEach((el) => {
-    if (el.hidden !== !has) el.hidden = !has
+    if (el.hidden !== (!has && playlistSettled)) el.hidden = !has && playlistSettled
+    el.classList.toggle("is-waiting", pending)
   })
   // The BPM readout and deck B's title sit under deck A's title, outside .dj.
   // Before the playlist answers, the readout stack is shown with the BPM
   // invisible (visibility, so its space is kept) and deck B's row as a skeleton.
-  const pending = !has && !playlistSettled
   document.querySelectorAll<HTMLElement>(".cd-readouts").forEach((el) => {
     if (el.hidden !== !(has || pending)) el.hidden = !(has || pending)
     el.classList.toggle("is-pending", pending)
@@ -789,8 +790,12 @@ const syncUi = () => {
       djLoaded = false
     })
   }
+  // Before the playlist answers the controls keep their space but are
+  // invisible (is-waiting); they fade in once there is music, and go away
+  // only if the playlist came back empty.
   document.querySelectorAll<HTMLElement>(".cd-player").forEach((root) => {
-    if (root.hidden !== !has) root.hidden = !has
+    if (root.hidden !== (!has && playlistSettled)) root.hidden = !has && playlistSettled
+    root.classList.toggle("is-waiting", pending)
   })
   document.querySelectorAll<HTMLButtonElement>(".cd-play,.deck-play").forEach((play) => {
     const d: Deck = play.dataset.deck === "b" ? "b" : "a"
