@@ -34,6 +34,15 @@
   }
 }
 
+/* Geist Pixel Triangle (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Flip hint only. */
+@font-face {
+  font-family: "Geist Pixel Triangle";
+  src: url("/fonts/GeistPixel-Triangle.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 .wordmark {
   font-family: "Geist Pixel Grid", ui-monospace, monospace;
   font-weight: 400;
@@ -720,6 +729,7 @@ html {
 }
 
 .cd-hint {
+  font-family: "Geist Pixel Triangle", ui-monospace, monospace;
   margin-top: 1.25rem;
   font-size: 0.8rem;
   color: #9a9a9a;
@@ -2841,6 +2851,8 @@ button:focus:not(:focus-visible),
   .cd-track {
     margin-top: 0.4375rem;
   }
+}
+
 /* Now-playing line as a playlist button: looks exactly like the old text (no
    underline, no border, same font and colour) with a 44px tall hit area that
    doesn't change the layout. */
@@ -2861,4 +2873,12 @@ button.cd-track-btn::before {
   content: "";
   position: absolute;
   inset: -2px -12px -22px;
+}
+
+/* Song titles in Geist Regular instead of mono: the now-playing lines under
+   deck A and deck B, and the titles in the playlist. */
+.cd-track.font-mono,
+.dj-track.font-mono,
+.queue-title {
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
 }
