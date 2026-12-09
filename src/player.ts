@@ -411,7 +411,7 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
     if (!trackReady(from) || !trackReady(to)) return false
     getEngine()?.double(from, to)
     matchPlatter(from, to)
-    pitch[to] = pitch[from]
+    pitch[to] = Math.max(-limit, Math.min(limit, pitch[from]))
     dst.mode = src.mode === "idle" ? "paused" : src.mode
     applyTransport()
     syncUi()

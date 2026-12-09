@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "per-deck-pitch-range",
+      "date": "2026-12-09",
+      "version": "0.15.26",
+      "kind": "release",
+      "title": "Per-deck pitch range",
+      "summary": "The 33/66 button in the mixer now sets the pitch range of the selected deck only, so each deck can have its own range.",
+      "changes": [
+        "The 33/66 button in the mixer sets the pitch range of the selected deck only.",
+        "The button shows the selected deck's range and follows the deck you pick.",
+        "With pitch link on, the decks move together by percent and each stops at its own range limit."
+      ]
+    },
+    {
       "id": "mixer-play-select",
       "date": "2026-12-09",
       "version": "0.15.25",

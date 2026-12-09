@@ -58,8 +58,12 @@ const INTERVALS = [
 ] as const
 
 let iv = 1
-let rangeIx = 0
-const range = () => RANGES[rangeIx]
+// Each deck has its own pitch fader range. The shared 33/66 button in the
+// mixer tools row toggles the selected (last touched / chip-selected) deck.
+const rangeIx: Record<Deck, number> = { a: 0, b: 0 }
+const range = (d: Deck) => RANGES[rangeIx[d]]
+const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
+const clampPct = (d: Deck, pct: number) => Math.max(-range(d), Math.min(range(d), pct))
 let fxType: FxType = "reverb"
 let fxWet = 0 // percent (depth for trans and roll)
 let fxBeat = 5 // index into BEATS (1 beat)
@@ -177,12 +181,12 @@ export const jumpSeconds = () => {
 
 // Fader position x in [-1, 1] <-> pitch in percent: pct = R * sign(x) * x^2,
 // so the middle of the fader is fine-grained and the ends are fast.
-const posToPct = (x: number) => {
-  const r = range()
+const posToPct = (d: Deck, x: number) => {
+  const r = range(d)
   const v = Math.round(r * Math.sign(x) * x * x * 10) / 10
   return Math.abs(v) < DETENT ? 0 : Math.max(-r, Math.min(r, v))
 }
-const pctToPos = (pct: number) => Math.sign(pct) * Math.sqrt(Math.min(1, Math.abs(pct) / range()))
+const pctToPos = (d: Deck, pct: number) => Math.sign(pct) * Math.sqrt(Math.min(1, Math.abs(pct) / range(d)))
 
 /** Step length in seconds at the playing tempo (deck A, or B when the
  * crossfader is on B's side). Falls back to 120 BPM. */
@@ -360,8 +364,8 @@ const sync = (force = false) => {
       const p = getPitch(d)
       const dbpm = currentBpm(d)
       const input = root.querySelector<HTMLInputElement>(`.dj-pitch[data-deck="${d}"]`)
-      if (input && (force || document.activeElement !== input || Math.abs(posToPct(Number(input.value)) - p * 100) > 0.05)) {
-        const v = String(+pctToPos(p * 100).toFixed(3))
+      if (input && (force || document.activeElement !== input || Math.abs(posToPct(d, Number(input.value)) - p * 100) > 0.05)) {
+        const v = String(+pctToPos(d, p * 100).toFixed(3))
         if (input.value !== v) input.value = v
       }
       const out = root.querySelector<HTMLElement>(`.dj-pitch-val[data-deck="${d}"]`)
@@ -439,12 +443,16 @@ const sync = (force = false) => {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
       link.title = linked ? "pitch linked (tap to unlink)" : "pitch unlinked (tap to link)"
     }
+    // The shared range button reads and toggles the selected deck's range.
     const rg = root.querySelector<HTMLButtonElement>(".dj-range")
     if (rg) {
-      const r = String(range())
+      const r = String(range(target))
+      const next = RANGES[1 - rangeIx[target]]
       if (rg.textContent !== r) rg.textContent = r
-      rg.setAttribute("aria-pressed", rangeIx === 1 ? "true" : "false")
-      rg.setAttribute("aria-label", `Pitch range \u00b1${r}%. Tap for \u00b1${RANGES[1 - rangeIx]}%`)
+      rg.dataset.deck = target
+      rg.setAttribute("aria-pressed", rangeIx[target] === 1 ? "true" : "false")
+      rg.setAttribute("aria-label", `Deck ${target.toUpperCase()} pitch range \u00b1${r}%. Tap for \u00b1${next}%`)
+      rg.title = `deck ${target} pitch range`
     }
     root.querySelectorAll<HTMLButtonElement>(".dj-fx-type").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.type === fxType ? "true" : "false")
@@ -495,7 +503,10 @@ const sync = (force = false) => {
 const setLinked = (on: boolean) => {
   linked = on
   // Linking: the other deck takes the touched deck's pitch.
-  if (on) setPitch(getActive() === "a" ? "b" : "a", getPitch(getActive()))
+  if (on) {
+    const from = getActive()
+    setPitch(other(from), clampPct(other(from), getPitch(from) * 100) / 100)
+  }
   sync()
 }
 
@@ -518,22 +529,30 @@ const jump = (dir: 1 | -1) => {
 // its playhead and speed. Different tracks: pitch tempo matched (needs BPMs).
 const resync = () => {
   const from = getActive()
-  syncDeck(from, from === "a" ? "b" : "a", range() / 100)
+  syncDeck(from, other(from), range(other(from)) / 100)
   sync()
 }
 
+// Linked decks share a pitch in percent, not a fader position, so decks with
+// different ranges move together in % until one runs into its own limit.
 const setDeckPct = (d: Deck, pct: number) => {
-  const r = range()
-  const v = Math.max(-r, Math.min(r, Math.round(pct * 10) / 10)) / 100
-  setPitch(d, v)
-  if (linked) setPitch(d === "a" ? "b" : "a", v)
+  const pct1 = Math.round(pct * 10) / 10
+  setPitch(d, clampPct(d, pct1) / 100)
+  if (linked) setPitch(other(d), clampPct(other(d), pct1) / 100)
+}
+
+const toggleRange = (d: Deck) => {
+  // Same pitch in the new range, clamped if it doesn't fit. The other deck
+  // keeps its range and pitch.
+  rangeIx[d] = 1 - rangeIx[d]
+  setPitch(d, clampPct(d, getPitch(d) * 100) / 100)
 }
 
 const onPitchInput = (input: HTMLInputElement) => {
   const d: Deck = input.dataset.deck === "b" ? "b" : "a"
   let x = Number(input.value)
   if (!Number.isFinite(x)) x = 0
-  const pct = posToPct(x)
+  const pct = posToPct(d, x)
   if (pct === 0 && input.value !== "0") input.value = "0"
   setDeckPct(d, pct)
   setTarget(d)
@@ -877,7 +896,7 @@ export const installDj = () => {
       if (!step && k !== "Home" && k !== "End") return
       e.preventDefault()
       const cur = getPitch(d) * 100
-      setDeckPct(d, k === "Home" ? -range() : k === "End" ? range() : cur + step)
+      setDeckPct(d, k === "Home" ? -range(d) : k === "End" ? range(d) : cur + step)
       setTarget(d)
       sync(true)
       return
@@ -1076,9 +1095,7 @@ export const installDj = () => {
     }
     if (btn.classList.contains("dj-link")) return setLinked(!linked)
     if (btn.classList.contains("dj-range")) {
-      // Same pitch in the new range, clamped if it doesn't fit.
-      rangeIx = 1 - rangeIx
-      for (const d of ["a", "b"] as const) setPitch(d, Math.max(-range(), Math.min(range(), getPitch(d) * 100)) / 100)
+      toggleRange(getActive())
       return sync(true)
     }
     if (btn.classList.contains("dj-fx-type")) {
@@ -1093,7 +1110,12 @@ export const installDj = () => {
       sync()
     } else if (btn.classList.contains("dj-resync")) resync()
     else if (btn.classList.contains("dj-double")) {
-      doubleDeck(btn.dataset.from === "b" ? "b" : "a")
+      const from: Deck = btn.dataset.from === "b" ? "b" : "a"
+      doubleDeck(from)
+      // The copy brings the source pitch; keep it inside the target's range.
+      const to = other(from)
+      const lim = range(to) / 100
+      if (Math.abs(getPitch(to)) > lim) setPitch(to, Math.max(-lim, Math.min(lim, getPitch(to))))
       sync()
     } else if (btn.classList.contains("dj-aim")) setTarget(getActive() === "a" ? "b" : "a")
     else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
