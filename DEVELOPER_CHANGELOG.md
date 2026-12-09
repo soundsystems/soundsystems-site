@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.13.1 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T18:36:50-06:00" -->
+
+- Keyword emphasis backfill: added `**` markers around existing feature, surface, page and control names in every public `CHANGELOG.md` release (0.1.0 to 0.13.0) and in `CMS_CHANGELOG.json` summaries and changes where it fit. Wording is unchanged; stripping `**` from the new files reproduces the old files exactly.
+- Glossary: new `.simple-changelogs-glossary.json` (`schemaVersion` 1, `features`, `surfaces`) lists the project's known names.
+- Rendering: new `src/emphasis.ts` (`splitEmphasis`) splits balanced `**...**` pairs. `ChangelogPage` in `src/App.ts` renders them as `h.strong.changelog-kw`; the admin changelog in `src/admin/main.ts` renders summary and changes through `inline()`, which builds `<strong class="kw">` with `textContent` (no HTML injection). Unbalanced markers stay literal.
+- Style: `.changelog-kw` is `#fff` with Geist Bold on the `#ededed` body text; admin `.kw` is `#ededed` with bold on `#bdbdbd`/`#cfcfcf`.
+- Skill: the installed `.agents/skills/simple-changelogs-web-cms` is at 32c8904, the same as GitHub main, which already has inline-emphasis rules. The glossary and backfill additions are in soundsystems/simple-changelogs PR #1 (not merged), so the installed copy is unchanged.
+
 ## 0.13.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T18:15:00-06:00" -->
 

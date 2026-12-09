@@ -4,6 +4,7 @@ import { Html, HtmlHead } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
 import { releases } from "./changelog.ts"
+import { splitEmphasis } from "./emphasis.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -555,7 +556,15 @@ const ChangelogPage = AppDef.fragment((h) =>
           h.time.attr("datetime", release.date).class("changelog-date").children(release.date)
         ),
         h.ul.class("changelog-list").children(
-          release.changes.map((change, i) => h.li.key(String(i)).children(change))
+          release.changes.map((change, i) =>
+            h.li.key(String(i)).children(
+              splitEmphasis(change).map((part, j) =>
+                part.strong
+                  ? h.strong.key(String(j)).class("changelog-kw").children(part.text)
+                  : part.text
+              )
+            )
+          )
         )
       )
     )

@@ -20,6 +20,7 @@ Managed with the Simple Changelogs web + CMS skill (`.agents/skills/simple-chang
 
 - `CHANGELOG.md`: customer-facing, short, lowercase voice. Rendered at `/changelog` in every environment (local, preview and production). The page is prerendered, indexable (canonical `https://sndsys.co/changelog`, no robots `noindex`, no `X-Robots-Tag`), listed in `sitemap.xml`, and linked from the site footer. Above the releases it carries a promo block for the [simple changelogs](https://github.com/soundsystems/simple-changelogs) skill (with the install command `pnpx skills add https://github.com/soundsystems/simple-changelogs`) and a link to [simple changes](https://github.com/soundsystems/simple-changes).
 - Versions: never use the number 12 in a version. After 0.11.0 the next version is 0.13.0.
+- Keyword emphasis: public notes bold the noun phrase that names a feature, surface, page or control (`**crossfader**`, `**/admin**`), about 1 to 3 per note. The project's known names are listed in `.simple-changelogs-glossary.json` (`features`, `surfaces`); check it when writing notes and add new names. `src/emphasis.ts` turns `**...**` into `<strong>` on `/changelog` and in `/admin/changelog`, so no raw asterisks show.
 - `DEVELOPER_CHANGELOG.md`: technical history.
 - `CMS_CHANGELOG.json`: operator history, shown at `/admin/changelog` behind the admin password. It is read by `api/admin.ts` (`GET /api/admin?a=changelog`, session required) and shipped with that function through `vercel.json` `includeFiles`; it is not bundled into any public file.
 

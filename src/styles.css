@@ -1434,3 +1434,11 @@ html {
   margin: 0 0 0.5rem;
   overflow-wrap: anywhere;
 }
+
+/* Keyword emphasis: `**feature or surface name**` in a note renders as
+   semantic <strong>. Subtle: a step brighter than the body text and Geist
+   Bold (the only heavier weight the site ships). */
+.changelog-kw {
+  color: #fff;
+  font-weight: 700;
+}

@@ -1,6 +1,7 @@
 // /admin: a small playlist editor. Vanilla DOM, no framework. Everything here
 // is a convenience: the API (api/admin.ts) checks the session on every call.
 import { upload } from "@vercel/blob/client"
+import { splitEmphasis } from "../emphasis.ts"
 
 type Track = { id: string; title: string; url: string; art: string | null; bpm?: number | null; size: number; type: string }
 
@@ -17,6 +18,10 @@ const AUDIO_EXT: Record<string, string> = {
 const IMAGE_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" }
 
 const root = document.getElementById("root")!
+
+
+const inline = (text: string): Array<Node | string> =>
+  splitEmphasis(text).map((part) => (part.strong ? el("strong", { class: "kw" }, part.text) : part.text))
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -320,8 +325,8 @@ const showChangelog = async () => {
               e.kind === "backfill" ? el("span", { class: "tag" }, "backfilled") : ""
             ),
             el("h3", { class: "entry-title" }, e.title),
-            el("p", { class: "entry-summary" }, e.summary),
-            el("ul", { class: "entry-changes" }, ...e.changes.map((c) => el("li", {}, c)))
+            el("p", { class: "entry-summary" }, ...inline(e.summary)),
+            el("ul", { class: "entry-changes" }, ...e.changes.map((c) => el("li", {}, ...inline(c))))
           )
         )
       )

@@ -3,21 +3,35 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-keyword-emphasis",
+      "date": "2026-12-08",
+      "version": "0.13.1",
+      "kind": "release",
+      "title": "Keyword bolding in the changelogs",
+      "summary": "Release notes now bold the names of features and places, and this admin changelog does too.",
+      "changes": [
+        "Every public release on /changelog (0.1.0 to 0.13.0) now bolds the phrase that names a feature, surface, page or control, for example **pitch fader**, **crossfader** and **/admin**. The wording is the same; only the bold markers were added.",
+        "This admin changelog at /admin/changelog bolds the same kinds of names in summaries and change lines.",
+        "Both views render the bold as real bold text, so no raw asterisks show.",
+        "A project glossary, .simple-changelogs-glossary.json, lists the known feature and surface names used for bolding."
+      ]
+    },
+    {
       "id": "2026-12-08-public-changelog",
       "date": "2026-12-08",
       "version": "0.13.0",
       "kind": "release",
       "title": "Public changelog, skill promo and player shortcuts",
-      "summary": "The customer-facing changelog at /changelog is now on the live site and promotes the simple changelogs and simple changes skills.",
+      "summary": "The customer-facing **changelog** at **/changelog** is now on the live site and promotes the simple changelogs and simple changes skills.",
       "changes": [
-        "The /changelog page now works on sndsys.co, not just on previews. It is listed in the sitemap, can be indexed by search engines, and is linked from the site footer.",
+        "The **/changelog** page now works on sndsys.co, not just on previews. It is listed in the sitemap, can be indexed by search engines, and is linked from the site footer.",
         "Above the releases, the page has a short promo for simple changelogs, the skill that writes these notes, with the install command pnpx skills add https://github.com/soundsystems/simple-changelogs and a link to its GitHub repo. It also links to simple changes.",
-        "This admin changelog at /admin/changelog is unchanged. It still needs the admin password and is still not indexed.",
-        "Pressing Space plays or pauses the music, with the same turntable-style wind up and wind down as the play button. Space keeps its normal job when you are typing in a field or when a button, link or slider is focused, including the main disc (which flips) and the play button, so it never fires twice. It also stops the page from scrolling.",
-        "The hint under the disc (\"Tap to Flip for Side A/B\") now says \"Click to Flip\" on computers with a mouse or trackpad, and still says \"Tap\" on touch screens.",
-        "The FX beat-step dial now runs from 1/32 beat to 32 beats in power-of-two steps: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32. It still starts at 1 beat. At the short end the flanger sweep is limited to 16 Hz so it stays smooth instead of buzzy, and at the long end 32 beats gives a slow sweep (reverb tails can now last up to 32 seconds).",
-        "Four new tracks are in the playlist: dreamland (saveher + snowee) at 104 BPM, feelnothing prod. amy axegale at 151 BPM, dontwakemeup at 68 BPM and still at 83.5 BPM. Each has its SoundCloud artwork.",
-        "The public player shuffles the playlist on every page load, so deck A starts on a different song each visit. Deck B doubles whatever deck A loads. The order in /admin is unchanged and stays the saved order.",
+        "This **admin changelog** at **/admin/changelog** is unchanged. It still needs the admin password and is still not indexed.",
+        "Pressing Space plays or pauses the music, with the same turntable-style wind up and wind down as the **play button**. Space keeps its normal job when you are typing in a field or when a button, link or slider is focused, including the main disc (which flips) and the play button, so it never fires twice. It also stops the page from scrolling.",
+        "The hint under the **disc** (\"Tap to Flip for Side A/B\") now says \"Click to Flip\" on computers with a mouse or trackpad, and still says \"Tap\" on touch screens.",
+        "The **FX beat-step dial** now runs from 1/32 beat to 32 beats in power-of-two steps: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32. It still starts at 1 beat. At the short end the flanger sweep is limited to 16 Hz so it stays smooth instead of buzzy, and at the long end 32 beats gives a slow sweep (reverb tails can now last up to 32 seconds).",
+        "Four new tracks are in the **playlist**: dreamland (saveher + snowee) at 104 BPM, feelnothing prod. amy axegale at 151 BPM, dontwakemeup at 68 BPM and still at 83.5 BPM. Each has its SoundCloud artwork.",
+        "The public **player** shuffles the **playlist** on every page load, so **deck A** starts on a different song each visit. Deck B doubles whatever deck A loads. The order in /admin is unchanged and stays the saved order.",
         "Versions skip the number 12: this release is 0.13.0, following 0.11.0."
       ]
     },
@@ -27,11 +41,11 @@
       "version": "0.11.0",
       "kind": "release",
       "title": "Changelog in the admin",
-      "summary": "Operators can read the site's change history after signing in to /admin, without exposing it publicly.",
+      "summary": "Operators can read the site's change history after signing in to **/admin**, without exposing it publicly.",
       "changes": [
-        "A new Changelog page at /admin/changelog, linked from the top of /admin next to Playlist. It uses the same password and 12 hour session as the playlist editor.",
+        "A new **Changelog** page at **/admin/changelog**, linked from the top of **/admin** next to **Playlist**. It uses the same password and 12 hour session as the playlist editor.",
         "The history is served by the admin API only after sign in. Signed out visitors get a 401 from the API and the sign in form on the page, and the text is not in any public file.",
-        "A separate, customer-facing changelog page exists at /changelog on preview deployments only. On sndsys.co it returns the normal 404, is not in the sitemap, and is marked noindex everywhere.",
+        "A separate, customer-facing changelog page exists at **/changelog** on preview deployments only. On sndsys.co it returns the normal 404, is not in the sitemap, and is marked noindex everywhere.",
         "This history is read-only here: it is updated in the repository (CMS_CHANGELOG.json), not edited from the page."
       ]
     },
@@ -43,10 +57,10 @@
       "title": "Link, 33/66 range, FX dials and background playback",
       "summary": "The decks are easier to chop and screw with, and a playing track now survives a minimized window.",
       "changes": [
-        "Link (chain button, on by default): both pitch faders move together and scratching either disc moves both. Unlink to run the decks apart; re-linking gives deck B deck A's pitch.",
-        "Pitch range is ±33% by default with a 33/66 toggle for ±66%. Switching keeps the current pitch and clamps it if it no longer fits. Double-tap a fader to reset it.",
-        "Two FX dials sit after the crossfader: reverb or flanger with a dry/wet percentage (0% is off), and a beat length from 1/8 to 8 beats. Beat length follows the track's BPM and the current pitch, so a manual BPM set in /admin changes the FX timing too.",
-        "Playback continues when the page is hidden (minimized window, another tab, locked phone). Title and artwork from the playlist show on the lock screen with play, pause, previous and next, so track titles and art you set in /admin are what visitors see there. Artist shows as 'sound systems'.",
+        "**Link** (**chain** button, on by default): both **pitch faders** move together and scratching either disc moves both. Unlink to run the decks apart; re-linking gives deck B deck A's pitch.",
+        "**Pitch range** is ±33% by default with a **33/66** toggle for ±66%. Switching keeps the current pitch and clamps it if it no longer fits. Double-tap a fader to reset it.",
+        "Two **FX dials** sit after the **crossfader**: reverb or flanger with a dry/wet percentage (0% is off), and a beat length from 1/8 to 8 beats. Beat length follows the track's BPM and the current pitch, so a manual BPM set in /admin changes the FX timing too.",
+        "Playback continues when the page is hidden (minimized window, another tab, locked phone). Title and artwork from the playlist show on the **lock screen** with play, pause, previous and next, so track titles and art you set in /admin are what visitors see there. Artist shows as 'sound systems'.",
         "iOS background playback and Safari are not verified. If a phone pauses the audio, the next tap resumes it."
       ]
     },
@@ -58,8 +72,8 @@
       "title": "Two decks, pitch, crossfader and beat skips",
       "summary": "The player became a two-deck setup, and /admin gained tools for BPM and clean up.",
       "changes": [
-        "Deck B plays the same track on a small disc. Each deck has a vertical pitch fader (±8% at the time), a crossfader mixes them, and the skip buttons jump 1/8, 1/4 or 1/2 of a beat on the last deck touched. Resync puts deck B back on deck A.",
-        "BPM is detected in the browser and cached per track URL. A new BPM field on each track row in /admin overrides it (40 to 250). Leave it blank for auto. Detected values for the current tracks: 145, 119, 136 and 88; if beat skips feel off, enter the BPM by hand.",
+        "**Deck B** plays the same track on a small disc. Each deck has a vertical **pitch fader** (±8% at the time), a **crossfader** mixes them, and the skip buttons jump 1/8, 1/4 or 1/2 of a beat on the last deck touched. Resync puts deck B back on deck A.",
+        "**BPM** is detected in the browser and cached per track URL. A new **BPM field** on each track row in **/admin** overrides it (40 to 250). Leave it blank for auto. Detected values for the current tracks: 145, 119, 136 and 88; if beat skips feel off, enter the BPM by hand.",
         "New 'clean up unused files' button in /admin deletes uploaded audio and art that no track uses and is older than an hour. Run it after removing tracks or replacing art.",
         "Deck B's label shows the current track's art."
       ]
@@ -72,9 +86,9 @@
       "title": "Playlist player and /admin",
       "summary": "The home disc plays a playlist you manage at /admin.",
       "changes": [
-        "Sign in at /admin with the admin password. Sessions last 12 hours, and five wrong attempts in 15 minutes locks that device out for a while.",
+        "Sign in at **/admin** with the admin password. Sessions last 12 hours, and five wrong attempts in 15 minutes locks that device out for a while.",
         "Add tracks (mp3, m4a, aac, wav or ogg up to 15 MB) with an optional title, add or change art (jpg, png or webp up to 2 MB), reorder with up and down, rename, and delete. Deleting a track removes its file.",
-        "The playlist is stored in Vercel Blob and the same store is used by preview and production, so an edit in /admin changes both. The player stays hidden on the site until there is at least one track.",
+        "The **playlist** is stored in Vercel Blob and the same store is used by preview and production, so an edit in /admin changes both. The player stays hidden on the site until there is at least one track.",
         "Each save writes a new snapshot (the last 5 are kept), which fixed edits made in quick succession overwriting each other.",
         "/admin is not indexed and is never cached."
       ]
@@ -87,7 +101,7 @@
       "title": "Scratch sound and fixed light",
       "summary": "Visitors can hear the discs, and the discs catch a steady light.",
       "changes": [
-        "A speaker toggle under each disc turns on scratch sound. Nothing plays until a visitor taps it. The sound engine loads only when it is first used.",
+        "A speaker toggle under each disc turns on **scratch sound**. Nothing plays until a visitor taps it. The sound engine loads only when it is first used.",
         "Both discs show one fixed reflection that stays still while the disc turns, including the 404 disc."
       ]
     },
@@ -99,7 +113,7 @@
       "title": "Skipping disc, then sad smiley 404",
       "summary": "Unknown addresses show a designed 404 page.",
       "changes": [
-        "Any address that is not home or /stack shows the 404 page with a real 404 status and a noindex tag.",
+        "Any address that is not home or /stack shows the **404 page** with a real 404 status and a noindex tag.",
         "It started as a stuttering 'track 404' disc and the same day became a sad smiley disc in a red to black gradient, with 404 and a 'back to side a' link."
       ]
     },
@@ -111,7 +125,7 @@
       "title": "Domain moved to sndsys.co",
       "summary": "sndsys.co is now the main address; the old addresses forward to it.",
       "changes": [
-        "soundsys.co, www.soundsys.co and www.sndsys.co redirect (308) to https://sndsys.co, keeping the path and query string.",
+        "soundsys.co, www.soundsys.co and www.sndsys.co redirect (308) to **https://sndsys.co**, keeping the path and query string.",
         "Canonical links, share tags, structured data, sitemap and robots.txt all point at sndsys.co.",
         "The contact email stays j@soundsys.co. /admin is now at https://sndsys.co/admin, so sign in again there (the session is per domain)."
       ]
@@ -148,8 +162,8 @@
       "title": "Renames, connect modal and idle spin",
       "summary": "Small naming changes and a new connect card.",
       "changes": [
-        "The works list heading is now 'selected works' and the stack heading is lowercase.",
-        "The connect card opens a centered modal with github and x buttons and a solid black backdrop.",
+        "The works list heading is now '**selected works**' and the **stack** heading is lowercase.",
+        "The **connect card** opens a centered modal with github and x buttons and a solid black backdrop.",
         "The services CD spins slowly on its own and blends with dragging."
       ]
     },
@@ -161,7 +175,7 @@
       "title": "CD flip fix and drag to spin",
       "summary": "The services CD works on phones and can be spun by hand.",
       "changes": [
-        "Fixed the back of the CD showing mirrored on iPhone and other WebKit browsers.",
+        "Fixed the back of the **CD** showing mirrored on iPhone and other WebKit browsers.",
         "Dragging the CD spins it with momentum; this is the same platter that later drives the player.",
         "The lower label text on the back reads upside down like a real disc."
       ]
@@ -174,7 +188,7 @@
       "title": "Initial site",
       "summary": "The first version of the sound systems site.",
       "changes": [
-        "Static pages at / and /stack on Vercel (Effect UI, Tailwind, prerendered). Production uses Node 24 and a frozen lockfile install.",
+        "Static pages at / and **/stack** on Vercel (Effect UI, Tailwind, prerendered). Production uses Node 24 and a frozen lockfile install.",
         "Placeholder content is shown on preview deployments only and hidden on production, decided at build time from VERCEL_ENV. The same rule now gates /changelog.",
         "Wordmark in Geist Pixel Grid, a flip-able services CD, a jewel-case logo and favicon, an OG image, a real selected works list, the contact email and github link."
       ]
