@@ -12,6 +12,7 @@
 - Fonts: added `public/fonts/Geist-OFL.txt` and `public/fonts/GeistMono-OFL.txt`, copied from vercel/geist-font at v1.9.0. Their copyright line, "Copyright 2024 The Geist Project Authors", matches the notice embedded in the woff2 files. `GeistPixel-OFL.txt` was already there.
 - `CMS_CHANGELOG.json` 0.11.0: dropped the clause saying the operator history "is not in any public file", which stops being true once the repo is public. The page and API still require sign in. The same entry's summary dropped "without exposing it publicly", and its note that the public /changelog existed "on preview deployments only" now says it went public on sndsys.co in 0.13.0.
 - No version bump: repository docs and license files only, nothing changes on the site.
+- Copy: `src/content.ts` adds "Audio engineering" to the Engineering items and "Tour & Party DJ" to the Ongoing items. `src/App.ts` (hero and home meta description, which feeds og/twitter) and `public/site.webmanifest` now say "i build cool tings pretty fast." The home wordmark `h1` drops `py-16` for `.wordmark-hero`: padding 2rem/2.5rem (top/bottom) on phones, 3rem/3.5rem from 48rem up.
 
 ## 0.15.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T20:10:00-06:00" -->

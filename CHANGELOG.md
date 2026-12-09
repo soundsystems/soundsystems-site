@@ -9,6 +9,12 @@
 
 - on phones the **mixer** opens as a proper bottom sheet again. it slides all the way up from the bottom of the screen over a dimmed background, up to its full height (at most 85% of the screen, and it scrolls inside if it needs to). it slides back down and the dim fades out when it closes, however you close it: tap outside, swipe down, esc, or the **mixer button**.
 
+### Changes
+
+- the services disc lists two new services: **audio engineering** under engineering, and **tour & party dj** under ongoing.
+- the tagline now reads "i build cool tings pretty fast."
+- the gap above the "sound systems" title is smaller, about half on phones and a little less on desktop.
+
 ## 0.15.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T20:10:00-06:00" -->
 
