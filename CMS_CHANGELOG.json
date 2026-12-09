@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-phone-mixer-sheet-fix",
+      "date": "2026-12-08",
+      "version": "0.15.1",
+      "kind": "release",
+      "title": "Phone mixer sheet fix",
+      "summary": "On phones the **mixer** opens as a proper bottom sheet again, sliding up from the bottom over a dimmed background.",
+      "changes": [
+        "Fixed the phone **mixer sheet**, which opened in the page flow under the slip buttons so only its top strip showed. It is a fixed bottom sheet again: it slides fully up (at most 85% of the screen height, scrolling inside if needed) over a dimmed backdrop, and slides down on close from every close path (tap outside, swipe down, Esc, mixer button)."
+      ]
+    },
+    {
       "id": "2026-12-08-mixer-drawer",
       "date": "2026-12-08",
       "version": "0.15.0",
