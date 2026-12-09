@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.2 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:45:00-06:00" -->
+
+### Changes
+
+- on phones there is still just one **crossfader**. when you open the **mixer**, it glides from its spot on the page into a slot at the bottom of the sheet, moving with the same timing as the sheet sliding up. when the sheet closes, it glides back down to its spot on the page. you can keep dragging it while it moves and it keeps its value. with reduced motion it just switches spots.
+
 ## 0.15.1 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:25:00-06:00" -->
 
