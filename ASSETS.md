@@ -37,7 +37,9 @@ license 1.1:
 - geist and geist mono: © 2024 the geist project authors, see
   [`Geist-OFL.txt`](public/fonts/Geist-OFL.txt) and
   [`GeistMono-OFL.txt`](public/fonts/GeistMono-OFL.txt)
-- geist pixel grid: © 2023 vercel, in collaboration with basement.studio, see
+- geist pixel grid (the wordmark) and geist pixel circle (page headers), from
+  the official geist release (npm `geist` 1.9.2, vercel/geist-font): © 2023 vercel,
+  in collaboration with basement.studio, see
   [`GeistPixel-OFL.txt`](public/fonts/GeistPixel-OFL.txt)
 
 ## stack logos

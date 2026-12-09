@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "headers-pixel-circle",
+      "date": "2026-12-08",
+      "version": "0.15.5",
+      "kind": "release",
+      "title": "Page headers in Geist Pixel Circle",
+      "summary": "Every page header now uses the same pixel font and the same size.",
+      "changes": [
+        "Headers use Geist Pixel Circle at one shared size.",
+        "Connect dialog title matches the other headers."
+      ]
+    },
+    {
       "id": "2026-12-08-stack-logos",
       "date": "2026-12-08",
       "version": "0.15.4",
