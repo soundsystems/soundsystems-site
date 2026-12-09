@@ -90,3 +90,12 @@ dependencies keep their own licenses. effect, effect ui, tailwind css and vite
 are MIT. typescript and @vercel/blob are apache-2.0.
 
 questions: j@soundsys.co
+
+### subsetting (performance pass)
+
+All six woff2 files above are latin subsets of the official geist 1.9.2 files,
+made with `pyftsubset` (fonttools). Kept: basic latin (U+0020-007E), latin-1
+(U+00A0-00FF), general punctuation (U+2010-2027, quotes, dashes, U+2032-2033,
+U+2039-203A, U+2044), euro, trademark, arrows U+2190-2193 and minus U+2212.
+Layout features are kept. The OFL files here list no Reserved Font Name, so the
+family names are unchanged. The files are otherwise the official ones.
