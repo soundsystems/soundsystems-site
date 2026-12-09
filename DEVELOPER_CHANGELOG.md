@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.32 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T15:00:00-06:00" -->
+
+- `src/styles.css`: new `--cd-queue-icon-inset` on `.cd-controls-wrap` = `(44px - 20px) / 2 + 20px * 4 / 24 - 20px * 1.8 / 24 / 2` (14.58px): the playlist button is the first control in the row, its 20px svg is centred in the 44px button, the leftmost line starts at x=4 of the 24 viewBox, minus half of the 1.8 stroke. `.cd-track` and `.dj-track` are `justify-content: flex-start` with `padding-inline-start` = that inset (deck A also from `button.cd-track-btn`, which resets padding). Both rows use `width: 0; min-width: 100%` so they fill the wrap without their titles widening the wrap's shrink-to-fit width (which would recentre the controls row and break the alignment). `.cd-track` gains `position: relative`; `.track-ghost` is anchored at `left: var(--cd-queue-icon-inset)` instead of centred.
+- `src/player.ts` + `src/styles.css` (0.15.31 regression): the skeleton span cloned into a `.track-ghost` is not a direct child of the row, so the `.cd-track:not(.is-skel) > .track-skel` hide rule missed it and the snapshot showed the skeleton after the old title. `addGhost()` now marks a snapshot taken while the row is `.is-skel` with `is-skel-ghost`; non-skeleton ghosts hide the skeleton, and skeleton ghosts drop their empty art/title clones so the row gap doesn't shift the skeleton.
+
 ## 0.15.31 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T14:50:00-06:00" -->
 

@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "track-lines-left-align-playlist-icon",
+      "date": "2026-12-09",
+      "version": "0.15.32",
+      "kind": "release",
+      "title": "Track lines left-aligned with the playlist icon",
+      "summary": "Both deck track lines now start their cover art exactly where the playlist button's icon starts.",
+      "changes": [
+        "Left-align both deck track lines to the playlist button's visible icon edge.",
+        "Long titles still truncate at equal widths; the block stays centred.",
+        "Crossfade snapshot and skeleton line up on the same left edge.",
+        "Fix the crossfade snapshot briefly showing the skeleton next to the old title."
+      ]
+    },
+    {
       "id": "no-loading-text-skeleton",
       "date": "2026-12-09",
       "version": "0.15.31",
