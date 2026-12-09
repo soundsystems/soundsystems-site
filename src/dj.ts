@@ -23,6 +23,7 @@ import {
   getSlip,
   isPlaying,
   onPlayerChange,
+  playDeck,
   setActive,
   setBrake,
   setSlip,
@@ -65,7 +66,6 @@ let fxBeat = 5 // index into BEATS (1 beat)
 let fxPos = 0 // filter FX position, -100 (low-pass side) .. 100 (high-pass side), 0 = band-pass
 let fxOn = true // master FX switch (keeps the dry/wet and type while off)
 const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
-const muted: Record<Deck, boolean> = { a: false, b: false } // A/B chip mutes the channel
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
 let xf = 0.5
@@ -214,7 +214,6 @@ const applyMixer = () => {
   e.setXfade(xf)
   for (const d of ["a", "b"] as const) {
     e.setVolume(d, vol[d])
-    e.setMute(d, muted[d])
     e.setChannelFilter(d, chanFilter[d] / 100)
   }
   applyFx()
@@ -384,9 +383,7 @@ const sync = (force = false) => {
       const chip = root.querySelector<HTMLElement>(`.dj-chip[data-deck="${d}"]`)
       if (chip) {
         chip.classList.toggle("is-target", target === d)
-        chip.classList.toggle("is-muted", muted[d])
-        chip.setAttribute("aria-pressed", muted[d] ? "true" : "false")
-        chip.closest(".mixer-chan")?.classList.toggle("is-muted", muted[d])
+        chip.setAttribute("aria-pressed", target === d ? "true" : "false")
       }
       const bpmEl = document.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {
@@ -417,6 +414,15 @@ const sync = (force = false) => {
       ivBtn.title = `jump ${INTERVALS[iv].label} beat`
     }
     const deckName = target.toUpperCase()
+    // Play/pause in the mixer acts on the selected deck (the lit chip).
+    const playing = isPlaying(target)
+    root.querySelectorAll<HTMLButtonElement>(".dj-play").forEach((b) => {
+      b.classList.toggle("is-playing", playing)
+      b.disabled = !currentTrack(target)
+      const label = `${playing ? "Pause" : "Play"} deck ${deckName}`
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
+      b.title = `${playing ? "pause" : "play"} ${target}`
+    })
     root.querySelectorAll<HTMLButtonElement>(".dj-skip-back,.dj-skip-fwd").forEach((b) => {
       b.disabled = !ready || !bpm
       const back = b.classList.contains("dj-skip-back")
@@ -1037,7 +1043,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad"
     )
     if (!btn) return
     if (btn.classList.contains("dj-mode")) {
@@ -1057,6 +1063,7 @@ export const installDj = () => {
       return
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
+    if (btn.classList.contains("dj-play")) return playDeck(getActive())
     if (btn.classList.contains("dj-slip")) {
       const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
       setSlip(d, !getSlip(d))
@@ -1089,12 +1096,22 @@ export const installDj = () => {
       doubleDeck(btn.dataset.from === "b" ? "b" : "a")
       sync()
     } else if (btn.classList.contains("dj-aim")) setTarget(getActive() === "a" ? "b" : "a")
-    else if (btn.classList.contains("dj-chip")) {
-      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
-      muted[d] = !muted[d]
-      getEngine()?.setMute(d, muted[d])
-      sync()
-    }
+    else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
+  })
+
+  // Touching anything in a channel (faders, knobs, slip, the chip), or a slip
+  // button on the page, selects that deck; the mixer's play button acts on the selected deck.
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck],.dj-slip[data-deck]")
+      if (chan) setTarget(chan.dataset.deck === "b" ? "b" : "a")
+    },
+    true
+  )
+  document.addEventListener("focusin", (e) => {
+    const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck]")
+    if (chan) setTarget(chan.dataset.deck === "b" ? "b" : "a")
   })
 
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")

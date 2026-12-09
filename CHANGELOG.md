@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.25 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
+
+### Changes
+
+- the **mixer** has a **play/pause** button in the empty space at the bottom of the middle column, on phones and desktop. it works on the selected deck.
+- the **A** and **B** letters at the top of each channel now pick the selected deck. the lit one is selected. touching any fader, knob, slip button or disc of a deck selects it too.
+- removed muting from the A and B letters. the up-faders and crossfader already do that job.
+
 ## 0.15.24 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:45:00-06:00" -->
 

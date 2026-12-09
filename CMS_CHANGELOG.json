@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mixer-play-select",
+      "date": "2026-12-09",
+      "version": "0.15.25",
+      "kind": "release",
+      "title": "Play/pause in the mixer, A/B pick the deck",
+      "summary": "The mixer now has a play/pause button for the selected deck, and the A and B letters select the deck instead of muting it.",
+      "changes": [
+        "Added a play/pause button to the bottom of the mixer, on phones and desktop.",
+        "The A and B letters now select the deck the button controls. Touching a deck's faders, knobs or slip button selects it too.",
+        "Removed muting from the A and B letters; the up-faders and crossfader cover it."
+      ]
+    },
+    {
       "id": "mixer-sheet-dismiss",
       "date": "2026-12-09",
       "version": "0.15.24",
