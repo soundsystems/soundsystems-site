@@ -10,7 +10,9 @@
       "title": "Phone mixer sheet fix",
       "summary": "On phones the **mixer** opens as a proper bottom sheet again, sliding up from the bottom over a dimmed background.",
       "changes": [
-        "Fixed the phone **mixer sheet**, which opened in the page flow under the slip buttons so only its top strip showed. It is a fixed bottom sheet again: it slides fully up (at most 85% of the screen height, scrolling inside if needed) over a dimmed backdrop, and slides down on close from every close path (tap outside, swipe down, Esc, mixer button)."
+        "Fixed the phone **mixer sheet**, which opened in the page flow under the slip buttons so only its top strip showed. It is a fixed bottom sheet again: it slides fully up (at most 85% of the screen height, scrolling inside if needed) over a dimmed backdrop, and slides down on close from every close path (tap outside, swipe down, Esc, mixer button).",
+        "The services disc lists **Audio engineering** under Engineering and **Tour & Party DJ** under Ongoing.",
+        "The tagline now reads \"i build cool tings pretty fast.\", and the gap above the \"sound systems\" title is smaller."
       ]
     },
     {
