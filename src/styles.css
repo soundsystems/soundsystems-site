@@ -2841,4 +2841,24 @@ button:focus:not(:focus-visible),
   .cd-track {
     margin-top: 0.4375rem;
   }
+/* Now-playing line as a playlist button: looks exactly like the old text (no
+   underline, no border, same font and colour) with a 44px tall hit area that
+   doesn't change the layout. */
+button.cd-track-btn {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Only 2px upward, inside the 4px gap below the transport row, so it never
+   takes taps from the transport buttons; the rest goes downward. */
+button.cd-track-btn::before {
+  content: "";
+  position: absolute;
+  inset: -2px -12px -22px;
 }

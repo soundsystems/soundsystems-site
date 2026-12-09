@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.10 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:55:00-06:00" -->
+
+- The deck A now-playing line (`.cd-track`) is a real `<button class="cd-track-btn">` with `aria-label="Playlist"` and `aria-haspopup="dialog"`. It goes through the same click handler as `.cd-queue` in `src/player.ts`, so it opens the same dialog with the same animation.
+- Hit area is 44px tall via `::before` (2px up, 22px down) so it doesn't overlap the transport buttons and doesn't change layout. No underline.
 ## 0.15.9 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
 

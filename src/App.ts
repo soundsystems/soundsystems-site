@@ -285,9 +285,18 @@ const Player = AppDef.fragment((h) =>
     )
 )
 
+// The now-playing line is a button: tapping the art or the song name opens the
+// playlist, exactly like the playlist button (same handler in src/player.ts).
 const TrackLine = AppDef.fragment((h) =>
-  h.p
-    .attrs({ class: "cd-track font-mono", "data-deck": "a", hidden: "", "aria-live": "polite" })
+  h.button
+    .attrs({
+      type: "button",
+      class: "cd-track cd-track-btn font-mono",
+      "data-deck": "a",
+      hidden: "",
+      "aria-haspopup": "dialog",
+      "aria-label": "Playlist"
+    })
     .children(
       h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
       h.span.class("cd-track-title")
