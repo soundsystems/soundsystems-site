@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "performance-pass",
+      "date": "2026-12-08",
+      "version": "0.15.14",
+      "kind": "release",
+      "title": "Performance pass: smaller fonts, less work for off-screen discs",
+      "summary": "The site loads smaller font files, and discs that are off screen no longer cost style and paint work.",
+      "changes": [
+        "Subset the self-hosted fonts to latin.",
+        "Skip visual updates for off-screen discs."
+      ]
+    },
+    {
       "id": "vercel-analytics",
       "date": "2026-12-08",
       "version": "0.15.13",

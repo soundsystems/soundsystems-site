@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.14 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:20:00-06:00" -->
+
+- All six self-hosted woff2 fonts are latin subsets of the official geist 1.9.2 files (`pyftsubset`, layout features kept; no Reserved Font Name in the OFL). Font bytes 229 KB -> 121 KB. Subset ranges and method in ASSETS.md.
+- `src/cd-drag.ts`: `reducedMotion()` reads one cached `MediaQueryList` instead of calling `matchMedia()` every frame.
+- `src/cd-drag.ts`: an `IntersectionObserver` (rootMargin 150px) tracks whether each disc is on screen. Off-screen discs skip `--cd-spin` and `--cd-spd` writes (and unchanged values are skipped too); the platter angle, glint smoothing and the audio `spinListener` keep running every frame. When a disc scrolls back in, its current angle and glint speed are written once.
+- The rAF loop is unchanged: it still runs while the tab is visible because it feeds the audio engine. Preview only.
+
 ## 0.15.13 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
 

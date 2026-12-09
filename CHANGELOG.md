@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.14 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:20:00-06:00" -->
+
+### Changes
+
+- fonts are now smaller latin subsets, so pages load faster.
+- discs that are scrolled off screen no longer use processing power while they spin.
+
 ## 0.15.13 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
 

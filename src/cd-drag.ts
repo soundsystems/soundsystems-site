@@ -65,8 +65,9 @@ let raf = 0
 let loopOn = false
 let lastFrame = 0
 
-const reducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+// One MediaQueryList, read per frame (matchMedia() itself builds a new one).
+const reducedMotionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+const reducedMotion = () => !!reducedMotionQuery?.matches
 
 const SCENE_SELECTOR = ".cd-scene, [data-platter]"
 const deckOf = (scene: Element): Deck => (scene.getAttribute("data-platter") === "b" ? "b" : "a")
@@ -83,8 +84,40 @@ const sceneFor = (deck: Deck) => {
   return (scenes[deck] = sceneOf(deck))
 }
 
-const apply = (deck: Deck) => {
-  sceneFor(deck)?.style.setProperty("--cd-spin", `${platters[deck].angle.toFixed(2)}deg`)
+// Only discs on screen (or near it) get their angle written: an off-screen disc
+// costs style and paint for nothing. When one scrolls back in, its current
+// angle is written once, so it shows the right position straight away.
+const onScreen: Record<Deck, boolean> = { a: true, b: true }
+const shownSpin: Record<Deck, string> = { a: "", b: "" }
+const apply = (deck: Deck, force = false) => {
+  if (!onScreen[deck] && !force) return
+  const v = `${platters[deck].angle.toFixed(2)}deg`
+  if (v === shownSpin[deck]) return
+  shownSpin[deck] = v
+  sceneFor(deck)?.style.setProperty("--cd-spin", v)
+}
+
+const watchVisibility = () => {
+  if (typeof IntersectionObserver !== "function") return
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        const d = deckOf(e.target)
+        onScreen[d] = e.isIntersecting
+        if (e.isIntersecting) {
+          apply(d, true)
+          const g = Math.round(glintSpd[d] * 200) / 200
+          glintShown[d] = g
+          sceneFor(d)?.style.setProperty("--cd-spd", String(g))
+        }
+      }
+    },
+    { rootMargin: "150px 0px" }
+  )
+  const a = sceneOf("a")
+  const b = sceneOf("b")
+  if (a) io.observe(a)
+  if (b && b !== a) io.observe(b)
 }
 
 // Glint speed: how fast the disc is really turning (hand while scratching,
@@ -103,7 +136,7 @@ const glintStep = (deck: Deck, omega: number, dt: number) => {
   const next = cur + (target - cur) * (1 - Math.exp(-k * dt))
   glintSpd[deck] = next < 0.003 && target === 0 ? 0 : next
   const shown = Math.round(glintSpd[deck] * 200) / 200
-  if (shown === glintShown[deck]) return
+  if (shown === glintShown[deck] || !onScreen[deck]) return
   glintShown[deck] = shown
   sceneFor(deck)?.style.setProperty("--cd-spd", String(shown))
 }
@@ -385,5 +418,6 @@ export const installCdDrag = () => {
     })
   }
   for (const d of DECKS) platters[d].velocity = idleVelocity(platters[d])
+  watchVisibility()
   syncLoop()
 }
