@@ -889,7 +889,12 @@ const applyWide = () => {
   if (wideMixer.matches) {
     if (!dlg.open) {
       mixerOpener = null
+      // show() moves focus into the dialog, which would scroll the page down
+      // to the inline mixer on load. Keep the scroll position.
+      const x = window.scrollX
+      const y = window.scrollY
       dlg.show()
+      if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y)
     }
   } else if (dlg.open && !document.documentElement.classList.contains("mixer-open")) {
     dlg.close() // was the inline mixer on a wide screen
