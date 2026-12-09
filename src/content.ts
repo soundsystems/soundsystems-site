@@ -33,7 +33,7 @@ export const sides: ReadonlyArray<{
   {
     side: "A",
     name: "Engineering",
-    items: ["Web apps", "iOS and Android apps", "APIs and backends"]
+    items: ["Web apps", "iOS and Android apps", "APIs and backends", "Audio engineering"]
   },
   {
     side: "B",
@@ -47,7 +47,7 @@ export const sides: ReadonlyArray<{
   {
     side: "B",
     name: "Ongoing",
-    items: ["Retainers", "Maintenance", "Launch support"]
+    items: ["Retainers", "Maintenance", "Launch support", "Tour & Party DJ"]
   }
 ]
 
