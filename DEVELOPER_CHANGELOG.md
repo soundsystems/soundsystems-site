@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Open-source prep: new public `README.md` (replaces the skeleton-portfolio README; its maintainer notes on the Effect UI pin, placeholder gating, /admin and the no-12 version rule moved to "notes for maintainers"), an MIT `LICENSE` (copyright 2026 Sound Systems, LC) and `ASSETS.md`, which reserves the Sound Systems name, logo, artwork and music, all rights reserved.
+- Fonts: added `public/fonts/Geist-OFL.txt` and `public/fonts/GeistMono-OFL.txt`, copied from vercel/geist-font at v1.9.0. Their copyright line, "Copyright 2024 The Geist Project Authors", matches the notice embedded in the woff2 files. `GeistPixel-OFL.txt` was already there.
+- `CMS_CHANGELOG.json` 0.11.0: dropped the clause saying the operator history "is not in any public file", which stops being true once the repo is public. The page and API still require sign in.
+- No version bump: repository docs and license files only, nothing changes on the site.
+
 ## 0.14.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T19:05:05-06:00" -->
 
