@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.1 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:25:00-06:00" -->
+
+### Fixed
+
+- on phones the **mixer** opens as a proper bottom sheet again. it slides all the way up from the bottom of the screen over a dimmed background, up to its full height (at most 85% of the screen, and it scrolls inside if it needs to). it slides back down and the dim fades out when it closes, however you close it: tap outside, swipe down, esc, or the **mixer button**.
+
 ## 0.15.0 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T20:10:00-06:00" -->
 

@@ -1841,41 +1841,14 @@ button:focus:not(:focus-visible),
   overflow: hidden;
 }
 
-/* Phones: the sheet opens with a short slide up + fade (ease-out, 240 ms) and
-   closes with a slide down + fade (ease-in, 240 ms). The row track animates
-   0fr -> 1fr so the in-flow sheet grows and shrinks its own space smoothly
-   instead of jumping the page. Close adds .is-closing and waits for it before
-   dialog.close(). The sheet is non-modal, so the backdrop is a fixed layer
-   behind it that never takes pointer events. */
+/* Phones: a fixed bottom sheet over a dimmed backdrop. It starts just below
+   the viewport and slides up to its content height (at most 85dvh; taller
+   content scrolls inside). The open/closed state is the class .is-sheet-in,
+   added two frames after show() and removed before dialog.close(), with plain
+   transitions, so it doesn't depend on @starting-style (unreliable on older
+   iOS Safari). Closes wait for transitionend. */
 .mixer-dialog[open] {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  translate: 0 0;
-  transition:
-    grid-template-rows 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    translate 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-@starting-style {
-  .mixer-dialog[open] {
-    grid-template-rows: 0fr;
-    opacity: 0;
-    translate: 0 1.5rem;
-  }
-}
-
-.mixer-dialog[open].is-closing {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  translate: 0 1.5rem;
-  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
-}
-
-.mixer-dialog > .mixer {
-  min-height: 0;
-  overflow: hidden;
+  display: flex;
 }
 
 .mixer-dialog::backdrop {
@@ -2117,61 +2090,77 @@ button:focus:not(:focus-visible),
 }
 
 
-/* Soft backdrop behind the phone sheet: fades in on open, out on close. */
+/* Phones and tablets (< 64rem): fixed bottom sheet + dimmed backdrop. */
 @media (max-width: 63.999rem) {
+  .mixer-dialog,
+  .mixer-dialog[open] {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: min(100%, 26rem);
+    max-width: 100%;
+    max-height: 85vh;
+    max-height: 85dvh;
+    border: 1px solid #2a2a2a;
+    border-bottom: 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -16px 60px rgb(0 0 0 / 0.7);
+    z-index: 60;
+    translate: 0 100%;
+    opacity: 1;
+    transition: translate 260ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .mixer-dialog[open].is-sheet-in {
+    translate: 0 0;
+    transition: translate 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .mixer-dialog > .mixer {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .mixer-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 0;
+    z-index: 55;
     pointer-events: none;
-    background: rgb(0 0 0 / 0.45);
+    background: rgb(0 0 0 / 0.6);
     opacity: 0;
-    transition: opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+    transition: opacity 260ms cubic-bezier(0.4, 0, 1, 1);
   }
 
   html.mixer-open .mixer-backdrop {
     opacity: 1;
     transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-
-  .dj {
-    position: relative;
-  }
-
-  .mixer-dialog {
-    z-index: 1;
-  }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) and (max-width: 63.999rem) {
+  .mixer-dialog,
   .mixer-dialog[open],
-  .mixer-dialog[open].is-closing {
+  .mixer-dialog[open].is-sheet-in {
     translate: 0 0;
-    transition-property: grid-template-rows, opacity;
+    transition: opacity 160ms ease;
+  }
+
+  .mixer-dialog,
+  .mixer-dialog[open] {
+    opacity: 0;
+  }
+
+  .mixer-dialog[open].is-sheet-in {
+    opacity: 1;
+  }
+
+  .mixer-backdrop {
     transition-duration: 160ms;
   }
-
-  @starting-style {
-    .mixer-dialog[open] {
-      translate: 0 0;
-    }
-  }
 }
-
 
 /* ---- Mixer: no close button; grab handle; crossfader on the page ---------- */
-/* Phones: the open sheet sits in the page flow under the crossfader, so the
-   decks and the crossfader are never covered and stay usable. */
-.mixer-dialog {
-  position: static;
-  inset: auto;
-  margin: 0.75rem 0 0;
-  width: min(100%, 24rem);
-  max-height: none;
-  border-bottom: 1px solid #2a2a2a;
-  border-radius: 1rem;
-}
 
 .mixer-dialog:focus,
 .mixer:focus {

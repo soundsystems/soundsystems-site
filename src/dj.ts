@@ -471,44 +471,72 @@ const syncMixerButton = () => {
   })
 }
 
+// Phones: the bottom sheet's open state is the class .is-sheet-in (styles.css
+// slides it up from below the viewport and fades the backdrop in). It is added
+// two animation frames after show(), so the closed position is painted first
+// and the transition runs. Closing removes it, waits for transitionend (with a
+// timeout fallback), then calls dialog.close(). Plain classes and transitions
+// only, no @starting-style, so it behaves the same on iOS Safari and Chrome.
+const SHEET_MS = 260
+let closingTimer = 0
+let sheetEnd: ((e: TransitionEvent) => void) | null = null
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+const clearClosing = (dlg: HTMLDialogElement) => {
+  window.clearTimeout(closingTimer)
+  closingTimer = 0
+  if (sheetEnd) dlg.removeEventListener("transitionend", sheetEnd)
+  sheetEnd = null
+}
+
+const slideSheetIn = (dlg: HTMLDialogElement) => {
+  if (reducedMotion()) {
+    dlg.classList.add("is-sheet-in")
+    return
+  }
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (dlg.open && !closingTimer) dlg.classList.add("is-sheet-in")
+    })
+  })
+}
+
 export const openMixer = (from?: HTMLElement | null) => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
   if (!dlg || wideMixer.matches) return
   if (dlg.open) {
     // Reopened while it was sliding shut: bring it back.
     if (closingTimer) {
-      cancelClosing(dlg)
+      clearClosing(dlg)
       document.documentElement.classList.add("mixer-open")
+      dlg.style.transform = ""
+      dlg.classList.add("is-sheet-in")
     }
     return
   }
   mixerOpener = from ?? (document.activeElement as HTMLElement | null)
   sync(true)
-  dlg.show() // non-modal: no inert page, no backdrop
+  dlg.classList.remove("is-sheet-in")
+  dlg.show() // non-modal: the page isn't inert
   document.documentElement.classList.add("mixer-open")
+  slideSheetIn(dlg)
   dlg.querySelector<HTMLElement>(".mixer")?.focus({ preventScroll: true })
 }
-// Phones: the sheet slides and fades out (see styles.css) before it is
-// closed, on every close path (outside tap, swipe, Esc, mixer button).
-const SHEET_MS = 240
-let closingTimer = 0
 const closeMixer = () => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
   if (!dlg?.open || wideMixer.matches || closingTimer) return
-  dlg.classList.add("is-closing")
-  document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
-  closingTimer = window.setTimeout(() => {
-    closingTimer = 0
-    dlg.classList.remove("is-closing")
+  const finish = () => {
+    clearClosing(dlg)
     dlg.style.transform = ""
     if (dlg.open && !wideMixer.matches) dlg.close()
-  }, SHEET_MS + 20)
-}
-const cancelClosing = (dlg: HTMLDialogElement) => {
-  if (!closingTimer) return
-  window.clearTimeout(closingTimer)
-  closingTimer = 0
-  dlg.classList.remove("is-closing")
+  }
+  document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
+  dlg.classList.remove("is-sheet-in")
+  sheetEnd = (e: TransitionEvent) => {
+    if (e.target === dlg && (e.propertyName === "translate" || e.propertyName === "opacity")) finish()
+  }
+  dlg.addEventListener("transitionend", sheetEnd)
+  closingTimer = window.setTimeout(finish, SHEET_MS + 120)
 }
 export const toggleMixer = (from?: HTMLElement | null) => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")

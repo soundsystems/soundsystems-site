@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.1 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:25:00-06:00" -->
+
+- Phone mixer sheet (`src/styles.css`, `src/dj.ts`): the 0.15.0 rule that made `.mixer-dialog` `position: static` on phones (so the sheet sat in the page flow under the page crossfader) is removed. Below 64rem the sheet is `position: fixed; inset: auto 0 0` again, `max-height: 85dvh` (with an `85vh` fallback), and `.mixer` scrolls inside it. The grid-row (`0fr`/`1fr`) and `@starting-style` open animation is replaced by a class: `.is-sheet-in` is added two animation frames after `show()` and the sheet transitions `translate: 0 100%` to `0` (260 ms ease-out). Closing removes `.is-sheet-in` and `html.mixer-open`, then waits for `transitionend` on `translate` or `opacity` (fallback timeout 380 ms) before `dialog.close()`. The fixed `.mixer-backdrop` (z 55, under the sheet at z 60, pointer-events none) dims the page at 60% black. Reduced motion: no slide, 160 ms opacity fade. Wide screens (>= 64rem) keep the inline mixer, unchanged.
+- Verified with Playwright WebKit (iPhone 14 emulation, 390x664) and Chromium at 375x812 and 320x812: after opening, the sheet's bottom edge sits on the viewport bottom and its full content (both channels, fx, slip, link/33/66/sync) is visible. Esc, mixer button and outside tap each animate closed and end with the dialog closed; swipe down closes it. Short screens (375x560, 320x568): sheet height 402 px under the 85% cap.
+
 - Open-source prep: new public `README.md` (replaces the skeleton-portfolio README; its maintainer notes on the Effect UI pin, placeholder gating, /admin and the no-12 version rule moved to "notes for maintainers"), an MIT `LICENSE` (copyright 2026 Sound Systems, LC) and `ASSETS.md`, which reserves the Sound Systems name, logo, artwork and music, all rights reserved.
 - Fonts: added `public/fonts/Geist-OFL.txt` and `public/fonts/GeistMono-OFL.txt`, copied from vercel/geist-font at v1.9.0. Their copyright line, "Copyright 2024 The Geist Project Authors", matches the notice embedded in the woff2 files. `GeistPixel-OFL.txt` was already there.
 - `CMS_CHANGELOG.json` 0.11.0: dropped the clause saying the operator history "is not in any public file", which stops being true once the repo is public. The page and API still require sign in. The same entry's summary dropped "without exposing it publicly", and its note that the public /changelog existed "on preview deployments only" now says it went public on sndsys.co in 0.13.0.
