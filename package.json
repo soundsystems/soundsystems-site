@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.15.11",
+  "version": "0.15.13",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",
@@ -17,7 +17,9 @@
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",
+    "@vercel/speed-insights": "^2.1.1",
     "effect": "^4.2.1"
   },
   "devDependencies": {

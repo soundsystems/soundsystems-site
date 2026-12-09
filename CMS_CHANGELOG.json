@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "vercel-analytics",
+      "date": "2026-12-08",
+      "version": "0.15.13",
+      "kind": "release",
+      "title": "Vercel Web Analytics and Speed Insights",
+      "summary": "The site now reports visits and real-user speed to Vercel.",
+      "changes": [
+        "Added Vercel Web Analytics and Speed Insights."
+      ]
+    },
+    {
       "id": "hint-triangle-titles-geist",
       "date": "2026-12-08",
       "version": "0.15.11",

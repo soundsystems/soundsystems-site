@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.13 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
+
+- Added `@vercel/analytics` (2.0.1) and `@vercel/speed-insights` (2.1.1) with pnpm; `inject()` and `injectSpeedInsights()` run in `src/entry.client.ts` and load `/_vercel/insights/script.js` and `/_vercel/speed-insights/script.js`. Lockfile updated for `--frozen-lockfile`.
+
 ## 0.15.11 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
 

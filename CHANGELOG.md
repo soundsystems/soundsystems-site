@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.13 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
+
+### Changes
+
+- the site now uses **vercel web analytics** and **speed insights** to count visits and measure speed.
+
 ## 0.15.11 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
 

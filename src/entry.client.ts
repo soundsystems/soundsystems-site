@@ -7,6 +7,8 @@ import { installCdDrag } from "./cd-drag.ts"
 import { installSound } from "./sound.ts"
 import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
+import { inject } from "@vercel/analytics"
+import { injectSpeedInsights } from "@vercel/speed-insights"
 
 // src/entry.server.ts prerenders the page and its state; hydrate adopts them.
 const Main = HtmlHydrate.hydrate(
@@ -22,3 +24,8 @@ installCdDrag()
 installSound()
 installPlayer()
 installTap()
+
+// Vercel Web Analytics and Speed Insights (scripts served by Vercel at
+// /_vercel/insights/script.js and /_vercel/speed-insights/script.js).
+inject()
+injectSpeedInsights()
