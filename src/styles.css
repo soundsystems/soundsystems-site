@@ -357,6 +357,10 @@ html {
   content: "";
   position: absolute;
   inset: 0;
+  /* Round on its own: this ring is a composited layer (see will-change below)
+     and WebKit does not always apply the face's circular overflow clip to
+     composited descendants, which showed its square corners. */
+  border-radius: 50%;
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
