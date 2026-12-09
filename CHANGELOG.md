@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.26 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
+
+### Changes
+
+- the **33/66** button in the **mixer** now sets the pitch range of the selected deck only. each deck keeps its own range, so one deck can be **±33** while the other is **±66**.
+- the button shows the selected deck's range and switches to the other deck's range when you pick the other deck with the **a**/**b** chips or touch that deck's controls.
+- with **pitch link** on, the decks move together by percent, and a deck stops at its own range limit.
+
 ## 0.15.25 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
 

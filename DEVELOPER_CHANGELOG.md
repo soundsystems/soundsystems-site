@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.26 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
+
+- `src/dj.ts`: the shared `rangeIx` became `rangeIx: Record<Deck, number>`. `range(d)`, `posToPct(d, x)` and `pctToPos(d, pct)` take the deck, so each pitch fader's position curve, Home/End keys and clamp use that deck's own range.
+- The `.dj-range` button in `.mixer-tools` stays where it is and calls `toggleRange(getActive())`. `getActive()` is the selected deck: the last deck control touched (pitch fader input/focus, aim), and the A/B chips once #38 makes them deck-select. `sync()` writes the selected deck's range into the label, `data-deck`, `aria-pressed` (filled ring at 66) and the aria label, e.g. "Deck B pitch range ±66%. Tap for ±33%". Toggling clamps only that deck's pitch if it no longer fits.
+- `setDeckPct()` applies the moved deck's percent to the linked deck through `clampPct(other, pct)`, so linked decks share percent pitch rather than fader position and each stops at its own limit. Turning link on copies the selected deck's pitch to the other, clamped to the other's range.
+- Sync: `resync()` passes the target deck's range as `syncDeck`'s limit, and the same-track branch of `syncDeck` (`player.ts`) now clamps the copied pitch to that limit. Instant double clamps the copied pitch to the target deck's range in the click handler.
+- The pitch range was not persisted before, so nothing is stored now either.
+
 ## 0.15.25 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
 
