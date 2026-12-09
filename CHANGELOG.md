@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.18 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T07:10:00-06:00" -->
+
+### Changes
+
+- the big disc no longer stutters while music plays. it now turns smoothly at full frame rate on phones and desktop.
+
 ## 0.15.16 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:30:00-06:00" -->
 

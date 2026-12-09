@@ -357,6 +357,10 @@ html {
   content: "";
   position: absolute;
   inset: 0;
+  /* Round on its own: this ring is a composited layer (see will-change below)
+     and WebKit does not always apply the face's circular overflow clip to
+     composited descendants, which showed its square corners. */
+  border-radius: 50%;
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
@@ -407,6 +411,20 @@ html {
     ),
     repeating-radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 4px);
   mix-blend-mode: soft-light;
+}
+
+/* Everything that turns with --cd-spin gets its own compositor layer. Without
+   it each frame's new angle invalidated the whole disc and re-rasterized the
+   conic, masked and blended layers on the main thread (several raster tasks
+   per frame), which showed up as jank while the disc spun. As layers, a new
+   angle only moves a texture. */
+.cd-spin,
+.dj-spin,
+.cd-face::before,
+.cd-grooves,
+.cd-face > .disc-glint,
+.disc-glint-tex {
+  will-change: transform;
 }
 
 /* ---- Disc glint: the reflection reacts to the disc's real rotation ---------

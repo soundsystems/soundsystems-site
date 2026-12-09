@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.18 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T07:10:00-06:00" -->
+
+- `src/styles.css`: every element that rotates with `--cd-spin` now has `will-change: transform` (`.cd-spin`, `.dj-spin`, `.cd-face::before`, `.cd-grooves`, `.cd-face > .disc-glint`, `.disc-glint-tex`). They were plain 2D transforms inside already-composited faces, so each frame's new angle invalidated the disc and re-rasterized the conic rainbow, masked groove flecks and blended sheen on the main thread (about 8 raster tasks and 40 ms of raster work per frame in headless Chrome, 16 fps). As layers, a new angle only moves a texture: 58-60 fps, per-frame angle step jitter down from sd 2.6 deg to 0.01 deg.
+- `.cd-face::before` (the rainbow ring, a square layer) now has its own `border-radius: 50%`. As a composited layer it did not get the face's circular `overflow: hidden` clip on iOS Safari, which showed its rotated square corners as a jagged polygon. Every other rotating layer already had its own round shape; verified with the face's own clip disabled: zero lit pixels outside the disc in WebKit and Chrome on both sides at several angles.
+- No JS change. The rotation is still the per-frame integral of platter velocity in `cd-drag.ts` (it drives the audio rate, not the reverse), so scrub, the glint and the #31/#32/#33 observers behave as before.
+
 ## 0.15.16 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:30:00-06:00" -->
 
