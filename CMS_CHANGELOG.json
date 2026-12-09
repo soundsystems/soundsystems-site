@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-b-cover-art-symmetry",
+      "date": "2026-12-09",
+      "version": "0.15.29",
+      "kind": "release",
+      "title": "Deck B cover art, matched track lines",
+      "summary": "Deck B's track line under the BPM readout now shows its cover art, and the deck A and deck B lines match above and below the BPM.",
+      "changes": [
+        "Added cover art to deck B's track line.",
+        "Matched art size, gap, type size and centring on both track lines.",
+        "Long titles now truncate at the same width on both lines."
+      ]
+    },
+    {
       "id": "reflection-follows-speed",
       "date": "2026-12-09",
       "version": "0.15.28",
