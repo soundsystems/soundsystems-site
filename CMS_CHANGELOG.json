@@ -3,6 +3,23 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-independent-decks",
+      "date": "2026-12-08",
+      "version": "0.14.0",
+      "kind": "release",
+      "title": "Independent decks, instant doubles and a playlist",
+      "summary": "The two records on the home page are now **deck A** and **deck B**, each with its own song, play button and platter.",
+      "changes": [
+        "Scratch or hold **deck A** (top record) or **deck B** (bottom record) while the other keeps playing. The platters are no longer mirrored.",
+        "Each deck has its own **play button** with the turntable wind up and wind down. **Space** plays or pauses the deck you touched last, deck A until you touch B.",
+        "The **jump buttons** nudge the last touched deck forward or back by a beat fraction, to beat match.",
+        "On load, deck A gets the first song of the shuffle and deck B the next one, cued and not playing.",
+        "New **instant doubles** buttons copy one deck onto the other (same song, position and speed), a to b or b to a.",
+        "New **playlist button** opens a dialog with the shuffled queue. Drag a song by its grip, or use the arrow keys, to change what plays next, and load any song onto deck A or B. When a song ends, the deck plays the next one in the queue.",
+        "The **crossfader** starts in the middle with both decks open. **Pitch link** (the chain) now only links the two pitch faders and is off by default. **Resync** became a **sync button**: the same song snaps onto the other deck, a different song gets a tempo match."
+      ]
+    },
+    {
       "id": "2026-12-08-keyword-emphasis",
       "date": "2026-12-08",
       "version": "0.13.1",

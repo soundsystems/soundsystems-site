@@ -5,9 +5,9 @@
 // forward, backward and stand still like a platter under a needle:
 //   - the scratch deck loops one synthesized turn of "record" (a vocal-ish
 //     "ahh" stab and an "ohh" over a quiet bed), generated in code below;
-//   - the track node plays one decoded track (see player.ts) with two voices:
-//     deck A and deck B (an "instant double" of the same track), each with its
-//     own platter, mixed by an equal-power crossfader.
+//   - the track node plays decoded tracks (see player.ts) with two voices:
+//     deck A and deck B, each with its own track, platter and playhead, mixed
+//     by the crossfader. "Instant doubles" copies one deck onto the other.
 // One revolution is one second and eight tenths, the same as the player's
 // 33 1/3 rpm clock, so rate = degrees per second / 200.
 //
@@ -16,10 +16,12 @@
 export { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 
-// One processor type. A node plays one buffer with one or two voices (two
-// playheads over the same memory: the track node uses voice 0 for deck A and
-// voice 1 for deck B, the "instant double", so the decoded track is held once).
-// Each voice has its own signed, slewed rate and its own stereo output.
+// One processor type. A node plays one or two voices, each with its own
+// buffer, playhead, signed slewed rate and stereo output. The track node uses
+// voice 0 for deck A and voice 1 for deck B: independent decks that can hold
+// different tracks. "Instant doubles" (`double`) hands one voice's buffer
+// reference, playhead and speed to the other inside the audio thread, so the
+// copy is sample exact and the decoded track is held once.
 const WORKLET = `
 class Deck extends AudioWorkletProcessor {
   static get parameterDescriptors() {
@@ -33,78 +35,84 @@ class Deck extends AudioWorkletProcessor {
     const po = (opts && opts.processorOptions) || {}
     this.nv = po.voices === 2 ? 2 : 1
     this.v = []
-    for (let i = 0; i < this.nv; i++) this.v.push({ pos: 0, r: 0, ended: false })
-    this.buf = null
-    this.len = 0
-    this.sr = 22050
-    this.scale = 1
-    this.loop = false
+    for (let i = 0; i < this.nv; i++) {
+      this.v.push({ pos: 0, r: 0, ended: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false })
+    }
     this.blocks = 0
     this.port.onmessage = (e) => {
       const d = e.data
+      const one = this.v[d.voice || 0]
       if (d.load) {
-        this.buf = d.load
-        this.len = d.load.length
-        this.sr = d.sr
-        this.scale = d.load instanceof Int16Array ? 1 / 32768 : 1
-        this.loop = !!d.loop
-        for (const v of this.v) {
-          v.pos = d.start || 0
-          v.ended = false
-        }
+        if (!one) return
+        one.buf = d.load
+        one.len = d.load.length
+        one.sr = d.sr
+        one.scale = d.load instanceof Int16Array ? 1 / 32768 : 1
+        one.loop = !!d.loop
+        one.pos = Math.max(0, Math.min(one.len - 1, (d.start || 0) * d.sr))
+        one.r = 0
+        one.ended = false
       } else if (d.unload) {
-        this.buf = null
-        this.len = 0
+        if (!one) return
+        one.buf = null
+        one.len = 0
       } else if (d.seek !== undefined) {
-        const p = Math.max(0, Math.min(this.len - 1, d.seek * this.sr))
         for (let i = 0; i < this.nv; i++) {
           if (d.voice === undefined || d.voice === i) {
-            this.v[i].pos = p
-            this.v[i].ended = false
+            const v = this.v[i]
+            if (!v.len) continue
+            v.pos = Math.max(0, Math.min(v.len - 1, d.seek * v.sr))
+            v.ended = false
           }
         }
       } else if (d.skip !== undefined) {
-        const v = this.v[d.voice || 0]
-        if (v && this.len) {
-          v.pos = Math.max(0, Math.min(this.len - 1, v.pos + d.skip * this.sr))
-          v.ended = false
+        if (one && one.len) {
+          one.pos = Math.max(0, Math.min(one.len - 1, one.pos + d.skip * one.sr))
+          one.ended = false
         }
-      } else if (d.sync) {
-        // Copy voice 0's playhead and speed to voice 1, sample exact.
-        if (this.nv === 2) {
-          this.v[1].pos = this.v[0].pos
-          this.v[1].r = this.v[0].r
-          this.v[1].ended = this.v[0].ended
+      } else if (d.double) {
+        // Instant doubles: voice "to" takes voice "from" 's buffer, playhead and speed.
+        const f = this.v[d.double.from]
+        const t = this.v[d.double.to]
+        if (f && t && f !== t && f.buf) {
+          t.buf = f.buf
+          t.len = f.len
+          t.sr = f.sr
+          t.scale = f.scale
+          t.loop = f.loop
+          t.pos = f.pos
+          t.r = f.r
+          t.ended = f.ended
         }
       }
     }
   }
-  at(i) {
-    const n = this.len
-    if (this.loop) {
+  at(v, i) {
+    const n = v.len
+    if (v.loop) {
       i = ((i % n) + n) % n
     } else if (i < 0 || i >= n) {
       return 0
     }
-    return this.buf[i] * this.scale
+    return v.buf[i] * v.scale
   }
-  render(v, target, L, R, primary) {
+  render(v, vi, target, L, R) {
     const n = L.length
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
-    const step = this.sr / sampleRate
-    const len = this.len
+    const step = v.sr / sampleRate
+    const len = v.len
     for (let i = 0; i < n; i++) {
       v.r += (target - v.r) * k
       const r = v.r
       let p = v.pos + r * step
-      if (this.loop) {
+      if (v.loop) {
         if (p >= len) p -= len
         else if (p < 0) p += len
       } else if (p >= len - 1) {
         p = len - 1
         if (!v.ended && target > 0) {
           v.ended = true
-          if (primary) this.port.postMessage({ ended: true })
+          this.port.postMessage({ ended: true, voice: vi })
         }
       } else if (p < 0) {
         p = 0
@@ -112,10 +120,10 @@ class Deck extends AudioWorkletProcessor {
       v.pos = p
       const i0 = Math.floor(p)
       const f = p - i0
-      const y0 = this.at(i0 - 1)
-      const y1 = this.at(i0)
-      const y2 = this.at(i0 + 1)
-      const y3 = this.at(i0 + 2)
+      const y0 = this.at(v, i0 - 1)
+      const y1 = this.at(v, i0)
+      const y2 = this.at(v, i0 + 1)
+      const y3 = this.at(v, i0 + 2)
       const c1 = 0.5 * (y2 - y0)
       const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3
       const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
@@ -127,21 +135,24 @@ class Deck extends AudioWorkletProcessor {
     }
   }
   process(_inputs, outputs, params) {
+    let any = false
     for (let vi = 0; vi < this.nv; vi++) {
       const out = outputs[vi]
       if (!out || !out[0]) continue
       const L = out[0]
       const R = out[1] || L
-      if (!this.buf) {
+      const v = this.v[vi]
+      if (!v.buf) {
         L.fill(0)
         if (R !== L) R.fill(0)
         continue
       }
+      any = true
       const target = vi === 0 ? params.rate[0] : params.rateB[0]
-      this.render(this.v[vi], target, L, R, vi === 0)
+      this.render(v, vi, target, L, R)
     }
-    if (this.buf && ++this.blocks % 8 === 0) {
-      this.port.postMessage({ t: this.v.map((v) => v.pos / this.sr) })
+    if (any && ++this.blocks % 8 === 0) {
+      this.port.postMessage({ t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)) })
     }
     return true
   }
@@ -313,16 +324,18 @@ export type Engine = {
   /** Feed one platter frame. omega in deg/s. */
   frame(f: { omega: number; held: boolean; driven: boolean; dt: number }, deck?: DeckId): void
   blip(): void
-  hasTrack(): boolean
-  /** Load a mono Int16 sample; both decks get it (deck B is an instant double). */
-  loadTrack(samples: Int16Array, sampleRate: number): void
-  unloadTrack(): void
-  /** Seek one deck, or both when deck is omitted. */
-  seekTrack(seconds: number, deck?: DeckId): void
+  /** A track is loaded on this deck (either deck when omitted). */
+  hasTrack(deck?: DeckId): boolean
+  /** Load a mono Int16 sample onto one deck, cued at 0. */
+  loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number): void
+  unloadTrack(deck: DeckId): void
+  /** Seek one deck. */
+  seekTrack(seconds: number, deck: DeckId): void
   /** Jump a deck's playhead by seconds (negative = back). */
   skip(deck: DeckId, seconds: number): void
-  /** Snap deck B's playhead and speed to deck A's, sample exact. */
-  resync(): void
+  /** Instant doubles: deck "to" takes deck "from" 's track, playhead and
+   * speed, sample exact (the decoded track is shared, not copied). */
+  double(from: DeckId, to: DeckId): void
   /** Master FX after the crossfader. wet 0..1 (0 = bypass); seconds = step
    * length in time (beats x 60 / tempo): reverb decay (RT60) or flanger LFO period.
    * Clamped so the extremes stay musical: flanger period 1/16 s to 64 s (LFO
@@ -334,12 +347,13 @@ export type Engine = {
   /** iOS background: send the output through a media element instead of
    * straight to the speakers (only when a stream destination was given). */
   setBackgroundRoute(on: boolean): void
-  /** Crossfader, 0 = all A, 1 = all B (equal power). */
+  /** Crossfader, 0 = all A, 0.5 = both decks open, 1 = all B. */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
-  onTrackEnded(cb: () => void): void
+  /** A deck reached the end of its track while playing. */
+  onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
-  trackDuration(): number
+  trackDuration(deck?: DeckId): number
   destroy(): void
 }
 
@@ -355,7 +369,7 @@ export const createEngine = async (
   }
 
   const scratch = new AudioWorkletNode(ctx, "deck", { numberOfInputs: 0, outputChannelCount: [2] })
-  // One node, two voices over the same decoded track: deck A and deck B.
+  // One node, two voices (deck A and deck B), each with its own track.
   const track = new AudioWorkletNode(ctx, "deck", {
     numberOfInputs: 0,
     numberOfOutputs: 2,
@@ -489,22 +503,30 @@ export const createEngine = async (
   const rateA = track.parameters.get("rate")!
   const rateB = track.parameters.get("rateB")!
   let blipUntil = 0
-  let trackLoaded = false
-  let trackLen = 0
+  const loaded = { a: false, b: false }
+  const trackLen = { a: 0, b: 0 }
   const pos = { a: 0, b: 0 }
-  let endedCb: (() => void) | null = null
+  let endedCb: ((deck: DeckId) => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number[]; ended?: boolean }
+    const d = e.data as { t?: number[]; ended?: boolean; voice?: number }
     if (d.t) {
-      pos.a = d.t[0]
-      pos.b = d.t[1] ?? d.t[0]
+      pos.a = d.t[0] ?? 0
+      pos.b = d.t[1] ?? 0
     }
-    if (d.ended) endedCb?.()
+    if (d.ended) endedCb?.(d.voice === 1 ? "b" : "a")
   }
 
-  // Equal-power crossfader.
-  let xf = 0
-  const xg = () => ({ a: Math.cos((xf * Math.PI) / 2), b: Math.sin((xf * Math.PI) / 2) })
+  // Crossfader. Both decks are open at the centre (each a little under full
+  // level so two tracks together don't clip), so a second deck is audible
+  // from the start; sliding to a side brings that deck to full and fades the
+  // other out with an equal-power curve.
+  let xf = 0.5
+  const xg = () => {
+    const t = Math.abs(xf - 0.5) * 2 // 0 at the centre, 1 at an end
+    const lead = 1 - 0.2 * (1 - t)
+    const other = 0.8 * Math.cos((t * Math.PI) / 2)
+    return xf <= 0.5 ? { a: lead, b: other } : { a: other, b: lead }
+  }
 
   // Smoothed values (per-frame, in JS) feeding the audio params.
   const rS = { a: 0, b: 0 }
@@ -533,7 +555,7 @@ export const createEngine = async (
         }
       }
       // Smooth the measured speed: pointer events arrive unevenly.
-      const tau = trackLoaded ? 0.018 : 0.03
+      const tau = loaded[deck] ? 0.018 : 0.03
       let r = rS[deck] + (omega / DEG_PER_SEC_AT_1X - rS[deck]) * (1 - Math.exp(-dt / tau))
       if (Math.abs(r) < 0.0005) r = 0
       rS[deck] = r
@@ -541,12 +563,12 @@ export const createEngine = async (
       active[deck] = held || driven
       const blipping = ctx.currentTime < blipUntil
       if (deck === "b") {
-        // Deck B only plays the track (it is hidden until there is a playlist).
-        rateB.value = trackLoaded ? r : 0
+        // Deck B only plays tracks (its platter is hidden until there is a playlist).
+        rateB.value = loaded.b ? r : 0
         return
       }
       const speed = speedOf.a
-      if (trackLoaded) {
+      if (loaded.a) {
         rateA.value = r
         if (!blipping) scratchRate.value = 0
       } else {
@@ -555,23 +577,25 @@ export const createEngine = async (
       }
       const k = 1 - Math.exp(-dt / 0.035)
       // Idle spin is silent; only a hand or a coasting fling makes noise.
-      const synthTarget = !trackLoaded && (held || driven) ? Math.min(1, speed / 0.6) ** 0.7 : 0
+      const synthTarget = !loaded.a && (held || driven) ? Math.min(1, speed / 0.6) ** 0.7 : 0
       sGain += (synthTarget - sGain) * k
       if (!blipping) scratchGain.gain.value = sGain
+      const any = loaded.a || loaded.b
       const g = xg()
-      gainA.gain.value = trackLoaded ? g.a : 0
-      gainB.gain.value = trackLoaded ? g.b : 0
+      gainA.gain.value = loaded.a ? g.a : 0
+      gainB.gain.value = loaded.b ? g.b : 0
       // Surface noise and brightness follow whichever deck is being worked.
-      const g2 = trackLoaded ? g : { a: 1, b: 0 }
-      const work = Math.max(active.a ? speed * g2.a : 0, active.b ? speedOf.b * g2.b : 0)
-      const anyActive = (active.a && g2.a > 0.05) || (active.b && g2.b > 0.05)
-      const noiseTarget = anyActive ? Math.min(1, work / 3) * (trackLoaded ? 0.1 : 0.28) : 0
+      const ga = any ? (loaded.a ? g.a : 0) : 1
+      const gb = any && loaded.b ? g.b : 0
+      const work = Math.max(active.a ? speed * ga : 0, active.b ? speedOf.b * gb : 0)
+      const anyActive = (active.a && ga > 0.05) || (active.b && gb > 0.05)
+      const noiseTarget = anyActive ? Math.min(1, work / 3) * (any ? 0.1 : 0.28) : 0
       nGain += (noiseTarget - nGain) * k
       noiseGain.gain.value = nGain
-      const bright = trackLoaded ? Math.max(speed * g2.a, speedOf.b * g2.b) : speed
+      const bright = any ? Math.max(speed * ga, speedOf.b * gb) : speed
       const lpTarget = 2500 + Math.min(1, bright / 2.2) * 8500
       lpS += (lpTarget - lpS) * k
-      lowpass.frequency.value = trackLoaded ? Math.max(lpS, 6000) : lpS
+      lowpass.frequency.value = any ? Math.max(lpS, 6000) : lpS
       noiseFilter.frequency.value = 1500 + Math.min(1, work / 3) * 4500
     },
     blip() {
@@ -586,43 +610,41 @@ export const createEngine = async (
       scratchGain.gain.setValueAtTime(0.4, t)
       scratchGain.gain.linearRampToValueAtTime(0, t + 0.22)
     },
-    hasTrack: () => trackLoaded,
-    loadTrack(samples, sr) {
-      pos.a = 0
-      pos.b = 0
-      trackLen = samples.length / sr
-      track.port.postMessage({ load: samples, sr, loop: false, start: 0 }, [samples.buffer])
-      trackLoaded = true
+    hasTrack: (deck) => (deck ? loaded[deck] : loaded.a || loaded.b),
+    loadTrack(deck, samples, sr) {
+      pos[deck] = 0
+      trackLen[deck] = samples.length / sr
+      track.port.postMessage({ load: samples, sr, loop: false, start: 0, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
+      loaded[deck] = true
     },
-    unloadTrack() {
-      track.port.postMessage({ unload: true })
-      trackLoaded = false
-      pos.a = 0
-      pos.b = 0
-      trackLen = 0
+    unloadTrack(deck) {
+      track.port.postMessage({ unload: true, voice: deck === "b" ? 1 : 0 })
+      loaded[deck] = false
+      pos[deck] = 0
+      trackLen[deck] = 0
     },
     seekTrack(s, deck) {
-      track.port.postMessage(deck ? { seek: s, voice: deck === "b" ? 1 : 0 } : { seek: s })
-      if (!deck || deck === "a") pos.a = s
-      if (!deck || deck === "b") pos.b = s
+      track.port.postMessage({ seek: s, voice: deck === "b" ? 1 : 0 })
+      pos[deck] = s
     },
     skip(deck, seconds) {
-      if (!trackLoaded) return
+      if (!loaded[deck]) return
       track.port.postMessage({ skip: seconds, voice: deck === "b" ? 1 : 0 })
-      pos[deck] = Math.max(0, Math.min(trackLen, pos[deck] + seconds))
+      pos[deck] = Math.max(0, Math.min(trackLen[deck], pos[deck] + seconds))
     },
-    resync() {
-      if (!trackLoaded) return
-      track.port.postMessage({ sync: true })
-      pos.b = pos.a
-      rS.b = rS.a
+    double(from, to) {
+      if (!loaded[from] || from === to) return
+      track.port.postMessage({ double: { from: from === "b" ? 1 : 0, to: to === "b" ? 1 : 0 } })
+      loaded[to] = true
+      pos[to] = pos[from]
+      trackLen[to] = trackLen[from]
+      rS[to] = rS[from]
     },
     setXfade(x) {
       xf = Math.max(0, Math.min(1, x))
-      if (!trackLoaded) return
       const g = xg()
-      gainA.gain.value = g.a
-      gainB.gain.value = g.b
+      gainA.gain.value = loaded.a ? g.a : 0
+      gainB.gain.value = loaded.b ? g.b : 0
     },
     xfadeGains: xg,
     setFx({ type, wet, seconds }) {
@@ -657,7 +679,7 @@ export const createEngine = async (
     driveRates(a, b, tau) {
       bgDriven = true
       const t = ctx.currentTime
-      for (const [prm, v] of [[rateA, trackLoaded ? a : 0], [rateB, trackLoaded ? b : 0]] as const) {
+      for (const [prm, v] of [[rateA, loaded.a ? a : 0], [rateB, loaded.b ? b : 0]] as const) {
         const cur = prm.value
         prm.cancelScheduledValues(t)
         prm.setValueAtTime(cur, t)
@@ -674,7 +696,7 @@ export const createEngine = async (
       endedCb = cb
     },
     trackTime: (deck = "a") => pos[deck],
-    trackDuration: () => trackLen,
+    trackDuration: (deck = "a") => trackLen[deck],
     destroy() {
       try {
         noiseSrc.stop()

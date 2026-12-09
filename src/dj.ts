@@ -1,28 +1,27 @@
 // Two-deck controls, loaded lazily once the playlist has tracks (player.ts).
-// Deck A is the big disc, deck B the small one: the same track (an "instant
-// double", one decoded buffer, two playheads in the audio engine), each on its
-// own platter. Pitch faders change platter speed (vinyl style), the
-// crossfader mixes the decks with an equal-power curve, and the tool row jumps
-// the last touched deck by a beat fraction or snaps deck B back onto deck A.
-// Link (on by default) moves both pitch faders together and makes either disc
-// scratch both. Two FX dials (CDJ beat-FX style) drive the master FX bus.
+// Deck A is the big disc (top record), deck B the small one (bottom record):
+// two independent decks, each with its own track, platter and pitch fader.
+// Scratch or hold one while the other plays. Pitch faders change platter speed
+// (vinyl style), the crossfader mixes the decks (centre = both open), and the
+// tool row jumps the last touched deck by a beat fraction (to beat match),
+// syncs the other deck to it, or instant-doubles one deck onto the other.
+// Pitch link (off by default) moves both pitch faders together. Two FX dials
+// (CDJ beat-FX style) drive the master FX bus.
 
-import {
-  matchPlatter,
-  nudgePlatter,
-  onPlatterTouch,
-  plattersLinked,
-  setPlattersLinked,
-  type Deck
-} from "./cd-drag.ts"
+import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import {
   bpmIsManual,
   currentBpm,
-  currentTrack,
+  doubleDeck,
+  getActive,
   getPitch,
+  isPlaying,
+  currentTrack,
   onPlayerChange,
+  setActive,
   setPitch,
+  syncDeck,
   trackReady
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
@@ -55,14 +54,14 @@ const range = () => RANGES[rangeIx]
 let fxType: "reverb" | "flanger" = "reverb"
 let fxWet = 0 // percent
 let fxBeat = 5 // index into BEATS (1 beat)
-let target: Deck = "a"
-let xf = 0
+let linked = false // pitch link: moving one pitch fader moves the other
+let xf = 0.5
 let installed = false
 
 /** Seconds per jump at the current BPM and interval (pitch not included:
  * the jump is in track time, which is what stays on the beat grid). */
 export const jumpSeconds = () => {
-  const bpm = currentBpm()
+  const bpm = currentBpm(getActive())
   return bpm ? (60 / bpm) * INTERVALS[iv].v : 0
 }
 
@@ -78,8 +77,9 @@ const pctToPos = (pct: number) => Math.sign(pct) * Math.sqrt(Math.min(1, Math.ab
 /** Step length in seconds at the playing tempo (deck A, or B when the
  * crossfader is on B's side). Falls back to 120 BPM. */
 export const fxSeconds = () => {
-  const d: Deck = xf > 0.5 ? "b" : "a"
-  const bpm = (currentBpm() || 120) * (1 + getPitch(d))
+  let d: Deck = xf > 0.5 ? "b" : "a"
+  if (!isPlaying(d) && isPlaying(d === "a" ? "b" : "a")) d = d === "a" ? "b" : "a"
+  const bpm = (currentBpm(d) || 120) * (1 + getPitch(d))
   return (BEATS[fxBeat].v * 60) / bpm
 }
 const applyFx = () => getEngine()?.setFx({ type: fxType, wet: fxWet / 100, seconds: fxSeconds() })
@@ -100,12 +100,13 @@ const applyFxSoon = () => {
 const fmtPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "\u2212" : "\u00b1"}${Math.abs(p * 100).toFixed(1)}%`
 
 const sync = (force = false) => {
-  const ready = trackReady()
-  const bpm = currentBpm()
-  const t = currentTrack()
+  const target = getActive()
+  const ready = trackReady(target)
+  const bpm = currentBpm(target)
   document.querySelectorAll<HTMLElement>(".dj").forEach((root) => {
     for (const d of ["a", "b"] as const) {
       const p = getPitch(d)
+      const dbpm = currentBpm(d)
       const input = root.querySelector<HTMLInputElement>(`.dj-pitch[data-deck="${d}"]`)
       if (input && (force || document.activeElement !== input || Math.abs(posToPct(Number(input.value)) - p * 100) > 0.05)) {
         const v = String(+pctToPos(p * 100).toFixed(3))
@@ -116,7 +117,7 @@ const sync = (force = false) => {
         const text = fmtPct(p)
         if (out.textContent !== text) out.textContent = text
       }
-      if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${bpm ? `, ${(bpm * (1 + p)).toFixed(1)} BPM` : ""}`)
+      if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${dbpm ? `, ${(dbpm * (1 + p)).toFixed(1)} BPM` : ""}`)
       const chip = root.querySelector<HTMLElement>(`.dj-chip[data-deck="${d}"]`)
       if (chip) {
         chip.classList.toggle("is-target", target === d)
@@ -124,9 +125,11 @@ const sync = (force = false) => {
       }
       const bpmEl = root.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {
-        const text = bpm ? (bpm * (1 + p)).toFixed(1) : "--.-"
+        const text = dbpm ? (dbpm * (1 + p)).toFixed(1) : "--.-"
         if (bpmEl.textContent !== text) bpmEl.textContent = text
       }
+      const tempo = root.querySelector<HTMLElement>(`.dj-tempo[data-deck="${d}"]`)
+      if (tempo) tempo.title = dbpm ? `${dbpm} BPM${bpmIsManual(d) ? " (set in admin)" : " (detected)"}` : "BPM not known yet"
     }
     root.querySelector(".dj-disc")?.classList.toggle("is-target", target === "b")
     const frac = root.querySelector<HTMLElement>(".dj-frac")
@@ -147,9 +150,8 @@ const sync = (force = false) => {
     })
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
     if (link) {
-      const on = plattersLinked()
-      link.setAttribute("aria-pressed", on ? "true" : "false")
-      link.title = on ? "decks linked (tap to unlink)" : "decks unlinked (tap to link)"
+      link.setAttribute("aria-pressed", linked ? "true" : "false")
+      link.title = linked ? "pitch linked (tap to unlink)" : "pitch unlinked (tap to link)"
     }
     const rg = root.querySelector<HTMLButtonElement>(".dj-range")
     if (rg) {
@@ -173,13 +175,27 @@ const sync = (force = false) => {
       BEATS[fxBeat].label,
       `${BEATS[fxBeat].label} ${BEATS[fxBeat].v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(sec))}`
     )
+    const to = target === "a" ? "B" : "A"
+    const from = target.toUpperCase()
     const rs = root.querySelector<HTMLButtonElement>(".dj-resync")
-    if (rs) rs.disabled = !ready
-    const tempo = root.querySelector<HTMLElement>(".dj-tempo")
-    if (tempo) tempo.title = bpm ? `${bpm} BPM${bpmIsManual() ? " (set in admin)" : " (detected)"}` : "BPM not known yet"
+    if (rs) {
+      rs.disabled = !ready || !currentTrack(target === "a" ? "b" : "a")
+      const label = `Sync deck ${to} to deck ${from}`
+      if (rs.getAttribute("aria-label") !== label) rs.setAttribute("aria-label", label)
+      rs.title = `sync ${to.toLowerCase()} to ${from.toLowerCase()}`
+    }
+    for (const d of ["a", "b"] as const) {
+      const dbl = root.querySelector<HTMLButtonElement>(`.dj-double[data-from="${d}"]`)
+      if (!dbl) continue
+      const dst = d === "a" ? "B" : "A"
+      dbl.disabled = !trackReady(d)
+      const label = `Instant double: copy deck ${d.toUpperCase()} onto deck ${dst}`
+      if (dbl.getAttribute("aria-label") !== label) dbl.setAttribute("aria-label", label)
+      dbl.title = `instant double ${d} \u2192 ${dst.toLowerCase()}`
+    }
     const art = root.querySelector<HTMLImageElement>(".dj-label-art")
     if (art) {
-      const src = t?.art ?? ""
+      const src = currentTrack("b")?.art ?? ""
       if ((art.getAttribute("src") ?? "") !== src) {
         if (src) art.setAttribute("src", src)
         else art.removeAttribute("src")
@@ -218,33 +234,32 @@ const knobStep = (el: HTMLElement, dir: number, big = false) => {
 }
 
 const setLinked = (on: boolean) => {
-  setPlattersLinked(on)
-  // Re-linking: B takes A's pitch; the decks keep their current offset.
-  if (on) setPitch("b", getPitch("a"))
+  linked = on
+  // Linking: the other deck takes the touched deck's pitch.
+  if (on) setPitch(getActive() === "a" ? "b" : "a", getPitch(getActive()))
   sync()
 }
 
 const setTarget = (d: Deck) => {
-  if (target === d) return
-  target = d
+  setActive(d)
   sync()
 }
 
 const jump = (dir: 1 | -1) => {
   const eng = getEngine()
   const secs = jumpSeconds()
-  if (!eng || !trackReady() || !secs) return
+  const target = getActive()
+  if (!eng || !trackReady(target) || !secs) return
   eng.skip(target, secs * dir)
   // Turn the platter by the same amount of record, so disc and audio agree.
   nudgePlatter(target, secs * dir * DEG_PER_SEC_AT_1X)
 }
 
+// Sync: the other deck follows the last touched one. Same track: snapped onto
+// its playhead and speed. Different tracks: pitch tempo matched (needs BPMs).
 const resync = () => {
-  const eng = getEngine()
-  if (!eng || !trackReady()) return
-  setPitch("b", getPitch("a"))
-  eng.resync()
-  matchPlatter("a", "b")
+  const from = getActive()
+  syncDeck(from, from === "a" ? "b" : "a", range() / 100)
   sync()
 }
 
@@ -252,7 +267,7 @@ const setDeckPct = (d: Deck, pct: number) => {
   const r = range()
   const v = Math.max(-r, Math.min(r, Math.round(pct * 10) / 10)) / 100
   setPitch(d, v)
-  if (plattersLinked()) setPitch(d === "a" ? "b" : "a", v)
+  if (linked) setPitch(d === "a" ? "b" : "a", v)
 }
 
 const onPitchInput = (input: HTMLInputElement) => {
@@ -349,9 +364,10 @@ export const installDj = () => {
     if (el instanceof HTMLInputElement && el.classList.contains("dj-pitch")) onPitchInput(el)
     else if (el instanceof HTMLInputElement && el.classList.contains("dj-xfade")) {
       xf = Math.max(0, Math.min(1, Number(el.value) || 0))
+      if (Math.abs(xf - 0.5) < 0.03) xf = 0.5 // detent at the centre
       getEngine()?.setXfade(xf)
       applyFxSoon()
-      el.setAttribute("aria-valuetext", xf < 0.02 ? "deck A" : xf > 0.98 ? "deck B" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`)
+      el.setAttribute("aria-valuetext", xf < 0.02 ? "deck A only" : xf > 0.98 ? "deck B only" : xf === 0.5 ? "both decks" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`)
     }
   })
 
@@ -380,10 +396,10 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-chip,.dj-link,.dj-range,.dj-fx-type"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-link,.dj-range,.dj-fx-type"
     )
     if (!btn) return
-    if (btn.classList.contains("dj-link")) return setLinked(!plattersLinked())
+    if (btn.classList.contains("dj-link")) return setLinked(!linked)
     if (btn.classList.contains("dj-range")) {
       // Same pitch in the new range, clamped if it doesn't fit.
       rangeIx = 1 - rangeIx
@@ -401,7 +417,10 @@ export const installDj = () => {
       iv = (iv + 1) % INTERVALS.length
       sync()
     } else if (btn.classList.contains("dj-resync")) resync()
-    else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
+    else if (btn.classList.contains("dj-double")) {
+      doubleDeck(btn.dataset.from === "b" ? "b" : "a")
+      sync()
+    } else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
   })
 
   onPlatterTouch(setTarget)
@@ -414,7 +433,6 @@ export const installDj = () => {
     applyFxSoon()
     sync()
   })
-  setLinked(true)
   getEngine()?.setXfade(xf)
   applyFx()
   sync(true)

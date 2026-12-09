@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T19:05:05-06:00" -->
+
+### Changes
+
+- the decks are now separate. the top record is **deck a**, the bottom one is **deck b**: scratch or hold one while the other keeps playing. each has its own **play button**, so you can start, stop and beat match them one at a time.
+- the **jump buttons** and **space** now work on whichever deck you touched last, so you can nudge a track forward or back to line up the beats. space plays or pauses that deck, deck a until you touch b.
+- the decks no longer start as copies. deck a gets the first song and deck b gets the next one, cued and waiting. press play on either.
+- new **instant doubles** buttons: copy one deck onto the other, same song, same spot, same speed. one goes a to b, the other b to a.
+- new **playlist button** next to the play controls. it opens the queue: drag a song by its grip, or focus the grip and use the arrow keys, to change what plays next, and load any song onto a or b. when a song ends, that deck plays the next one in the queue.
+- the **crossfader** now starts in the middle with both decks open. the **link** button now only links the two **pitch faders**, and it starts off. **resync** is now a sync button: same song, it snaps onto the other deck's spot; different songs, it matches the tempo.
+
 ## 0.13.1 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T18:36:50-06:00" -->
 

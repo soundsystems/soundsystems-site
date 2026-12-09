@@ -1,9 +1,17 @@
-// Serato-style playlist for the home disc. The platter drives the playhead:
-// one revolution is 1.8s of audio (33 1/3 rpm), forward and backward. The
-// playlist comes from /api/playlist (managed at /admin); when it is empty the
-// player UI stays hidden and only the scratch sound is available.
+// Serato-style playlist with two independent decks. Deck A is the top record
+// (the disc), deck B the bottom (the vinyl). Each has its own track, play /
+// pause, pitch and platter: scratch one while the other plays. The platter
+// drives the playhead: one revolution is 1.8s of audio (33 1/3 rpm), forward
+// and backward. The playlist comes from /api/playlist (managed at /admin);
+// when it is empty the player UI stays hidden and only the scratch sound is
+// available.
+//
+// Queue: the shuffled session order is deck A, deck B, then "up next". When a
+// deck's track ends it plays the next track in up next (the one it finished
+// goes to the back, so the list keeps cycling). The playlist dialog
+// (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { setTransport, type Deck } from "./cd-drag.ts"
+import { matchPlatter, setTransport, type Deck } from "./cd-drag.ts"
 import {
   getEngine,
   isSoundOn,
@@ -14,18 +22,27 @@ import {
   unlockAudio
 } from "./sound.ts"
 
-type Track = { id: string; title: string; url: string; art?: string | null; bpm?: number | null }
+export type Track = { id: string; title: string; url: string; art?: string | null; bpm?: number | null }
 type Mode = "idle" | "playing" | "paused"
+type DeckState = {
+  track: Track | null
+  loadedId: string | null
+  mode: Mode
+  loading: boolean
+  failed: boolean
+  seq: number
+  /** Played since this track was loaded (else it is cued at the start). */
+  started: boolean
+}
 
 const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
 
-let tracks: Track[] = []
-let index = 0
-let loadedId: string | null = null
-let mode: Mode = "idle"
-let loading = false
-let failed = false
-let loadSeq = 0
+const DECKS = ["a", "b"] as const
+const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
+const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false })
+const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
+let upNext: Track[] = []
+let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
 let fetched = false
 let gone = 0
 
@@ -36,27 +53,30 @@ const WIND_DOWN = { velocity: 0, rate: 2.2, decel: 170 } // 1x -> stop in about 
 // it changes the platter speed, so tempo and pitch move together.
 const pitch: Record<Deck, number> = { a: 0, b: 0 }
 
+const anyPlaying = () => decks.a.mode === "playing" || decks.b.mode === "playing"
+
 // While the page is hidden there are no animation frames, so the platter
 // model doesn't run. The audio keeps going on its own clock: hold or ramp the
 // deck rates there (the playhead lives in the audio thread either way).
 const driveHidden = () => {
   const eng = getEngine()
   if (!eng || !document.hidden) return
-  if (mode === "playing") eng.driveRates(1 + pitch.a, 1 + pitch.b, 0.12)
-  else eng.driveRates(0, 0, 0.3)
+  const rate = (d: Deck) => (decks[d].mode === "playing" ? 1 + pitch[d] : 0)
+  eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : 0.3)
 }
 
+const applyDeckTransport = (d: Deck) => {
+  const m = decks[d].mode
+  setTransport(
+    m === "playing" ? { velocity: 200 * (1 + pitch[d]), rate: SPIN_UP_RATE } : m === "paused" ? WIND_DOWN : null,
+    d
+  )
+}
 const applyTransport = () => {
   driveHidden()
-  for (const d of ["a", "b"] as const) {
-    setTransport(
-      mode === "playing"
-        ? { velocity: 200 * (1 + pitch[d]), rate: SPIN_UP_RATE }
-        : mode === "paused"
-          ? WIND_DOWN
-          : null,
-      d
-    )
+  for (const d of DECKS) {
+    if (decks[d].mode === "playing") decks[d].started = true
+    applyDeckTransport(d)
   }
 }
 
@@ -66,20 +86,27 @@ export const setPitch = (d: Deck, v: number) => {
   applyTransport()
 }
 
-// Tempo of the current track: the manual BPM from /admin, else the detected
+// Tempo of a deck's track: the manual BPM from /admin, else the detected
 // one (cached per track URL in localStorage).
 const detected = new Map<string, number>()
-export const currentBpm = (): number | null => {
-  const t = tracks[index]
+export const currentBpm = (d: Deck = active): number | null => {
+  const t = decks[d].track
   if (!t) return null
   if (typeof t.bpm === "number" && t.bpm > 0) return t.bpm
   return detected.get(t.url) ?? null
 }
-export const bpmIsManual = () => typeof tracks[index]?.bpm === "number"
-/** The current track is decoded and in the decks. */
-export const trackReady = () => !!getEngine()?.hasTrack() && loadedId === tracks[index]?.id && !loading
-export const currentTrack = () => tracks[index] ?? null
-export const isPlaying = () => mode === "playing"
+export const bpmIsManual = (d: Deck = active) => typeof decks[d].track?.bpm === "number"
+/** The deck's track is decoded and in the engine. */
+export const trackReady = (d: Deck = active) =>
+  !!getEngine()?.hasTrack(d) && decks[d].loadedId === decks[d].track?.id && !decks[d].loading
+export const currentTrack = (d: Deck = active) => decks[d].track
+export const isPlaying = (d?: Deck) => (d ? decks[d].mode === "playing" : anyPlaying())
+export const getActive = () => active
+export const setActive = (d: Deck) => {
+  if (active === d) return
+  active = d
+  syncUi()
+}
 
 type Listener = () => void
 const listeners = new Set<Listener>()
@@ -137,11 +164,13 @@ const decode = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
   return { pcm: out, sr: audio.sampleRate }
 }
 
-const loadAt = async (i: number): Promise<boolean> => {
-  const t = tracks[i]
-  const seq = ++loadSeq
-  loading = true
-  failed = false
+const loadDeck = async (d: Deck): Promise<boolean> => {
+  const st = decks[d]
+  const t = st.track
+  if (!t) return false
+  const seq = ++st.seq
+  st.loading = true
+  st.failed = false
   syncUi()
   try {
     const eng = await loadEngine()
@@ -149,63 +178,195 @@ const loadAt = async (i: number): Promise<boolean> => {
     const res = await fetch(t.url)
     if (!res.ok) throw new Error(String(res.status))
     const { pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx)
-    if (seq !== loadSeq) return false
+    if (seq !== st.seq) return false
     // Tempo first: loadTrack hands the samples over to the audio thread.
     await analyse(t, pcm, sr)
-    if (seq !== loadSeq) return false
-    eng.loadTrack(pcm, sr)
+    if (seq !== st.seq) return false
+    eng.loadTrack(d, pcm, sr)
     eng.onTrackEnded(onEnded)
-    loadedId = t.id
+    st.loadedId = t.id
+    // Cued: a loaded deck that isn't playing stands still (an unloaded one
+    // keeps the slow idle spin, which would otherwise creep the playhead).
+    if (st.mode === "idle") {
+      st.mode = "paused"
+      applyTransport()
+    }
     return true
   } catch {
-    if (seq === loadSeq) failed = true
+    if (seq === st.seq) st.failed = true
     return false
   } finally {
-    if (seq === loadSeq) loading = false
+    if (seq === st.seq) st.loading = false
     syncUi()
   }
 }
 
+/** Decode whatever deck is missing its track (the requested one first). */
+const ensureLoaded = async (d: Deck): Promise<boolean> => {
+  const ok = decks[d].loadedId === decks[d].track?.id && !!getEngine()?.hasTrack(d) ? true : await loadDeck(d)
+  const o = other(d)
+  if (ok && decks[o].track && !decks[o].loading && decks[o].loadedId !== decks[o].track.id) void loadDeck(o)
+  return ok
+}
+
 // Warm the HTTP cache with the next track; nothing is kept in memory.
+let warmed = ""
 const prefetchNext = () => {
-  if (tracks.length < 2) return
-  const next = tracks[(index + 1) % tracks.length]
+  const next = upNext[0]
+  if (!next || warmed === next.id) return
+  warmed = next.id
   void fetch(next.url, { priority: "low" } as RequestInit)
     .then((r) => r.blob())
     .catch(() => {})
 }
 
-const startAt = async (i: number) => {
-  index = i
+// ---- queue -----------------------------------------------------------------
+
+/** Put track t on deck d. The track it replaces goes back into up next at
+ * `back` ("front" | "end" | the index t came from), unless it is still on the
+ * other deck. */
+const assign = (d: Deck, t: Track, back: "front" | "end" | "swap") => {
+  const idx = upNext.findIndex((x) => x.id === t.id)
+  if (idx >= 0) upNext.splice(idx, 1)
+  const old = decks[d].track
+  decks[d].track = t
+  decks[d].failed = false
+  if (!old || old.id !== t.id) decks[d].started = false
+  if (old && old.id !== t.id && old.id !== decks[other(d)].track?.id && !upNext.some((x) => x.id === old.id)) {
+    const at = back === "front" ? 0 : back === "end" ? upNext.length : Math.max(0, idx)
+    upNext.splice(at, 0, old)
+  }
+}
+
+const afterAssign = (d: Deck) => {
   const eng = getEngine()
-  if (eng?.hasTrack() && loadedId === tracks[i].id) {
-    mode = "playing"
+  if (!eng) {
+    syncUi()
+    return
+  }
+  // Engine is up (a gesture already happened): decode now, cued.
+  void loadDeck(d).then(() => prefetchNext())
+  applyTransport()
+  syncUi()
+}
+
+/** Next track in the queue onto deck d (the one it had goes to the back). */
+const advance = (d: Deck, dir: 1 | -1, play: boolean) => {
+  if (!upNext.length) {
+    // Nothing else to play: start this one over.
+    getEngine()?.seekTrack(0, d)
+    if (play) decks[d].mode = "playing"
     applyTransport()
     syncUi()
     return
   }
-  syncUi()
-  const ok = await loadAt(i)
-  if (!ok) {
-    if (mode === "playing") {
-      mode = "paused"
+  const t = dir === 1 ? upNext[0]! : upNext[upNext.length - 1]!
+  assign(d, t, dir === 1 ? "end" : "front")
+  if (play) decks[d].mode = "playing"
+  void (async () => {
+    const ok = await loadDeck(d)
+    if (!ok && decks[d].mode === "playing" && decks[d].track?.id !== decks[d].loadedId) {
+      decks[d].mode = "paused"
       applyTransport()
+      syncUi()
     }
-    syncUi()
-    return
-  }
-  mode = "playing"
+    if (ok) prefetchNext()
+  })()
   applyTransport()
   syncUi()
-  prefetchNext()
 }
 
-const onEnded = () => {
-  if (tracks.length < 2) {
-    getEngine()?.seekTrack(0)
-    return
+const onEnded = (d: Deck) => {
+  if (decks[d].mode !== "playing") return
+  advance(d, 1, true)
+}
+
+export type QueueView = {
+  a: Track | null
+  b: Track | null
+  /** What each deck is doing: "playing", "paused" or "cued" (loaded, not started). */
+  state: Record<Deck, "playing" | "paused" | "cued">
+  next: Track[]
+}
+export const getQueue = (): QueueView => ({
+  a: decks.a.track,
+  b: decks.b.track,
+  state: {
+    a: decks.a.mode === "playing" ? "playing" : decks.a.started ? "paused" : "cued",
+    b: decks.b.mode === "playing" ? "playing" : decks.b.started ? "paused" : "cued"
+  },
+  next: upNext.slice()
+})
+
+/** Move an up-next row (queue.ts drag and keyboard reorder). */
+export const moveNext = (from: number, to: number) => {
+  if (from === to || from < 0 || to < 0 || from >= upNext.length || to >= upNext.length) return
+  const [t] = upNext.splice(from, 1)
+  upNext.splice(to, 0, t!)
+  warmed = ""
+  prefetchNext()
+  syncUi()
+}
+
+/** Load an up-next track onto a deck. A deck that was playing keeps playing
+ * the new track; otherwise it is cued at the start. */
+export const loadToDeck = (id: string, d: Deck) => {
+  const t = upNext.find((x) => x.id === id)
+  if (!t) return
+  assign(d, t, "swap")
+  active = d
+  afterAssign(d)
+}
+
+/** Instant doubles: copy deck `from` (track, position, speed, pitch and
+ * transport) onto deck `to`, locked together from this moment. */
+export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
+  const eng = getEngine()
+  const src = decks[from]
+  if (!eng || !src.track || !trackReady(from)) return
+  assign(to, src.track, "front")
+  decks[to].loadedId = src.loadedId
+  decks[to].mode = src.mode === "idle" ? "paused" : src.mode
+  decks[to].started = src.started
+  decks[to].failed = false
+  decks[to].seq++
+  decks[to].loading = false
+  pitch[to] = pitch[from]
+  eng.double(from, to)
+  matchPlatter(from, to)
+  applyTransport()
+  syncUi()
+}
+
+/** Sync deck `to` to deck `from`: the same track snaps onto the playhead and
+ * speed; a different one is tempo matched by pitch (within `limit`, the
+ * fader range) when both BPMs are known. */
+export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
+  const src = decks[from]
+  const dst = decks[to]
+  if (!src.track || !dst.track) return false
+  if (src.track.id === dst.track.id) {
+    if (!trackReady(from) || !trackReady(to)) return false
+    getEngine()?.double(from, to)
+    matchPlatter(from, to)
+    pitch[to] = pitch[from]
+    dst.mode = src.mode === "idle" ? "paused" : src.mode
+    applyTransport()
+    syncUi()
+    return true
   }
-  void startAt((index + 1) % tracks.length)
+  const bf = currentBpm(from)
+  const bt = currentBpm(to)
+  if (!bf || !bt) return false
+  // Match tempo, or half / double time when that fits the fader range better.
+  const ratio = (bf * (1 + pitch[from])) / bt
+  const want = [ratio, ratio * 2, ratio / 2]
+    .map((r) => r - 1)
+    .sort((x, y) => Math.abs(x) - Math.abs(y))
+    .find((x) => Math.abs(x) <= limit)
+  setPitch(to, want ?? Math.max(-limit, Math.min(limit, ratio - 1)))
+  syncUi()
+  return true
 }
 
 const gesture = () => {
@@ -216,38 +377,58 @@ const gesture = () => {
   void getEngine()?.ctx.resume().catch(() => {})
 }
 
-const onPlay = () => {
-  if (loading || !tracks.length) return
-  if (mode === "playing") {
-    mode = "paused"
+export const playDeck = (d: Deck) => {
+  const st = decks[d]
+  if (st.loading || !st.track) return
+  active = d
+  if (st.mode === "playing") {
+    st.mode = "paused"
     applyTransport()
     syncUi()
     return
   }
   gesture()
-  if (getEngine()?.hasTrack() && loadedId === tracks[index].id) {
-    mode = "playing"
+  const go = async () => {
+    const ok = await ensureLoaded(d)
+    if (!ok) {
+      syncUi()
+      return
+    }
+    st.mode = "playing"
     applyTransport()
     syncUi()
+    prefetchNext()
+  }
+  if (getEngine()?.hasTrack(d) && st.loadedId === st.track.id) {
+    st.mode = "playing"
+    applyTransport()
+    syncUi()
+    const o = other(d)
+    if (decks[o].track && decks[o].loadedId !== decks[o].track.id && !decks[o].loading) void loadDeck(o)
     return
   }
-  void startAt(index)
+  void go()
 }
 
-const onStep = (d: number) => {
-  if (loading || !tracks.length) return
+const onPlay = () => playDeck(active)
+
+const onStep = (d: Deck, dir: 1 | -1) => {
+  const st = decks[d]
+  if (st.loading || !st.track) return
+  active = d
   gesture()
-  mode = mode === "idle" ? "playing" : mode
-  void startAt((index + d + tracks.length) % tracks.length)
+  advance(d, dir, true)
 }
 
-// Media Session: lock screen / notification / hardware keys.
+// Media Session: lock screen / notification / hardware keys. They follow the
+// active deck, or whichever deck is playing.
 type MS = MediaSession & { setPositionState?: unknown }
 let msTrack = ""
+const mediaDeck = (): Deck => (decks[active].mode === "playing" ? active : decks[other(active)].mode === "playing" ? other(active) : active)
 const syncMediaSession = () => {
   const ms = (navigator as Navigator & { mediaSession?: MS }).mediaSession
   if (!ms) return
-  const t = tracks[index]
+  const t = decks[mediaDeck()].track
   if (t && msTrack !== t.id + (t.art ?? "")) {
     msTrack = t.id + (t.art ?? "")
     try {
@@ -259,7 +440,7 @@ const syncMediaSession = () => {
       })
     } catch {}
   }
-  ms.playbackState = mode === "playing" ? "playing" : mode === "paused" ? "paused" : "none"
+  ms.playbackState = anyPlaying() ? "playing" : decks.a.mode === "paused" || decks.b.mode === "paused" ? "paused" : "none"
 }
 const installMediaSession = () => {
   const ms = (navigator as Navigator & { mediaSession?: MS }).mediaSession
@@ -270,19 +451,29 @@ const installMediaSession = () => {
     } catch {}
   }
   on("play", () => {
-    if (mode !== "playing") onPlay()
+    if (!anyPlaying()) onPlay()
   })
   on("pause", () => {
-    if (mode === "playing") onPlay()
+    for (const d of DECKS) if (decks[d].mode === "playing") playDeck(d)
   })
-  on("previoustrack", () => onStep(-1))
-  on("nexttrack", () => onStep(1))
+  on("previoustrack", () => onStep(mediaDeck(), -1))
+  on("nexttrack", () => onStep(mediaDeck(), 1))
+}
+
+const trackLabel = (d: Deck) => {
+  const st = decks[d]
+  const t = st.track
+  if (!t) return ""
+  return st.failed ? "couldn't load that one, try again" : st.loading ? `loading ${t.title}` : t.title
 }
 
 let djLoaded = false
+const setLabel = (el: Element | null, label: string) => {
+  if (el && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label)
+}
 const syncUi = () => {
   syncMediaSession()
-  const has = tracks.length > 0
+  const has = !!(decks.a.track || decks.b.track)
   document.querySelectorAll<HTMLElement>(".dj").forEach((el) => {
     if (el.hidden !== !has) el.hidden = !has
   })
@@ -295,25 +486,29 @@ const syncUi = () => {
   }
   document.querySelectorAll<HTMLElement>(".cd-player").forEach((root) => {
     if (root.hidden !== !has) root.hidden = !has
-    const play = root.querySelector<HTMLButtonElement>(".cd-play")
-    if (play) {
-      const playing = mode === "playing"
-      play.classList.toggle("is-playing", playing)
-      const label = playing ? "Pause" : "Play"
-      if (play.getAttribute("aria-label") !== label) play.setAttribute("aria-label", label)
-      play.toggleAttribute("aria-busy", loading)
-      play.classList.toggle("is-loading", loading)
-    }
-    root.querySelectorAll<HTMLButtonElement>(".cd-prev,.cd-next").forEach((b) => {
-      b.disabled = tracks.length < 2
-    })
   })
-  document.querySelectorAll<HTMLElement>(".cd-track").forEach((el) => {
-    el.hidden = !has
-    if (!has) return
-    const t = tracks[index]
-    const text = failed ? "couldn't load that one, try again" : loading ? `loading ${t.title}` : t.title
-    const label = el.querySelector<HTMLElement>(".cd-track-title")
+  document.querySelectorAll<HTMLButtonElement>(".cd-play,.deck-play").forEach((play) => {
+    const d: Deck = play.dataset.deck === "b" ? "b" : "a"
+    const st = decks[d]
+    const playing = st.mode === "playing"
+    play.classList.toggle("is-playing", playing)
+    setLabel(play, `${playing ? "Pause" : "Play"} deck ${d.toUpperCase()}`)
+    play.toggleAttribute("aria-busy", st.loading)
+    play.classList.toggle("is-loading", st.loading)
+  })
+  document.querySelectorAll<HTMLButtonElement>(".cd-prev,.cd-next,.deck-next").forEach((b) => {
+    const d: Deck = b.dataset.deck === "b" ? "b" : "a"
+    b.disabled = !upNext.length
+    const prev = b.classList.contains("cd-prev")
+    setLabel(b, `${prev ? "Previous" : "Next"} track on deck ${d.toUpperCase()}`)
+  })
+  document.querySelectorAll<HTMLElement>(".cd-track,.dj-track").forEach((el) => {
+    const d: Deck = el.dataset.deck === "b" ? "b" : "a"
+    const t = decks[d].track
+    el.hidden = !t
+    if (!t) return
+    const text = trackLabel(d)
+    const label = el.querySelector<HTMLElement>(".cd-track-title,.dj-track-title")
     if (label && label.textContent !== text) label.textContent = text
     const art = el.querySelector<HTMLImageElement>(".cd-track-art")
     if (art) {
@@ -324,6 +519,9 @@ const syncUi = () => {
       }
       art.hidden = !src
     }
+  })
+  document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
+    b.disabled = !has
   })
   listeners.forEach((fn) => fn())
 }
@@ -346,11 +544,21 @@ const loadPlaylist = async () => {
     if (!res.ok) return
     const data = (await res.json()) as { tracks?: Track[] }
     // Public player only: shuffle once per page load (client side, after the
-    // fetch), so a different song starts on deck A each visit. Deck B is an
-    // instant double of whatever deck A loads. /admin reads its own copy and
-    // keeps the canonical order.
-    tracks = shuffle((data.tracks ?? []).filter((t) => t && typeof t.url === "string" && typeof t.title === "string"))
-    index = 0
+    // fetch), so a different song starts on deck A each visit. Deck A gets the
+    // first track of the shuffle, deck B the second (cued, not playing), and
+    // the rest is the up-next queue. /admin reads its own copy and keeps the
+    // canonical order.
+    const seen = new Set<string>()
+    const list = shuffle(
+      (data.tracks ?? []).filter((t) => {
+        if (!t || typeof t.url !== "string" || typeof t.title !== "string" || seen.has(t.id)) return false
+        seen.add(t.id)
+        return true
+      })
+    )
+    decks.a.track = list[0] ?? null
+    decks.b.track = list[1] ?? list[0] ?? null
+    upNext = list.slice(2)
     syncUi()
   } catch {}
 }
@@ -386,29 +594,37 @@ const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(SPACE_OWN_MEANING) !== null
 
 export const installPlayer = () => {
-  setKeepRunning(() => mode === "playing")
+  setKeepRunning(anyPlaying)
   installMediaSession()
   document.addEventListener("visibilitychange", driveHidden)
   onSoundChange(syncUi)
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    if (el?.closest(".cd-play")) onPlay()
-    else if (el?.closest(".cd-next")) onStep(1)
-    else if (el?.closest(".cd-prev")) onStep(-1)
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue")
+    if (!btn) return
+    if (btn.matches(".cd-queue")) {
+      // The playlist dialog loads on first use, like the decks.
+      void import("./queue.ts").then((m) => m.openQueue(btn)).catch(() => {})
+      return
+    }
+    const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+    if (btn.matches(".cd-play,.deck-play")) playDeck(d)
+    else onStep(d, btn.matches(".cd-prev") ? -1 : 1)
   })
 
-  // Space toggles play/pause (same turntable wind up/down as the play button)
+  // Space toggles play/pause on the last touched deck (deck A until one is
+  // touched), with the same turntable wind up/down as the play buttons,
   // unless the focused element gives Space its own meaning: typing fields,
   // buttons (including the main record, which flips on Space, and the play
-  // button itself, so it never fires twice), links, sliders and so on.
+  // buttons themselves, so it never fires twice), links, sliders and so on.
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" && e.key !== " ") return
     if (e.defaultPrevented || e.repeat || e.isComposing) return
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
     if (spaceHasOwnMeaning(e.target) || spaceHasOwnMeaning(document.activeElement)) return
     const player = document.querySelector<HTMLElement>(".cd-player")
-    if (!player || player.hidden || !tracks.length) return
+    if (!player || player.hidden || !decks[active].track) return
     e.preventDefault()
     onPlay()
   })
@@ -419,12 +635,12 @@ export const installPlayer = () => {
       gone = 0
       void loadPlaylist()
       syncUi()
-    } else if (mode === "playing" && !gone) {
+    } else if (anyPlaying() && !gone) {
       // The controls left with a route change: don't keep playing unseen.
       gone = window.setTimeout(() => {
         gone = 0
-        if (!document.querySelector(".cd-player") && mode === "playing") {
-          mode = "paused"
+        if (!document.querySelector(".cd-player") && anyPlaying()) {
+          for (const d of DECKS) if (decks[d].mode === "playing") decks[d].mode = "paused"
           applyTransport()
         }
       }, 400)
