@@ -11,7 +11,7 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { matchPlatter, setTransport, type Deck } from "./cd-drag.ts"
+import { isWorked, matchPlatter, onPlatterWork, setTransport, type Deck } from "./cd-drag.ts"
 import {
   getEngine,
   isSoundOn,
@@ -52,7 +52,9 @@ let gone = 0
 // stop of 3.5 s. Starting up takes half as long as stopping. Persisted in
 // localStorage, per deck.
 const BRAKE_KEY = "ss.brake"
-export const BRAKE_DEFAULT = 0.53
+// Exactly the knob position where 3.5 * b^2 = 1 s, so the default wind-up
+// (rate 5.5) and wind-down (rate 2.2, decel 170) are the main 81252dd values.
+export const BRAKE_DEFAULT = Math.sqrt(1 / 3.5)
 export const BRAKE_MAX_SECONDS = 3.5
 /** Stop time in seconds for a knob position 0..1 (0 = instant). */
 export const brakeSeconds = (b: number) => (b < 0.02 ? 0 : BRAKE_MAX_SECONDS * b * b)
@@ -61,7 +63,8 @@ try {
   const saved = JSON.parse(localStorage.getItem(BRAKE_KEY) ?? "null") as Partial<Record<Deck, number>> | null
   for (const d of ["a", "b"] as const) {
     const v = saved?.[d]
-    if (typeof v === "number" && Number.isFinite(v)) brake[d] = Math.max(0, Math.min(1, v))
+    // 0.53 was the earlier default (a 0.983 s stop); treat it as the default.
+    if (typeof v === "number" && Number.isFinite(v)) brake[d] = v === 0.53 ? BRAKE_DEFAULT : Math.max(0, Math.min(1, v))
   }
 } catch {}
 const windUp = (d: Deck) => {
@@ -85,6 +88,32 @@ export const setBrake = (d: Deck, v: number) => {
 // it changes the platter speed, so tempo and pitch move together.
 const pitch: Record<Deck, number> = { a: 0, b: 0 }
 
+// Slip mode per deck (Pioneer CDJ style): while on, a hidden playhead keeps
+// running at the deck's tempo through scratching, holds, brakes and pauses,
+// and playback picks up from it when the hand lets go or play resumes.
+const slip: Record<Deck, boolean> = { a: false, b: false }
+const slipSent: Record<Deck, string> = { a: "", b: "" }
+export const getSlip = (d: Deck) => slip[d]
+export const setSlip = (d: Deck, on: boolean) => {
+  slip[d] = on
+  updateSlip()
+  listeners.forEach((fn) => fn())
+}
+const updateSlip = () => {
+  const eng = getEngine()
+  if (!eng) return
+  for (const d of DECKS) {
+    const st = decks[d]
+    const live = st.started && st.mode !== "idle"
+    const divert = live && (st.mode !== "playing" || isWorked(d))
+    const cruise = live ? 1 + pitch[d] : 0
+    const key = `${slip[d]}|${divert}|${cruise.toFixed(4)}`
+    if (key === slipSent[d]) continue
+    slipSent[d] = key
+    eng.setSlip(d, { on: slip[d], divert, cruise })
+  }
+}
+
 const anyPlaying = () => decks.a.mode === "playing" || decks.b.mode === "playing"
 
 // While the page is hidden there are no animation frames, so the platter
@@ -106,6 +135,7 @@ const applyDeckTransport = (d: Deck) => {
   )
 }
 const applyTransport = () => {
+  updateSlip()
   driveHidden()
   for (const d of DECKS) {
     if (decks[d].mode === "playing") decks[d].started = true
@@ -630,7 +660,12 @@ export const installPlayer = () => {
   setKeepRunning(anyPlaying)
   installMediaSession()
   document.addEventListener("visibilitychange", driveHidden)
-  onSoundChange(syncUi)
+  onSoundChange(() => {
+    slipSent.a = slipSent.b = ""
+    updateSlip()
+    syncUi()
+  })
+  onPlatterWork(updateSlip)
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
@@ -640,7 +675,7 @@ export const installPlayer = () => {
       // The mixer drawer lives in dj.ts (lazy, installed once there is music).
       void import("./dj.ts").then((m) => {
         m.installDj()
-        m.openMixer(btn)
+        m.toggleMixer(btn)
       }).catch(() => {})
       return
     }

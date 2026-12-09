@@ -20,10 +20,12 @@ import {
   getActive,
   getBrake,
   getPitch,
+  getSlip,
   isPlaying,
   onPlayerChange,
   setActive,
   setBrake,
+  setSlip,
   setPitch,
   syncDeck,
   trackReady
@@ -320,6 +322,10 @@ const sync = (force = false) => {
       if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
       b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
     })
+    document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
+      const d: Deck = b.dataset.deck === "b" ? "b" : "a"
+      b.setAttribute("aria-pressed", getSlip(d) ? "true" : "false")
+    })
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
     if (link) {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
@@ -438,20 +444,91 @@ const resetFader = (input: HTMLInputElement) => {
   else onPitchInput(input)
 }
 
+const xfText = () =>
+  xf < 0.02 ? "deck A only" : xf > 0.98 ? "deck B only" : xf === 0.5 ? "both decks" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`
+// Two crossfaders can exist (the one on the page and the one in the inline
+// mixer on wide screens); only one is visible at a time, both stay in step.
+const syncXfade = () => {
+  document.querySelectorAll<HTMLInputElement>(".dj-xfade").forEach((el) => {
+    const v = String(xf)
+    if (el.value !== v) el.value = v
+    el.setAttribute("aria-valuetext", xfText())
+  })
+}
+
 // ---- mixer drawer ---------------------------------------------------------
+// On phones the mixer is a non-modal bottom sheet (the decks and the
+// crossfader on the page stay usable while it is open). On wide screens
+// (>= 64rem) the same element is shown inline between the decks, always open,
+// and the mixer button is hidden.
+const wideMixer = window.matchMedia("(min-width: 64rem)")
 let mixerOpener: HTMLElement | null = null
+
+const syncMixerButton = () => {
+  const open = !!document.querySelector<HTMLDialogElement>(".mixer-dialog")?.open
+  document.querySelectorAll<HTMLElement>(".cd-mixer").forEach((b) => {
+    b.setAttribute("aria-expanded", open ? "true" : "false")
+  })
+}
+
 export const openMixer = (from?: HTMLElement | null) => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
-  if (!dlg || dlg.open) return
+  if (!dlg || wideMixer.matches) return
+  if (dlg.open) {
+    // Reopened while it was sliding shut: bring it back.
+    if (closingTimer) {
+      cancelClosing(dlg)
+      document.documentElement.classList.add("mixer-open")
+    }
+    return
+  }
   mixerOpener = from ?? (document.activeElement as HTMLElement | null)
   sync(true)
-  dlg.showModal()
+  dlg.show() // non-modal: no inert page, no backdrop
   document.documentElement.classList.add("mixer-open")
-  dlg.querySelector<HTMLElement>(".mixer-close")?.focus({ preventScroll: true })
+  dlg.querySelector<HTMLElement>(".mixer")?.focus({ preventScroll: true })
 }
+// Phones: the sheet slides and fades out (see styles.css) before it is
+// closed, on every close path (outside tap, swipe, Esc, mixer button).
+const SHEET_MS = 240
+let closingTimer = 0
 const closeMixer = () => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
-  if (dlg?.open) dlg.close()
+  if (!dlg?.open || wideMixer.matches || closingTimer) return
+  dlg.classList.add("is-closing")
+  document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
+  closingTimer = window.setTimeout(() => {
+    closingTimer = 0
+    dlg.classList.remove("is-closing")
+    dlg.style.transform = ""
+    if (dlg.open && !wideMixer.matches) dlg.close()
+  }, SHEET_MS + 20)
+}
+const cancelClosing = (dlg: HTMLDialogElement) => {
+  if (!closingTimer) return
+  window.clearTimeout(closingTimer)
+  closingTimer = 0
+  dlg.classList.remove("is-closing")
+}
+export const toggleMixer = (from?: HTMLElement | null) => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg || wideMixer.matches) return
+  if (dlg.open && !closingTimer) closeMixer()
+  else openMixer(from)
+}
+// Wide screens: the mixer is inline and always open.
+const applyWide = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg) return
+  if (wideMixer.matches) {
+    if (!dlg.open) {
+      mixerOpener = null
+      dlg.show()
+    }
+  } else if (dlg.open && !document.documentElement.classList.contains("mixer-open")) {
+    dlg.close() // was the inline mixer on a wide screen
+  }
+  syncMixerButton()
 }
 
 // ---- FX on/off: tap latches, hold (> 250 ms) is momentary ------------------
@@ -565,7 +642,7 @@ export const installDj = () => {
       if (Math.abs(xf - 0.5) < 0.03) xf = 0.5 // detent at the centre
       getEngine()?.setXfade(xf)
       applyFxSoon()
-      el.setAttribute("aria-valuetext", xf < 0.02 ? "deck A only" : xf > 0.98 ? "deck B only" : xf === 0.5 ? "both decks" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`)
+      syncXfade()
     }
   })
 
@@ -618,13 +695,17 @@ export const installDj = () => {
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    if (el === document.querySelector(".mixer-dialog")) return closeMixer() // backdrop
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.mixer-close,.cd-mixer"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip"
     )
     if (!btn) return
-    if (btn.classList.contains("cd-mixer")) return openMixer(btn)
-    if (btn.classList.contains("mixer-close")) return closeMixer()
+    if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
+    if (btn.classList.contains("dj-slip")) {
+      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+      setSlip(d, !getSlip(d))
+      sync()
+      return
+    }
     if (btn.classList.contains("dj-fx-on")) {
       if (e.detail === 0) setFxOn(!fxOn) // keyboard
       return
@@ -655,33 +736,65 @@ export const installDj = () => {
   })
 
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
-  // Native modal dialogs keep focus in the page but let Tab walk out to the
-  // browser UI; wrap it so focus stays in the drawer.
-  dlg?.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab") return
-    const items = [...dlg.querySelectorAll<HTMLElement>("button:not(:disabled),input,[tabindex='0']")].filter((n) => !n.closest("[hidden]"))
-    if (!items.length) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    const active = document.activeElement
-    if (e.shiftKey && (active === first || !dlg.contains(active))) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && (active === last || !dlg.contains(active))) {
-      e.preventDefault()
-      first.focus()
-    }
-  })
   dlg?.addEventListener("close", () => {
     document.documentElement.classList.remove("mixer-open")
-    if (mixerOpener?.isConnected) mixerOpener.focus({ preventScroll: true })
+    dlg.style.transform = ""
+    syncMixerButton()
+    if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
     mixerOpener = null
   })
+  wideMixer.addEventListener("change", applyWide)
+  applyWide()
+
+  const sheetOpen = () => !!dlg?.open && !wideMixer.matches && document.documentElement.classList.contains("mixer-open")
+
+  // Esc closes the sheet (a non-modal dialog doesn't do it by itself).
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sheetOpen()) closeMixer()
+  })
+  // A tap or click outside the sheet closes it (not on the mixer button,
+  // which toggles it itself).
+  document.addEventListener("pointerdown", (e) => {
+    if (!sheetOpen() || !dlg) return
+    const t = e.target as Node | null
+    // Playing the decks (platters, crossfader, beat tools) doesn't close it.
+    if (t && (dlg.contains(t) || (t as Element).closest?.(".cd-mixer,.cd-scene,.dj-disc,.dj-xfade,.dj-tools,.dj-slip-row,.dj-deck-ctl"))) return
+    closeMixer()
+  })
+  // Drag the sheet down (from the grab handle or anywhere that isn't a
+  // control) to close it.
+  let pull: { id: number; y: number; dy: number } | null = null
+  dlg?.addEventListener("pointerdown", (e) => {
+    if (!sheetOpen()) return
+    const t = e.target as Element
+    if (!t.closest(".mixer-grab") && t.closest("button,input,.dj-knob,a")) return
+    pull = { id: e.pointerId, y: e.clientY, dy: 0 }
+    try {
+      dlg.setPointerCapture(e.pointerId)
+    } catch {}
+  })
+  dlg?.addEventListener("pointermove", (e) => {
+    if (!pull || e.pointerId !== pull.id || !dlg) return
+    pull.dy = Math.max(0, e.clientY - pull.y)
+    dlg.style.transform = `translateY(${pull.dy}px)`
+  })
+  const endPull = (e: PointerEvent) => {
+    if (!pull || e.pointerId !== pull.id || !dlg) return
+    const dy = pull.dy
+    pull = null
+    dlg.style.transition = "transform 180ms ease-out"
+    if (dy > 80) closeMixer()
+    else dlg.style.transform = ""
+    window.setTimeout(() => (dlg.style.transition = ""), 200)
+  }
+  dlg?.addEventListener("pointerup", endPull)
+  dlg?.addEventListener("pointercancel", endPull)
 
   onPlatterTouch(setTarget)
   onSoundChange(() => {
     applyMixer()
     sync()
+    syncXfade()
   })
   onPlayerChange(() => {
     applyFxSoon()
@@ -689,4 +802,5 @@ export const installDj = () => {
   })
   applyMixer()
   sync(true)
+  syncXfade()
 }

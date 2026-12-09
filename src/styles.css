@@ -1841,20 +1841,49 @@ button:focus:not(:focus-visible),
   overflow: hidden;
 }
 
+/* Phones: the sheet opens with a short slide up + fade (ease-out, 240 ms) and
+   closes with a slide down + fade (ease-in, 240 ms). The row track animates
+   0fr -> 1fr so the in-flow sheet grows and shrinks its own space smoothly
+   instead of jumping the page. Close adds .is-closing and waits for it before
+   dialog.close(). The sheet is non-modal, so the backdrop is a fixed layer
+   behind it that never takes pointer events. */
 .mixer-dialog[open] {
-  display: flex;
-  animation: mixer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    translate 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@starting-style {
+  .mixer-dialog[open] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}
+
+.mixer-dialog[open].is-closing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  translate: 0 1.5rem;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.mixer-dialog > .mixer {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .mixer-dialog::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: transparent;
 }
 
-@keyframes mixer-in {
-  from {
-    opacity: 0;
-    transform: translateY(1.5rem);
-  }
+.mixer-backdrop {
+  display: none;
 }
 
 .mixer {
@@ -1870,32 +1899,8 @@ button:focus:not(:focus-visible),
   overscroll-behavior: contain;
 }
 
-.mixer-close {
-  align-self: flex-end;
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -0.5rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #9a9a9a;
-  cursor: pointer;
-}
 
-.mixer-close:focus-visible {
-  color: #ededed;
-  outline: 1px solid rgb(255 255 255 / 0.6);
-  outline-offset: -4px;
-}
 
-@media (hover: hover) and (pointer: fine) {
-  .mixer-close:hover {
-    color: #ededed;
-  }
-}
 
 .mixer-chans {
   display: grid;
@@ -2111,18 +2116,213 @@ button:focus:not(:focus-visible),
   margin-top: 0.25rem;
 }
 
-.mixer .dj-xfade-row {
-  max-width: 100%;
-  margin-top: 0.125rem;
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .mixer-dialog[open] {
-    animation: none;
+/* Soft backdrop behind the phone sheet: fades in on open, out on close. */
+@media (max-width: 63.999rem) {
+  .mixer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: rgb(0 0 0 / 0.45);
+    opacity: 0;
+    transition: opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  html.mixer-open .mixer-backdrop {
+    opacity: 1;
+    transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .dj {
+    position: relative;
+  }
+
+  .mixer-dialog {
+    z-index: 1;
   }
 }
 
-/* Rest of the page is not scrollable behind the open sheet. */
-html.mixer-open {
-  overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  .mixer-dialog[open],
+  .mixer-dialog[open].is-closing {
+    translate: 0 0;
+    transition-property: grid-template-rows, opacity;
+    transition-duration: 160ms;
+  }
+
+  @starting-style {
+    .mixer-dialog[open] {
+      translate: 0 0;
+    }
+  }
+}
+
+
+/* ---- Mixer: no close button; grab handle; crossfader on the page ---------- */
+/* Phones: the open sheet sits in the page flow under the crossfader, so the
+   decks and the crossfader are never covered and stay usable. */
+.mixer-dialog {
+  position: static;
+  inset: auto;
+  margin: 0.75rem 0 0;
+  width: min(100%, 24rem);
+  max-height: none;
+  border-bottom: 1px solid #2a2a2a;
+  border-radius: 1rem;
+}
+
+.mixer-dialog:focus,
+.mixer:focus {
+  outline: none;
+}
+
+/* Small grab handle at the top of the sheet (drag down to close). */
+.mixer-grab {
+  width: 36px;
+  height: 4px;
+  margin: 0.25rem 0 0.5rem;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.28);
+  touch-action: none;
+}
+
+/* The crossfader on the page, under the beat tools. */
+.dj-xfade-main {
+  margin-top: 0.25rem;
+}
+
+.dj-xfade-desk {
+  display: none;
+}
+
+/* Wide screens: the mixer is inline between the decks, always visible, and
+   there is no mixer button or sheet. */
+@media (min-width: 64rem) {
+  .cd-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .cd-section > h2 {
+    justify-self: start;
+  }
+
+  .dj {
+    display: contents;
+  }
+
+  .cd-scene {
+    grid-row: 2;
+  }
+
+  .cd-hint {
+    grid-row: 3;
+  }
+
+  .cd-controls-wrap {
+    grid-row: 4;
+  }
+
+  .mixer-dialog {
+    grid-row: 5;
+    position: static;
+    inset: auto;
+    translate: none;
+    width: min(100%, 26rem);
+    max-height: none;
+    margin: 1.5rem 0 0.5rem;
+    border: 1px solid #232323;
+    border-radius: 1rem;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .dj-disc-col {
+    grid-row: 6;
+    margin-top: 0.5rem;
+  }
+
+  .dj-tools {
+    grid-row: 7;
+    margin-top: 0.75rem;
+  }
+
+  .dj-xfade-main {
+    display: none;
+  }
+
+  .dj-xfade-desk {
+    display: grid;
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+
+  .mixer-grab {
+    display: none;
+  }
+
+  .cd-mixer {
+    display: none;
+  }
+
+  .mixer-dialog[open] {
+    transition: none;
+  }
+}
+
+/* Slip toggles: small pills, lit while slip is on (aria-pressed). */
+.dj-slip {
+  position: relative;
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9a9a9a;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  isolation: isolate;
+}
+
+.dj-slip::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  z-index: -1;
+}
+
+.dj-slip[aria-pressed="true"] {
+  color: #0a0a0a;
+}
+
+.dj-slip[aria-pressed="true"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.dj-slip:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 1px;
+}
+
+/* On the page (phones): one under each side of the crossfader. */
+.dj-slip-row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 16rem;
+  margin-top: -0.25rem;
+}
+
+@media (min-width: 64rem) {
+  .dj-slip-row {
+    display: none;
+  }
 }

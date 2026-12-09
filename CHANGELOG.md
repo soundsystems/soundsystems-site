@@ -8,10 +8,13 @@
 ### Changes
 
 - the player row is lighter. a new **mixer button** opens the **mixer drawer**, and the heavier controls moved into it. the **jump buttons** and the **instant doubles** stay outside.
-- the **mixer drawer** is a small two channel mixer: each deck gets a **volume fader**, its **pitch fader**, a **filter knob** and a **brake knob**, the **fx** sit in the middle, and the **crossfader** runs along the bottom. close it with esc, the x, or a tap outside. the music keeps playing while it's open.
+- the **mixer drawer** is a small two channel mixer: each deck gets a **volume fader**, its **pitch fader**, a **filter knob** and a **brake knob**, the **fx** sit in the middle, the **crossfader** sits on the main screen under the beat tools, so you can scratch one deck and move the crossfader with another finger. the sheet has no x: close it with a tap outside, a swipe down, esc, or the **mixer button** again. the music keeps playing while it's open.
+- on wide screens (1024px and up) there's no drawer: the full **mixer** sits inline between the decks, always visible, and the **mixer button** is hidden.
+- the **mixer sheet** on phones slides up and fades in when it opens, and slides down and fades out when it closes.
+- new **slip** toggle for each deck: with slip on, a hidden playhead keeps moving at the deck's tempo while you scratch, brake or pause, and playback picks up from it when you let go.
 - new **trans** fx: a beat synced gate that chops the sound on and off in time with the track. the **fx beat dial** sets how fast, the dry/wet dial sets how deep.
 - new **roll** fx: grabs a slice of the beat and loops it while it's on, then drops back to where the track would be, as if it never stopped.
-- new **filter** fx: a beat synced filter sweep. a **filter position** dial slides it from a narrow band-pass in the middle out to low-pass on the left and high-pass on the right, and the step dial makes it wobble with the beat.
+- new **filter** fx: a beat synced filter sweep. a **filter position** dial slides it from a narrow band-pass in the middle to a strong low-pass on the left and a strong high-pass on the right. the ends never fully open, so the cut stays clear; the step dial makes it wobble with the beat.
 - each deck has a **filter knob**: left is low-pass, right is high-pass, the middle is off.
 - each deck has a **brake knob** that sets how long play and pause take to wind down and back up, from an instant stop to a slow 3.5 second screw down. it remembers your setting.
 - a new **fx on/off button**: tap to switch the fx on or off, hold it to use the fx only while you're pressing. press f on a keyboard to do the same.

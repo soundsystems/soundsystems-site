@@ -40,7 +40,10 @@ class Deck extends AudioWorkletProcessor {
         pos: 0, r: 0, ended: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
-        rolling: false, ls: 0, slip: 0, tp: 0, tn: 0
+        rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
+        // slip mode: a hidden playhead (bg) keeps running at the cruise rate
+        // while the audible one is scratched, braked or paused
+        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0
       })
     }
     this.blocks = 0
@@ -67,12 +70,14 @@ class Deck extends AudioWorkletProcessor {
             const v = this.v[i]
             if (!v.len) continue
             v.pos = Math.max(0, Math.min(v.len - 1, d.seek * v.sr))
+            v.bg = v.pos
             v.ended = false
           }
         }
       } else if (d.skip !== undefined) {
         if (one && one.len) {
           one.pos = Math.max(0, Math.min(one.len - 1, one.pos + d.skip * one.sr))
+          one.bg = one.pos
           one.ended = false
         }
       } else if (d.fx) {
@@ -82,6 +87,20 @@ class Deck extends AudioWorkletProcessor {
           v.fon = !!d.fx.on
           v.fd = Math.max(0, Math.min(1, d.fx.depth))
           v.fl = Math.max(0.002, d.fx.steps[i] || d.fx.steps[0] || 0.5)
+        }
+      } else if (d.slip) {
+        if (!one) return
+        if (d.slip.on !== undefined) one.slipOn = !!d.slip.on
+        if (d.slip.cruise !== undefined) one.cruise = d.slip.cruise
+        if (d.slip.divert !== undefined) {
+          if (d.slip.divert && !one.divert) one.bg = one.rolling ? one.slip : one.pos
+          if (!d.slip.divert && one.divert && one.slipOn) {
+            // back to the hidden playhead, declicked
+            one.sp = one.pos
+            one.sn = 128
+            one.pos = one.bg
+          }
+          one.divert = !!d.slip.divert
         }
       } else if (d.double) {
         // Instant doubles: voice "to" takes voice "from" 's buffer, playhead and speed.
@@ -180,7 +199,22 @@ class Deck extends AudioWorkletProcessor {
         p = 0
       }
       v.pos = p
+      if (v.slipOn && v.divert && !v.rolling) {
+        v.bg += v.cruise * step
+        if (v.loop) {
+          if (v.bg > len - 1) v.bg -= len
+          else if (v.bg < 0) v.bg += len
+        } else v.bg = Math.max(0, Math.min(len - 1, v.bg))
+      } else if (!v.rolling) {
+        v.bg = p
+      }
       let s = this.cubic(v, p)
+      if (v.sn > 0) {
+        v.sp += adv
+        const w2 = v.sn / 128
+        s = s * (1 - w2) + this.cubic(v, Math.max(0, Math.min(len - 1, v.sp))) * w2
+        v.sn--
+      }
       if (v.tn > 0) {
         v.tp += adv
         const w = v.tn / fade
@@ -425,6 +459,9 @@ export type Engine = {
   setChannelFilter(deck: DeckId, k: number): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
    * rates on the audio clock. Frames take over again by themselves. */
+  /** Slip mode per deck: on, whether the audible playhead is being diverted
+   * (scratch, hold, brake or pause) and the cruise rate of the hidden one. */
+  setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number }): void
   driveRates(a: number, b: number, tau: number): void
   /** iOS background: send the output through a media element instead of
    * straight to the speakers (only when a stream destination was given). */
@@ -552,31 +589,53 @@ export const createEngine = async (
   lfoDepth.gain.value = 0.0022
   lfo.connect(lfoDepth).connect(flgDelay.delayTime)
   lfo.start()
-  // Filter FX: band-pass / low-pass / high-pass in parallel, crossfaded by
-  // the knob. Centre = narrow band-pass (the most filtering); either way it
-  // opens up, into a low-pass whose cutoff rises or a high-pass whose cutoff
-  // falls, until it is wide open (nearly transparent) at the ends. An optional
-  // LFO wobbles the cutoff (detune) in time with the step dial.
+  // Filter FX: a continuous morph driven by the position knob p in [-1, 1].
+  //   centre (0): narrow resonant band-pass around 1 kHz
+  //   left  (<0): crossfades into a low-pass whose cutoff falls, to ~320 Hz at
+  //               the far left (strong cut), with a bit of resonance
+  //   right (>0): crossfades into a high-pass whose cutoff rises, to ~3 kHz at
+  //               the far right
+  // The ends are never fully open: bypass is dry/wet 0 or the FX off button.
+  // An optional LFO wobbles the cutoff (detune) in time with the step dial.
+  // The dry path is disconnected while the filter is fully wet so the filtered
+  // signal isn't mixed with a dry copy.
+  const fltIn = ctx.createGain()
+  lowpass.connect(fltIn)
   const fltWet = ctx.createGain()
   fltWet.gain.value = 0
   fltWet.connect(comp)
-  const fltBands = (["bandpass", "lowpass", "highpass"] as const).map((type) => {
+  // Make-up for the low/high-pass: they lose level as they cut, and their
+  // resonant peak (Q up to ~2) can exceed unity, so keep them moderate.
+  const fltTrim = ctx.createGain()
+  fltTrim.gain.value = 1.25
+  fltTrim.connect(fltWet)
+  const mkFlt = (type: BiquadFilterType, q: number) => {
     const f = ctx.createBiquadFilter()
     f.type = type
     f.frequency.value = 1000
-    f.Q.value = type === "bandpass" ? 6 : 1
-    const g = ctx.createGain()
-    g.gain.value = type === "bandpass" ? 1 : 0
-    f.connect(g).connect(fltWet)
-    return { f, g }
-  })
+    f.Q.value = q
+    return f
+  }
+  const fltBp = mkFlt("bandpass", 6)
+  const fltLp = mkFlt("lowpass", 1.2)
+  const fltHp = mkFlt("highpass", 1.2)
+  const fltBpG = ctx.createGain()
+  const fltLpG = ctx.createGain()
+  const fltHpG = ctx.createGain()
+  fltBpG.gain.value = 1
+  fltLpG.gain.value = 0
+  fltHpG.gain.value = 0
+  fltIn.connect(fltBp).connect(fltBpG).connect(fltWet)
+  fltIn.connect(fltLp).connect(fltLpG).connect(fltTrim)
+  fltIn.connect(fltHp).connect(fltHpG).connect(fltTrim)
+  const fltBands = [fltBp, fltLp, fltHp]
   const fltLfo = ctx.createOscillator()
   fltLfo.type = "sine"
   fltLfo.frequency.value = 1
   const fltLfoDepth = ctx.createGain()
   fltLfoDepth.gain.value = 0
   fltLfo.connect(fltLfoDepth)
-  fltBands.forEach(({ f }) => fltLfoDepth.connect(f.detune))
+  fltBands.forEach((f) => fltLfoDepth.connect(f.detune))
   fltLfo.start()
   let fxType: FxType = "reverb"
   let fxWet = 0
@@ -587,7 +646,8 @@ export const createEngine = async (
   const setBranch = (which: "rev" | "flg" | "flt", on: boolean) => {
     if (which === "flt" && on !== fltOn) {
       fltOn = on
-      fltBands.forEach(({ f }) => (on ? lowpass.connect(f) : lowpass.disconnect(f)))
+      if (on) lowpass.connect(fltIn)
+      else lowpass.disconnect(fltIn)
     }
     if (which === "rev" && on !== revOn) {
       revOn = on
@@ -823,7 +883,9 @@ export const createEngine = async (
       }
       // trans and roll work inside the decks (see the worklet): the master
       // path stays the plain dry one.
-      ramp(dry.gain, w === 0 || !mixed ? 1 : dryG)
+      // Filter FX at full wet: no dry bleed, so the cut is obvious.
+      const filterOnly = type === "filter" && w >= 0.999
+      ramp(dry.gain, w === 0 || !mixed || filterOnly ? (filterOnly ? 0 : 1) : dryG)
       if (w > 0 && mixed) setBranch(type === "reverb" ? "rev" : type === "flanger" ? "flg" : "flt", true)
       ramp(revWet.gain, type === "reverb" ? wetG : 0)
       ramp(flgWet.gain, type === "flanger" ? wetG : 0)
@@ -833,20 +895,28 @@ export const createEngine = async (
       if (type === "filter") {
         const p = Math.max(-1, Math.min(1, pos))
         const m = Math.abs(p)
-        const lpF = 1000 * 20 ** m // 1 kHz -> 20 kHz
-        const hpF = 1000 * 0.02 ** m // 1 kHz -> 20 Hz
-        const fc = p < 0 ? lpF : hpF
-        const bpQ = 0.7 + 7 * (1 - m) ** 2
-        const resDb = 1 + 5 * (1 - m)
-        const [bp, lpB, hpB] = fltBands
+        // Smooth S-curve so the centre has a small plateau (stays band-pass
+        // around the detent) and the ends settle.
+        const e = m * m * (3 - 2 * m)
         const goto = (prm: AudioParam, v: number, tc = 0.02) => prm.setTargetAtTime(v, t, tc)
-        for (const b of fltBands) goto(b.f.frequency, fc)
-        goto(bp.f.Q, bpQ)
-        goto(lpB.f.Q, resDb)
-        goto(hpB.f.Q, resDb)
-        goto(bp.g.gain, Math.cos((m * Math.PI) / 2) * (1 + 1.5 * (1 - m)))
-        goto(lpB.g.gain, p < 0 ? Math.sin((m * Math.PI) / 2) : 0)
-        goto(hpB.g.gain, p > 0 ? Math.sin((m * Math.PI) / 2) : 0)
+        // Band-pass: 1 kHz, narrow.
+        goto(fltBp.frequency, 1000)
+        goto(fltBp.Q, 6)
+        // Low-pass (left): 1 kHz at the centre -> ~320 Hz at the far left.
+        const lpF = 1000 * (320 / 1000) ** e
+        // High-pass (right): 1 kHz at the centre -> ~3 kHz at the far right.
+        const hpF = 1000 * 3 ** e
+        goto(fltLp.frequency, p < 0 ? lpF : 1000)
+        goto(fltHp.frequency, p > 0 ? hpF : 1000)
+        goto(fltLp.Q, 1.1 + 0.9 * e)
+        goto(fltHp.Q, 1.1 + 0.9 * e)
+        // Equal-power crossfade band-pass <-> low/high-pass.
+        const bpMix = Math.cos((e * Math.PI) / 2)
+        const sideMix = Math.sin((e * Math.PI) / 2)
+        goto(fltBpG.gain, bpMix * 1.6)
+        goto(fltLpG.gain, p < 0 ? sideMix : 0)
+        goto(fltHpG.gain, p > 0 ? sideMix : 0)
+        // Wobble: +/- ~1 octave around the chosen cutoff.
         goto(fltLfoDepth.gain, wobble ? 1200 : 0, 0.05)
         fltLfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
       }
@@ -860,6 +930,9 @@ export const createEngine = async (
         if (fxWet === 0 || fxType !== "reverb") setBranch("rev", false)
         if (fxWet === 0 || fxType !== "filter") setBranch("flt", false)
       }, 300)
+    },
+    setSlip(deck, sl) {
+      track.port.postMessage({ slip: sl, voice: deck === "b" ? 1 : 0 })
     },
     driveRates(a, b, tau) {
       bgDriven = true

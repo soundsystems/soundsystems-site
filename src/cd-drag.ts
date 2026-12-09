@@ -31,6 +31,7 @@ type Platter = {
   prevFrameAngle: number
   transport: Transport | null
   dragging: boolean
+  worked: boolean
   moved: boolean
   pointerId: number | null
   scene: HTMLElement | null
@@ -46,6 +47,7 @@ const mkPlatter = (): Platter => ({
   prevFrameAngle: 0,
   transport: null,
   dragging: false,
+  worked: false,
   moved: false,
   pointerId: null,
   scene: null,
@@ -138,6 +140,15 @@ const idleVelocity = (p: Platter) => {
 export const platterVelocity = (deck: Deck) => platters[deck].velocity
 export const isHeld = (deck: Deck) => platters[deck].dragging
 
+// Slip mode: told when a platter starts or stops being worked (held,
+// scratched, coasting from a fling, braking down or winding up).
+type WorkListener = () => void
+const workListeners = new Set<WorkListener>()
+export const onPlatterWork = (fn: WorkListener) => {
+  workListeners.add(fn)
+}
+export const isWorked = (deck: Deck) => platters[deck].dragging || platters[deck].worked
+
 /** Turn a platter by some degrees (a beat jump) without changing its speed. */
 export const nudgePlatter = (deck: Deck, deg: number) => {
   const p = platters[deck]
@@ -197,6 +208,10 @@ const step = (deck: Deck, now: number, dt: number) => {
       if (Math.abs(p.velocity - target) < 0.05) p.velocity = target
       if (!reducedMotion()) p.angle += p.velocity * dt
       driven = Math.abs(p.velocity - target) > 4
+      if (p.worked !== driven) {
+        p.worked = driven
+        workListeners.forEach((fn) => fn())
+      }
       // Reduced motion: the platter still has a speed (it drives the audio)
       // but the disc itself stays still.
       if (!reducedMotion()) apply(deck)
@@ -261,6 +276,7 @@ const onDown = (e: PointerEvent) => {
   p.scene = target
   p.pointerId = e.pointerId
   p.dragging = true
+  workListeners.forEach((fn) => fn())
   p.moved = false
   suppressClick = false
   p.lastAngle = pointerAngle(e, target)
@@ -297,6 +313,7 @@ const onUp = (e: PointerEvent) => {
   const p = byPointer(e.pointerId)
   if (!p) return
   p.dragging = false
+  workListeners.forEach((fn) => fn())
   p.pointerId = null
   p.scene?.classList.remove("is-spinning")
   if (p.moved) {

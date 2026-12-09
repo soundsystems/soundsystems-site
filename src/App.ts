@@ -394,7 +394,17 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
     h.div.class("mixer-knobs").children(
       Knob(h, `filter-${deck}`, `Deck ${deck.toUpperCase()} filter`, "off"),
       Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
-    )
+    ),
+    h.button
+          .attrs({
+            type: "button",
+            class: "dj-slip font-mono",
+            "data-deck": deck,
+            "aria-pressed": "false",
+            "aria-label": `Slip mode on deck ${deck.toUpperCase()}`,
+            title: `slip ${deck}`
+          })
+          .children("slip")
   )
 
 const FX_TYPES = [
@@ -406,27 +416,15 @@ const FX_TYPES = [
 ] as const
 
 // The mixer drawer: a native <dialog> styled as a bottom sheet (opened by the
-// mixer button; focus trap and Esc come with showModal). Two channels (up-fader,
-// pitch, filter, brake), one shared FX block, pitch link / range / sync, and
-// the crossfader along the bottom. Behaviour lives in src/dj.ts.
+// mixer button). Two channels (up-fader, pitch, filter, brake), one shared FX
+// block, pitch link / range / sync. No close button: it closes on a tap outside, a drag
+// down on the sheet, Esc or the mixer button. The crossfader sits on the page
+// under the beat tools. On wide screens (>= 64rem) it is shown inline between
+// the decks instead of as a sheet. Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
-    h.div.class("mixer").children(
-      h.button
-        .attrs({ type: "button", class: "mixer-close", "aria-label": "Close mixer", title: "close" })
-        .children(
-          h.svg
-            .attrs({ viewBox: "0 0 24 24", class: "dj-icon", "aria-hidden": "true" })
-            .children(
-              h.path.attrs({
-                d: "M6 6l12 12M18 6L6 18",
-                fill: "none",
-                stroke: "currentColor",
-                "stroke-width": "1.8",
-                "stroke-linecap": "round"
-              })
-            )
-        ),
+    h.div.attrs({ class: "mixer", tabindex: "-1" }).children(
+      h.div.class("mixer-grab").attr("aria-hidden", "true"),
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
@@ -496,7 +494,7 @@ const MixerDrawer = (h: H) =>
             )
           )
       ),
-      h.div.class("dj-xfade-row font-mono").children(
+      h.div.class("dj-xfade-row dj-xfade-desk font-mono").children(
         h.span.attr("aria-hidden", "true").children("a"),
         h.input.attrs({
           type: "range",
@@ -596,6 +594,44 @@ const DjPanel = AppDef.fragment((h) =>
           .children(strokeIcon(h, "M3 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 18.5h13.5M15.5 15.5l3 3-3 3"))
       )
     ),
+    h.div.class("dj-xfade-row dj-xfade-main font-mono").children(
+        h.span.attr("aria-hidden", "true").children("a"),
+        h.input.attrs({
+          type: "range",
+          class: "dj-xfade",
+          min: "0",
+          max: "1",
+          step: "0.01",
+          value: "0.5",
+          "aria-label": "Crossfader",
+          "aria-valuetext": "both decks",
+          title: "crossfader"
+        }),
+        h.span.attr("aria-hidden", "true").children("b")
+    ),
+    h.div.class("dj-slip-row").children(
+      h.button
+          .attrs({
+            type: "button",
+            class: "dj-slip font-mono dj-slip-main",
+            "data-deck": "a",
+            "aria-pressed": "false",
+            "aria-label": "Slip mode on deck A",
+            title: "slip a"
+          })
+          .children("slip"),
+      h.button
+          .attrs({
+            type: "button",
+            class: "dj-slip font-mono dj-slip-main",
+            "data-deck": "b",
+            "aria-pressed": "false",
+            "aria-label": "Slip mode on deck B",
+            title: "slip b"
+          })
+          .children("slip")
+    ),
+    h.div.attrs({ class: "mixer-backdrop", "aria-hidden": "true" }),
     MixerDrawer(h)
   )
 )

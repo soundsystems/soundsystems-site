@@ -51,8 +51,12 @@ the browser's web audio engine.
   sheet) holds the heavier controls: per deck an up-fader (volume before the
   crossfader), the pitch fader, a filter knob (low-pass left, high-pass right)
   and a brake knob (how long play and pause wind down, instant to 3.5 s, saved
-  in localStorage); the shared fx; link, 33/66 and sync; and the crossfader.
-  the jump buttons and instant doubles stay on the page.
+  in localStorage); the shared fx; link, 33/66 and sync; and a slip toggle per
+  deck. the crossfader sits on the page under the beat tools. the sheet has no
+  x: it closes on a tap outside, a swipe down, esc or the mixer button, with a
+  short slide and fade. on wide screens (1024px and up) the mixer is inline
+  between the decks and always visible. the jump buttons and instant doubles
+  stay on the page.
 - vertical pitch faders, ±33% or ±66% with a shared range toggle. the curve is
   non-linear (pct = range × position²), so the middle is fine and the ends are
   fast. centre detent, double-tap to reset. pitch link (off by default) moves
