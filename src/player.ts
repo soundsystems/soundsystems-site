@@ -539,6 +539,10 @@ const syncUi = () => {
   document.querySelectorAll<HTMLElement>(".dj").forEach((el) => {
     if (el.hidden !== !has) el.hidden = !has
   })
+  // The BPM readout and deck B's title sit under deck A's title, outside .dj.
+  document.querySelectorAll<HTMLElement>(".cd-readouts").forEach((el) => {
+    if (el.hidden !== !has) el.hidden = !has
+  })
   if (has && !djLoaded && document.querySelector(".dj")) {
     // The decks (pitch, crossfader, beat jump) load only when there is music.
     djLoaded = true
@@ -841,6 +845,8 @@ export const installPlayer = () => {
     void loadPlaylist()
     if (document.querySelector(".cd-player") !== null) syncUi()
     else syncMini()
+    // Route changes remount home: re-point the scopes at the new readouts.
+    if (djLoaded) void import("./scope.ts").then((m) => m.refreshScope()).catch(() => {})
   }
   let queued = false
   const root = document.getElementById("app")

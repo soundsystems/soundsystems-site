@@ -352,7 +352,24 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
       withPlayer ? Player(h) : null,
       SoundToggle(h)
     ),
-    withPlayer ? TrackLine(h) : null
+    withPlayer ? TrackLine(h) : null,
+    withPlayer
+      ? h.div.attrs({ class: "cd-readouts", hidden: "" }).children(
+          h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
+            ...(["a", "b"] as const).map((d) =>
+              h.div.class("dj-tempo-row").children(
+                h.span.class("dj-tempo-deck").children(d),
+                h.span.attrs({ class: "dj-bpm", "data-deck": d }).children("--.-"),
+                h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
+              )
+            ),
+            h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
+          ),
+          h.p
+            .attrs({ class: "dj-track font-mono", "data-deck": "b", hidden: "", "aria-live": "polite" })
+            .children(h.span.class("dj-track-title"))
+        )
+      : null
   )
 )
 
@@ -687,16 +704,6 @@ const DjPanel = AppDef.fragment((h) =>
           .attrs({ type: "button", class: "cd-btn cd-btn-sm deck-next", "data-deck": "b", "aria-label": "Next track on deck B" })
           .children(icon(h, [["", "M16 6h2v12h-2zM5 6v12l9.5-6z"]]))
       ),
-      h.p
-        .attrs({ class: "dj-track font-mono", "data-deck": "b", hidden: "", "aria-live": "polite" })
-        .children(h.span.class("dj-track-title")),
-      h.p.class("dj-tempo font-mono").children(
-        h.span.class("dj-tempo-deck").children("a "),
-        h.span.attrs({ class: "dj-bpm", "data-deck": "a" }).children("--.-"),
-        h.span.class("dj-tempo-sep").children(" \u00b7 b "),
-        h.span.attrs({ class: "dj-bpm", "data-deck": "b" }).children("--.-"),
-        h.span.class("dj-tempo-unit").children(" bpm")
-      )
     ),
     h.div.class("dj-tools").children(
       h.button

@@ -31,6 +31,7 @@ import {
   trackReady
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import { installScope } from "./scope.ts"
 import type { FxType } from "./sound-engine.ts"
 
 const RANGES = [33, 66] as const // pitch fader range, +/- percent
@@ -387,13 +388,13 @@ const sync = (force = false) => {
         chip.setAttribute("aria-pressed", muted[d] ? "true" : "false")
         chip.closest(".mixer-chan")?.classList.toggle("is-muted", muted[d])
       }
-      const bpmEl = root.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
+      const bpmEl = document.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {
         const text = dbpm ? (dbpm * (1 + p)).toFixed(1) : "--.-"
         if (bpmEl.textContent !== text) bpmEl.textContent = text
       }
     }
-    const tempo = root.querySelector<HTMLElement>(".dj-tempo")
+    const tempo = document.querySelector<HTMLElement>(".dj-tempo")
     if (tempo) {
       const a = currentBpm("a")
       const b = currentBpm("b")
@@ -857,6 +858,7 @@ const setFxOn = (on: boolean) => {
 export const installDj = () => {
   if (installed) return
   installed = true
+  installScope()
 
   // Pitch fader keys move in 0.1% steps (1% with PageUp/PageDown), not in
   // fader-position steps.

@@ -550,6 +550,9 @@ export type Engine = {
   /** Crossfader, 0 = all A, 0.5 = both decks open, 1 = all B. */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
+  /** Per-deck scope tap: the deck's signal after its filter, up-fader and
+   * crossfader gain, before the shared master FX. Null until created once. */
+  scopeAnalyser(deck: DeckId): AnalyserNode
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
@@ -601,6 +604,15 @@ export const createEngine = async (
   }
   const stripA = strip(0, gainA)
   const stripB = strip(1, gainB)
+  // Scope taps: analysers that nothing reads from downstream, so the sound is
+  // untouched. One per deck, created with the engine.
+  const scope = { a: ctx.createAnalyser(), b: ctx.createAnalyser() }
+  for (const d of ["a", "b"] as const) {
+    scope[d].fftSize = 1024
+    scope[d].smoothingTimeConstant = 0
+  }
+  gainA.connect(scope.a)
+  gainB.connect(scope.b)
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
   const muted = { a: false, b: false }
@@ -921,6 +933,7 @@ export const createEngine = async (
       gainB.gain.value = loaded.b ? g.b : 0
     },
     xfadeGains: xg,
+    scopeAnalyser: (deck) => scope[deck],
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
