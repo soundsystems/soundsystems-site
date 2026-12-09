@@ -2286,6 +2286,130 @@ button:focus:not(:focus-visible),
   height: 36px;
 }
 
+/* Pad layers: fx, roll and slice share one spot, one at a time. The hidden
+   layers keep their size (visibility, not display) so nothing moves. */
+.mixer-layers {
+  display: grid;
+  width: 7.5rem;
+}
+
+.mixer-layer {
+  grid-area: 1 / 1;
+}
+
+.mixer-fx:not([data-mode="fx"]) .mixer-layer[data-layer="fx"],
+.mixer-fx:not([data-mode="roll"]) .mixer-layer[data-layer="roll"],
+.mixer-fx:not([data-mode="slice"]) .mixer-layer[data-layer="slice"],
+.mixer-fx:not([data-mode="fx"]) .dj-fx-on {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dj-pads {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dj-pads.is-roll {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+}
+
+.dj-pads.is-slice {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+}
+
+.dj-pad {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  color: #d6d6d6;
+  font-size: 0.72rem;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dj-pad[aria-pressed="true"],
+.dj-pad.is-hit {
+  background: #d6d6d6;
+  box-shadow: none;
+  color: #0a0a0a;
+}
+
+.dj-pad:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
+.mixer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+/* Mode chip: cycles fx, roll, slice. A small dot says an effect is running
+   while another layer is showing. */
+.dj-mode {
+  position: relative;
+  width: 56px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d6d6d6;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  cursor: pointer;
+  isolation: isolate;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-mode::before {
+  content: "";
+  position: absolute;
+  inset: 11px 4px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  z-index: -1;
+}
+
+/* All three labels are in the DOM; the mode picks one (no re-render). */
+.dj-mode[data-mode="fx"] > :not(.dj-mode-fx),
+.dj-mode[data-mode="roll"] > :not(.dj-mode-roll),
+.dj-mode[data-mode="slice"] > :not(.dj-mode-slice) {
+  display: none;
+}
+
+.dj-mode[data-live="true"]::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #d6d6d6;
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.7);
+}
+
+.dj-mode:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
 .mixer-fx-row {
   display: grid;
   grid-template-columns: repeat(2, 44px);

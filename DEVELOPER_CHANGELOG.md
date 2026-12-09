@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.7 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:40:00-06:00" -->
+
+- Worklet: per-voice `roll` message (hold, loop length in track seconds, loop start snapped to the beat grid, re-snapped when the size changes, slip rejoin on release) and `slice` message (queued, fires on the next slice line, timeline head keeps running and the deck rejoins it at the bar end). Engine API: `roll(deck, on, seconds)`, `slice(deck, index, beatSeconds)`.
+- Mixer FX block is now three stacked layers (`fx`, `roll`, `slice`) in one grid cell; hidden layers keep their size and are `inert`. The mode chip holds all three labels and toggles them by `data-mode`, so a mode change mutates no child nodes and sends no engine messages.
+- Pads act on the aimed deck. Pointer handling is on `document` (pointerdown / move / up / cancel) so a held roll survives a mode change; keyboard activation rolls for a short burst.
 ## 0.15.6 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
 

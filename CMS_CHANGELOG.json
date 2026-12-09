@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "pad-modes-roll-slice",
+      "date": "2026-12-08",
+      "version": "0.15.7",
+      "kind": "release",
+      "title": "Mode chip with roll and slice pads",
+      "summary": "One small chip under the mixer's middle column switches between the fx dials, four hold-to-roll pads and eight slice pads.",
+      "changes": [
+        "Mode chip in the mixer: fx, roll, slice (visual only, audio untouched).",
+        "Roll pads 1/8, 1/4, 1/2, 1: hold to loop on the grid, slide to resize, release to rejoin.",
+        "Slice pads 1 to 8: quantized jump inside the current bar, rejoins at the bar end.",
+        "FX on/off button is labelled on; a dot on the chip shows a running effect on other layers."
+      ]
+    },
+    {
       "id": "ab-mute",
       "date": "2026-12-08",
       "version": "0.15.6",

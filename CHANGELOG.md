@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.7 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:40:00-06:00" -->
+
+### Changes
+
+- a small chip in the mixer's middle column cycles **fx**, **roll** and **slice**. it only changes what you see: nothing you hear stops or restarts.
+- **roll**: hold a pad to loop 1/8, 1/4, 1/2 or 1 beat, slide to another pad to change the size live, let go and the track picks up where it would have been.
+- **slice**: eight pads, one per eighth of the bar. tap one and the deck jumps to that slice on the next slice line, then rejoins the track at the end of the bar.
+- a small dot on the chip says an effect is still running while you are on roll or slice. the fx on/off button now reads **on**.
 ## 0.15.6 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:00:00-06:00" -->
 

@@ -41,6 +41,11 @@ class Deck extends AudioWorkletProcessor {
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
+        // roll pads: hold-to-roll (pr), loop length in track seconds (pl), re-snap the loop start (rs)
+        pr: false, pl: 0.25, rs: false,
+        // slice pads: queued slice (sq, -1 none), seconds per beat (sb), last slice cell seen (sc),
+        // playing a slice (sa) with the timeline head (sh) running on to the bar end (se)
+        sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0
@@ -64,6 +69,19 @@ class Deck extends AudioWorkletProcessor {
         if (!one) return
         one.buf = null
         one.len = 0
+        one.sq = -1
+        one.sa = false
+        one.pr = false
+      } else if (d.roll) {
+        if (!one) return
+        one.pr = !!d.roll.on
+        if (d.roll.len > 0) one.pl = Math.max(0.002, d.roll.len)
+        one.rs = true
+      } else if (d.slice) {
+        if (!one || !one.len) return
+        one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
+        one.sb = Math.max(0.05, d.slice.beat || 0.5)
+        one.sc = -1
       } else if (d.seek !== undefined) {
         for (let i = 0; i < this.nv; i++) {
           if (d.voice === undefined || d.voice === i) {
@@ -72,6 +90,8 @@ class Deck extends AudioWorkletProcessor {
             v.pos = Math.max(0, Math.min(v.len - 1, d.seek * v.sr))
             v.bg = v.pos
             v.ended = false
+            v.sq = -1
+            v.sa = false
           }
         }
       } else if (d.skip !== undefined) {
@@ -79,6 +99,8 @@ class Deck extends AudioWorkletProcessor {
           one.pos = Math.max(0, Math.min(one.len - 1, one.pos + d.skip * one.sr))
           one.bg = one.pos
           one.ended = false
+          one.sq = -1
+          one.sa = false
         }
       } else if (d.fx) {
         for (let i = 0; i < this.nv; i++) {
@@ -117,6 +139,8 @@ class Deck extends AudioWorkletProcessor {
           t.ended = f.ended
           t.rolling = false
           t.tn = 0
+          t.sq = -1
+          t.sa = false
         }
       }
     }
@@ -151,18 +175,33 @@ class Deck extends AudioWorkletProcessor {
     const len = v.len
     // Roll: loop the slice that starts where it was engaged while the "slip"
     // playhead keeps running; on release the read head jumps to the slip head.
-    const want = v.fk === 2 && v.fon && !v.loop
+    // Roll pads (pr) do the same for one deck, with the loop start snapped down
+    // to the beat grid (it starts at the top of the track) so the roll stays in time.
+    const pad = v.pr && !v.loop
+    const want = (v.fk === 2 && v.fon && !v.loop) || pad
+    const snap = () => {
+      const g = Math.max(32, v.pl * v.sr)
+      return Math.floor(v.pos / g) * g
+    }
     if (want && !v.rolling) {
       v.rolling = true
-      v.ls = v.pos
+      v.ls = pad ? snap() : v.pos
       v.slip = v.pos
       v.tn = 0
+      v.rs = false
     } else if (!want && v.rolling) {
       v.rolling = false
       v.tp = v.pos
       v.tn = fade
       v.pos = Math.max(0, Math.min(len - 1, v.slip))
     }
+    if (v.rs) {
+      // pad pressed or its size changed while rolling: keep the loop on the grid
+      if (v.rolling && pad) v.ls = snap()
+      v.rs = false
+    }
+    const rollLen = pad ? v.pl : v.fl
+    const sliceLen = Math.max(32, v.sb * 0.5 * v.sr)
     const gating = v.fk === 1 && v.fon
     const gdepth = v.fd
     const gstep = v.fl * v.sr
@@ -175,7 +214,7 @@ class Deck extends AudioWorkletProcessor {
         v.slip += adv
         if (v.slip > len - 1) v.slip = len - 1
         else if (v.slip < 0) v.slip = 0
-        const ll = Math.max(32, Math.min(v.fl * v.sr, len - 2 - v.ls))
+        const ll = Math.max(32, Math.min(rollLen * v.sr, len - 2 - v.ls))
         const le = v.ls + ll
         if (p >= le) {
           v.tp = p
@@ -198,6 +237,38 @@ class Deck extends AudioWorkletProcessor {
       } else if (p < 0) {
         p = 0
       }
+      // Slice pads: a queued slice starts at the next slice line (an eighth of a
+      // bar) so it stays on the grid; the timeline head keeps running and the
+      // deck rejoins it at the end of the bar.
+      if (!v.rolling && !v.loop && (v.sq >= 0 || v.sa)) {
+        if (v.sa) {
+          v.sh += adv
+          if (v.sh >= v.se || v.sh < 0) {
+            v.tp = p
+            v.tn = fade
+            p = Math.max(0, Math.min(len - 1, v.sh))
+            v.sa = false
+          }
+        }
+        if (v.sq >= 0) {
+          const head = v.sa ? v.sh : p
+          const cell = Math.floor(head / sliceLen)
+          if (v.sc >= 0 && cell !== v.sc) {
+            const barLen = sliceLen * 8
+            const barStart = Math.floor(head / barLen) * barLen
+            v.tp = p
+            v.tn = fade
+            if (!v.sa) {
+              v.sa = true
+              v.sh = head
+            }
+            v.se = barStart + barLen
+            p = Math.max(0, Math.min(len - 1, barStart + v.sq * sliceLen + (head - cell * sliceLen)))
+            v.sq = -1
+          }
+          v.sc = cell
+        }
+      }
       v.pos = p
       if (v.slipOn && v.divert && !v.rolling) {
         v.bg += v.cruise * step
@@ -206,7 +277,7 @@ class Deck extends AudioWorkletProcessor {
           else if (v.bg < 0) v.bg += len
         } else v.bg = Math.max(0, Math.min(len - 1, v.bg))
       } else if (!v.rolling) {
-        v.bg = p
+        v.bg = v.sa ? v.sh : p
       }
       let s = this.cubic(v, p)
       if (v.sn > 0) {
@@ -453,6 +524,14 @@ export type Engine = {
     /** filter: sweep the cutoff with a beat-synced LFO (period = seconds). */
     wobble: boolean
   }): void
+  /** Roll pad: hold a loop of `seconds` (track time) that starts on the beat
+   * grid; the deck rejoins the running timeline (slip) on release. Call again
+   * while held to change the size. */
+  roll(deck: DeckId, on: boolean, seconds: number): void
+  /** Slice pad: at the next slice line (an eighth of a bar of 4 beats) jump to
+   * slice `index` (0..7) of the current bar; the deck rejoins the timeline at
+   * the end of the bar. beatSeconds = 60 / BPM in track time. */
+  slice(deck: DeckId, index: number, beatSeconds: number): void
   /** Channel up-fader (volume before the crossfader), 0..1. */
   setVolume(deck: DeckId, v: number): void
   /** Channel mute: a short gain ramp to silence (and back), up-fader kept. */
@@ -850,6 +929,14 @@ export const createEngine = async (
       muted[deck] = m
       // ~20 ms time constant: settles in under 100 ms, so no click either way
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.02)
+    },
+    roll(deck, on, seconds) {
+      if (!loaded[deck]) return
+      track.port.postMessage({ roll: { on, len: seconds }, voice: deck === "b" ? 1 : 0 })
+    },
+    slice(deck, index, beatSeconds) {
+      if (!loaded[deck]) return
+      track.port.postMessage({ slice: { index, beat: beatSeconds }, voice: deck === "b" ? 1 : 0 })
     },
     setChannelFilter(deck, k) {
       const t = ctx.currentTime
