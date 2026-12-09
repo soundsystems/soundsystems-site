@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.20 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:40:00-06:00" -->
+
+### Changes
+
+- in the **mixer**, deck **a**'s **pitch fader** now sits on the far left, outside its volume fader, the same way deck **b**'s pitch fader sits on the far right.
+- the knobs under them swap too: deck **a**'s brake knob is under its pitch fader and its filter knob under its volume fader.
+- this is the same in the phone sheet and the inline desktop mixer.
+
 ## 0.15.19 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:55:00-06:00" -->
 

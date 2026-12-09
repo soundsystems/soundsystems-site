@@ -439,6 +439,11 @@ const Knob = (h: H, id: string, label: string, value: string) =>
     h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children(value)
   )
 
+const filterKnob = (h: H, deck: "a" | "b") =>
+  Knob(h, `filter-${deck}`, `Deck ${deck.toUpperCase()} filter`, "off")
+const brakeKnob = (h: H, deck: "a" | "b") =>
+  Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
+
 const MixerChannel = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "mixer-chan", role: "group", "aria-label": `Channel ${deck.toUpperCase()}` }).children(
     h.button
@@ -451,11 +456,14 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
         title: `mute ${deck}`
       })
       .children(deck),
-    h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck)),
-    h.div.class("mixer-knobs").children(
-      Knob(h, `filter-${deck}`, `Deck ${deck.toUpperCase()} filter`, "off"),
-      Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
-    ),
+    // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
+    // on the outer edge, the volume up-fader (and its filter knob) inside.
+    deck === "a"
+      ? h.div.class("mixer-faders").children(PitchFader(h, deck), VolumeFader(h, deck))
+      : h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck)),
+    deck === "a"
+      ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
+      : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
     h.button
           .attrs({
             type: "button",

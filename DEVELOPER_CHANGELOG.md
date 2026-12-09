@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.20 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:40:00-06:00" -->
+
+- `MixerChannel` in `src/App.ts` renders deck A's faders as pitch then volume, and its knobs as brake then filter; deck B is unchanged (volume then pitch, filter then brake). The DOM order matches the visual order, so Tab order follows it. One mixer element serves the phone sheet and the inline desktop layout, so both change together.
+- Muted-channel dimming used `.mixer-faders > .dj-fader:first-child` for the up-fader. It now targets the fader that holds the volume input: `.mixer-faders > .dj-fader:has(.dj-vol)`.
+
 ## 0.15.19 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:55:00-06:00" -->
 
