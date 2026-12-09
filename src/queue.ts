@@ -116,7 +116,6 @@ const render = () => {
   list.scrollTop = keep
   dialog.querySelector<HTMLElement>(".queue-empty")!.hidden = q.next.length > 0
   list.hidden = q.next.length === 0
-  dialog.querySelector<HTMLElement>(".queue-hint")!.hidden = q.next.length < 2
   if (restore) {
     const n = dialog.querySelector<HTMLElement>(restore) ?? dialog.querySelector<HTMLElement>(".queue-close")
     n?.focus({ preventScroll: false })
@@ -311,7 +310,7 @@ const build = () => {
       "p",
       "queue-hint font-mono",
       { id: "queue-hint" },
-      "drag the grip, or focus it and use the arrow keys, to change what plays next. a / b loads onto that deck."
+      "Drag the grip, or focus it and use the arrow keys, to change what plays next. A and B load onto that deck."
     )
   )
   panel.appendChild(el("p", "queue-live", { role: "status", "aria-live": "polite" }))

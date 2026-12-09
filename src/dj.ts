@@ -1,30 +1,37 @@
 // Two-deck controls, loaded lazily once the playlist has tracks (player.ts).
 // Deck A is the big disc (top record), deck B the small one (bottom record):
 // two independent decks, each with its own track, platter and pitch fader.
-// Scratch or hold one while the other plays. Pitch faders change platter speed
-// (vinyl style), the crossfader mixes the decks (centre = both open), and the
-// tool row jumps the last touched deck by a beat fraction (to beat match),
-// syncs the other deck to it, or instant-doubles one deck onto the other.
-// Pitch link (off by default) moves both pitch faders together. Two FX dials
-// (CDJ beat-FX style) drive the master FX bus.
+// Outside the drawer: the beat tools (aim, skip back / forward, jump size and
+// the instant doubles). The mixer drawer (a native <dialog> bottom sheet, see
+// MixerDrawer in App.ts) holds, per channel, an up-fader (volume before the
+// crossfader), the pitch fader, a filter knob and a brake knob; one shared FX
+// block (type, dry/wet, step, filter position, on/off); pitch link, the 33/66
+// range and sync; and the crossfader along the bottom.
 
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import {
   bpmIsManual,
+  BRAKE_DEFAULT,
+  brakeSeconds,
   currentBpm,
+  currentTrack,
   doubleDeck,
   getActive,
+  getBrake,
   getPitch,
+  getSlip,
   isPlaying,
-  currentTrack,
   onPlayerChange,
   setActive,
+  setBrake,
+  setSlip,
   setPitch,
   syncDeck,
   trackReady
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import type { FxType } from "./sound-engine.ts"
 
 const RANGES = [33, 66] as const // pitch fader range, +/- percent
 const DETENT = 0.3 // snap to 0 within this many percent
@@ -51,9 +58,13 @@ const INTERVALS = [
 let iv = 1
 let rangeIx = 0
 const range = () => RANGES[rangeIx]
-let fxType: "reverb" | "flanger" = "reverb"
-let fxWet = 0 // percent
+let fxType: FxType = "reverb"
+let fxWet = 0 // percent (depth for trans and roll)
 let fxBeat = 5 // index into BEATS (1 beat)
+let fxPos = 0 // filter FX position, -100 (low-pass side) .. 100 (high-pass side), 0 = band-pass
+let fxOn = true // master FX switch (keeps the dry/wet and type while off)
+const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
+const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
 let xf = 0.5
 let installed = false
@@ -82,14 +93,37 @@ export const fxSeconds = () => {
   const bpm = (currentBpm(d) || 120) * (1 + getPitch(d))
   return (BEATS[fxBeat].v * 60) / bpm
 }
-const applyFx = () => getEngine()?.setFx({ type: fxType, wet: fxWet / 100, seconds: fxSeconds() })
+// The filter FX keeps its cutoff still on the first (shortest) step; the rest
+// make it wobble in time with the step.
+const filterWobbles = () => fxType === "filter" && fxBeat > 0
+const applyFx = () =>
+  getEngine()?.setFx({
+    type: fxType,
+    wet: fxOn ? fxWet / 100 : 0,
+    seconds: fxSeconds(),
+    // trans and roll run in each deck, on that deck's own beat grid (track time)
+    steps: {
+      a: (BEATS[fxBeat].v * 60) / (currentBpm("a") || 120),
+      b: (BEATS[fxBeat].v * 60) / (currentBpm("b") || 120)
+    },
+    pos: fxPos / 100,
+    wobble: filterWobbles()
+  })
+const applyMixer = () => {
+  const e = getEngine()
+  if (!e) return
+  e.setXfade(xf)
+  for (const d of ["a", "b"] as const) {
+    e.setVolume(d, vol[d])
+    e.setChannelFilter(d, chanFilter[d] / 100)
+  }
+  applyFx()
+}
 
 // Mirrors the clamps in sound-engine.ts setFx, so the readout matches what
 // is heard: flanger LFO period 1/16 s to 64 s, reverb decay 0.12 s to 32 s.
 const effectiveFxSeconds = (sec: number) =>
-  fxType === "flanger"
-    ? Math.max(1 / 16, Math.min(64, sec))
-    : Math.max(0.12, Math.min(32, sec))
+  fxType === "reverb" ? Math.max(0.12, Math.min(32, sec)) : Math.max(1 / 16, Math.min(64, sec))
 const fmtFxSeconds = (sec: number) => (sec < 1 ? `${Math.round(sec * 1000)} ms` : `${sec.toFixed(sec < 10 ? 2 : 1)} s`)
 let fxTimer = 0
 const applyFxSoon = () => {
@@ -98,6 +132,125 @@ const applyFxSoon = () => {
 }
 
 const fmtPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "\u2212" : "\u00b1"}${Math.abs(p * 100).toFixed(1)}%`
+
+// ---- knobs -------------------------------------------------------------
+// One table drives every dial: value range, drag sensitivity, readout and the
+// thing it controls. Centre-detent dials (filters, FX position) snap to 0.
+type Knob = {
+  min: number
+  max: number
+  def: number
+  /** value change per pixel of vertical drag */
+  perPx: number
+  step: number
+  big: number
+  get: () => number
+  set: (v: number) => void
+  show: () => string
+  say: () => string
+  /** centre dead zone (bipolar dials): keys step across it */
+  dead?: boolean
+}
+const DEAD = 4 // percent, centre dead zone of the bipolar dials
+const snap0 = (v: number) => (Math.abs(v) < DEAD ? 0 : v)
+const bipolar = (v: number) => {
+  const m = Math.round(Math.abs(v))
+  return v === 0 ? "off" : `${v < 0 ? "lp" : "hp"} ${m}`
+}
+const brakeText = (d: Deck) => {
+  const t = brakeSeconds(getBrake(d))
+  return t === 0 ? "cut" : `${t.toFixed(1)}s`
+}
+const KNOBS: Record<string, Knob> = {
+  wet: {
+    min: 0, max: 100, def: 0, perPx: 1 / 1.5, step: 1, big: 10,
+    get: () => fxWet,
+    set: (v) => {
+      fxWet = Math.round(v)
+      applyFx()
+    },
+    show: () => `${fxWet}%`,
+    say: () => (fxWet === 0 ? "0%, off" : `${fxWet}% ${fxType}${fxOn ? "" : ", fx switched off"}`)
+  },
+  beat: {
+    min: 0, max: BEATS.length - 1, def: 5, perPx: 1 / 22, step: 1, big: 1,
+    get: () => fxBeat,
+    set: (v) => {
+      fxBeat = Math.round(v)
+      applyFx()
+    },
+    show: () => (fxType === "filter" && fxBeat === 0 ? "still" : BEATS[fxBeat].label),
+    say: () =>
+      fxType === "filter" && fxBeat === 0
+        ? "filter cutoff stays still"
+        : `${BEATS[fxBeat].label} ${BEATS[fxBeat].v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(fxSeconds()))}`
+  },
+  pos: {
+    min: -100, max: 100, def: 0, perPx: 200 / 150, step: 1, big: 10, dead: true,
+    get: () => fxPos,
+    set: (v) => {
+      fxPos = Math.round(snap0(v))
+      applyFx()
+    },
+    show: () => (fxPos === 0 ? "bp" : bipolar(fxPos)),
+    say: () =>
+      fxPos === 0
+        ? "band-pass, narrowest"
+        : fxPos < 0
+          ? `low-pass opening, ${Math.abs(fxPos)}%`
+          : `high-pass opening, ${fxPos}%`
+  }
+}
+for (const d of ["a", "b"] as const) {
+  KNOBS[`filter-${d}`] = {
+    min: -100, max: 100, def: 0, perPx: 200 / 150, step: 1, big: 10, dead: true,
+    get: () => chanFilter[d],
+    set: (v) => {
+      chanFilter[d] = Math.round(snap0(v))
+      getEngine()?.setChannelFilter(d, chanFilter[d] / 100)
+    },
+    show: () => bipolar(chanFilter[d]),
+    say: () =>
+      chanFilter[d] === 0
+        ? "off"
+        : chanFilter[d] < 0
+          ? `low-pass sweep ${Math.abs(chanFilter[d])}%`
+          : `high-pass sweep ${chanFilter[d]}%`
+  }
+  KNOBS[`brake-${d}`] = {
+    min: 0, max: 100, def: Math.round(BRAKE_DEFAULT * 100), perPx: 100 / 150, step: 1, big: 10,
+    get: () => Math.round(getBrake(d) * 100),
+    set: (v) => setBrake(d, Math.round(v) / 100),
+    show: () => brakeText(d),
+    say: () => {
+      const t = brakeSeconds(getBrake(d))
+      return t === 0 ? "instant stop" : `${t.toFixed(1)} second stop and half that to start`
+    }
+  }
+}
+const knobOf = (el: Element | null) => {
+  const id = (el as HTMLElement | null)?.dataset?.knob
+  return id ? { id, k: KNOBS[id] } : null
+}
+const knobSet = (el: HTMLElement, v: number) => {
+  const k = knobOf(el)?.k
+  if (!k) return
+  k.set(Math.max(k.min, Math.min(k.max, v)))
+  sync()
+}
+
+const setKnobEl = (el: HTMLElement, k: Knob) => {
+  const v = k.get()
+  const frac = (v - k.min) / (k.max - k.min)
+  el.style.setProperty("--knob", `${-135 + 270 * frac}deg`)
+  el.setAttribute("aria-valuemin", String(k.min))
+  el.setAttribute("aria-valuemax", String(k.max))
+  el.setAttribute("aria-valuenow", String(v))
+  el.setAttribute("aria-valuetext", k.say())
+  const val = el.parentElement?.querySelector(".dj-knob-val")
+  const shown = k.show()
+  if (val && val.textContent !== shown) val.textContent = shown
+}
 
 const sync = (force = false) => {
   const target = getActive()
@@ -118,6 +271,16 @@ const sync = (force = false) => {
         if (out.textContent !== text) out.textContent = text
       }
       if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${dbpm ? `, ${(dbpm * (1 + p)).toFixed(1)} BPM` : ""}`)
+      const vin = root.querySelector<HTMLInputElement>(`.dj-vol[data-deck="${d}"]`)
+      if (vin) {
+        if (force || document.activeElement !== vin) vin.value = String(vol[d])
+        vin.setAttribute("aria-valuetext", `${Math.round(vol[d] * 100)}%`)
+      }
+      const vout = root.querySelector<HTMLElement>(`.dj-vol-val[data-deck="${d}"]`)
+      if (vout) {
+        const text = `${Math.round(vol[d] * 100)}%`
+        if (vout.textContent !== text) vout.textContent = text
+      }
       const chip = root.querySelector<HTMLElement>(`.dj-chip[data-deck="${d}"]`)
       if (chip) {
         chip.classList.toggle("is-target", target === d)
@@ -128,10 +291,21 @@ const sync = (force = false) => {
         const text = dbpm ? (dbpm * (1 + p)).toFixed(1) : "--.-"
         if (bpmEl.textContent !== text) bpmEl.textContent = text
       }
-      const tempo = root.querySelector<HTMLElement>(`.dj-tempo[data-deck="${d}"]`)
-      if (tempo) tempo.title = dbpm ? `${dbpm} BPM${bpmIsManual(d) ? " (set in admin)" : " (detected)"}` : "BPM not known yet"
+    }
+    const tempo = root.querySelector<HTMLElement>(".dj-tempo")
+    if (tempo) {
+      const a = currentBpm("a")
+      const b = currentBpm("b")
+      tempo.title = `a ${a ? `${a} BPM${bpmIsManual("a") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}, b ${b ? `${b} BPM${bpmIsManual("b") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}`
     }
     root.querySelector(".dj-disc")?.classList.toggle("is-target", target === "b")
+    const aim = root.querySelector<HTMLButtonElement>(".dj-aim")
+    if (aim) {
+      if (aim.textContent !== target) aim.textContent = target
+      const other = target === "a" ? "B" : "A"
+      aim.setAttribute("aria-label", `Aimed at deck ${target.toUpperCase()}. Tap to aim beat jumps at deck ${other}`)
+      aim.title = `aimed at deck ${target}`
+    }
     const frac = root.querySelector<HTMLElement>(".dj-frac")
     if (frac && frac.textContent !== INTERVALS[iv].label) frac.textContent = INTERVALS[iv].label
     const ivBtn = root.querySelector<HTMLButtonElement>(".dj-interval")
@@ -148,6 +322,10 @@ const sync = (force = false) => {
       if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
       b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
     })
+    document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
+      const d: Deck = b.dataset.deck === "b" ? "b" : "a"
+      b.setAttribute("aria-pressed", getSlip(d) ? "true" : "false")
+    })
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
     if (link) {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
@@ -160,21 +338,20 @@ const sync = (force = false) => {
       rg.setAttribute("aria-pressed", rangeIx === 1 ? "true" : "false")
       rg.setAttribute("aria-label", `Pitch range \u00b1${r}%. Tap for \u00b1${RANGES[1 - rangeIx]}%`)
     }
-    const ft = root.querySelector<HTMLButtonElement>(".dj-fx-type")
-    if (ft) {
-      const t = fxType === "reverb" ? "rev" : "flg"
-      if (ft.textContent !== t) ft.textContent = t
-      ft.setAttribute("aria-label", `Effect: ${fxType}. Tap for ${fxType === "reverb" ? "flanger" : "reverb"}`)
+    root.querySelectorAll<HTMLButtonElement>(".dj-fx-type").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.type === fxType ? "true" : "false")
+    })
+    const on = root.querySelector<HTMLButtonElement>(".dj-fx-on")
+    if (on) {
+      on.setAttribute("aria-pressed", fxOn ? "true" : "false")
+      on.setAttribute("aria-label", `Effect ${fxOn ? "on" : "off"}. Tap to switch, hold for momentary`)
     }
-    setKnob(root.querySelector(".dj-knob-wet"), fxWet / 100, fxWet, `${fxWet}%`, fxWet === 0 ? "0%, off" : `${fxWet}% ${fxType}`)
-    const sec = fxSeconds()
-    setKnob(
-      root.querySelector(".dj-knob-beat"),
-      fxBeat / (BEATS.length - 1),
-      fxBeat,
-      BEATS[fxBeat].label,
-      `${BEATS[fxBeat].label} ${BEATS[fxBeat].v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(sec))}`
-    )
+    const posKnob = root.querySelector<HTMLElement>(".knob-pos")
+    if (posKnob) posKnob.hidden = fxType !== "filter"
+    root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {
+      const k = knobOf(el)?.k
+      if (k) setKnobEl(el, k)
+    })
     const to = target === "a" ? "B" : "A"
     const from = target.toUpperCase()
     const rs = root.querySelector<HTMLButtonElement>(".dj-resync")
@@ -203,34 +380,6 @@ const sync = (force = false) => {
       art.hidden = !src
     }
   })
-}
-
-const setKnob = (el: HTMLElement | null, frac: number, now: number, shown: string, text: string) => {
-  if (!el) return
-  el.style.setProperty("--knob", `${-135 + 270 * frac}deg`)
-  el.setAttribute("aria-valuenow", String(now))
-  el.setAttribute("aria-valuetext", text)
-  const val = el.parentElement?.querySelector(".dj-knob-val")
-  if (val && val.textContent !== shown) val.textContent = shown
-}
-
-const setWet = (v: number) => {
-  const n = Math.max(0, Math.min(100, Math.round(v)))
-  if (n === fxWet) return
-  fxWet = n
-  applyFx()
-  sync()
-}
-const setBeat = (i: number) => {
-  const n = Math.max(0, Math.min(BEATS.length - 1, Math.round(i)))
-  if (n === fxBeat) return
-  fxBeat = n
-  applyFx()
-  sync()
-}
-const knobStep = (el: HTMLElement, dir: number, big = false) => {
-  if (el.classList.contains("dj-knob-wet")) setWet(fxWet + dir * (big ? 10 : 1))
-  else setBeat(fxBeat + dir)
 }
 
 const setLinked = (on: boolean) => {
@@ -281,9 +430,115 @@ const onPitchInput = (input: HTMLInputElement) => {
   sync()
 }
 
-const resetPitch = (input: HTMLInputElement) => {
-  input.value = "0"
-  onPitchInput(input)
+const onVolInput = (input: HTMLInputElement) => {
+  const d: Deck = input.dataset.deck === "b" ? "b" : "a"
+  const v = Math.max(0, Math.min(1, Number(input.value) || 0))
+  vol[d] = v
+  getEngine()?.setVolume(d, v)
+  sync()
+}
+
+const resetFader = (input: HTMLInputElement) => {
+  input.value = input.classList.contains("dj-vol") ? "1" : "0"
+  if (input.classList.contains("dj-vol")) onVolInput(input)
+  else onPitchInput(input)
+}
+
+const xfText = () =>
+  xf < 0.02 ? "deck A only" : xf > 0.98 ? "deck B only" : xf === 0.5 ? "both decks" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`
+// Two crossfaders can exist (the one on the page and the one in the inline
+// mixer on wide screens); only one is visible at a time, both stay in step.
+const syncXfade = () => {
+  document.querySelectorAll<HTMLInputElement>(".dj-xfade").forEach((el) => {
+    const v = String(xf)
+    if (el.value !== v) el.value = v
+    el.setAttribute("aria-valuetext", xfText())
+  })
+}
+
+// ---- mixer drawer ---------------------------------------------------------
+// On phones the mixer is a non-modal bottom sheet (the decks and the
+// crossfader on the page stay usable while it is open). On wide screens
+// (>= 64rem) the same element is shown inline between the decks, always open,
+// and the mixer button is hidden.
+const wideMixer = window.matchMedia("(min-width: 64rem)")
+let mixerOpener: HTMLElement | null = null
+
+const syncMixerButton = () => {
+  const open = !!document.querySelector<HTMLDialogElement>(".mixer-dialog")?.open
+  document.querySelectorAll<HTMLElement>(".cd-mixer").forEach((b) => {
+    b.setAttribute("aria-expanded", open ? "true" : "false")
+  })
+}
+
+export const openMixer = (from?: HTMLElement | null) => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg || wideMixer.matches) return
+  if (dlg.open) {
+    // Reopened while it was sliding shut: bring it back.
+    if (closingTimer) {
+      cancelClosing(dlg)
+      document.documentElement.classList.add("mixer-open")
+    }
+    return
+  }
+  mixerOpener = from ?? (document.activeElement as HTMLElement | null)
+  sync(true)
+  dlg.show() // non-modal: no inert page, no backdrop
+  document.documentElement.classList.add("mixer-open")
+  dlg.querySelector<HTMLElement>(".mixer")?.focus({ preventScroll: true })
+}
+// Phones: the sheet slides and fades out (see styles.css) before it is
+// closed, on every close path (outside tap, swipe, Esc, mixer button).
+const SHEET_MS = 240
+let closingTimer = 0
+const closeMixer = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg?.open || wideMixer.matches || closingTimer) return
+  dlg.classList.add("is-closing")
+  document.documentElement.classList.remove("mixer-open") // backdrop fades with the sheet
+  closingTimer = window.setTimeout(() => {
+    closingTimer = 0
+    dlg.classList.remove("is-closing")
+    dlg.style.transform = ""
+    if (dlg.open && !wideMixer.matches) dlg.close()
+  }, SHEET_MS + 20)
+}
+const cancelClosing = (dlg: HTMLDialogElement) => {
+  if (!closingTimer) return
+  window.clearTimeout(closingTimer)
+  closingTimer = 0
+  dlg.classList.remove("is-closing")
+}
+export const toggleMixer = (from?: HTMLElement | null) => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg || wideMixer.matches) return
+  if (dlg.open && !closingTimer) closeMixer()
+  else openMixer(from)
+}
+// Wide screens: the mixer is inline and always open.
+const applyWide = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (!dlg) return
+  if (wideMixer.matches) {
+    if (!dlg.open) {
+      mixerOpener = null
+      dlg.show()
+    }
+  } else if (dlg.open && !document.documentElement.classList.contains("mixer-open")) {
+    dlg.close() // was the inline mixer on a wide screen
+  }
+  syncMixerButton()
+}
+
+// ---- FX on/off: tap latches, hold (> 250 ms) is momentary ------------------
+const HOLD_MS = 250
+let fxPress: { id: number; at: number; prev: boolean } | null = null
+const setFxOn = (on: boolean) => {
+  if (fxOn === on) return
+  fxOn = on
+  applyFx()
+  sync()
 }
 
 export const installDj = () => {
@@ -307,53 +562,72 @@ export const installDj = () => {
       return
     }
     if (el?.classList.contains("dj-knob")) {
-      const k = e.key
-      if (el.classList.contains("dj-knob-wet") && (k === "Home" || k === "End")) setWet(k === "Home" ? 0 : 100)
-      else if (el.classList.contains("dj-knob-beat") && (k === "Home" || k === "End")) setBeat(k === "Home" ? 0 : BEATS.length - 1)
-      else if (k === "ArrowUp" || k === "ArrowRight") knobStep(el, 1)
-      else if (k === "ArrowDown" || k === "ArrowLeft") knobStep(el, -1)
-      else if (k === "PageUp") knobStep(el, 1, true)
-      else if (k === "PageDown") knobStep(el, -1, true)
-      else return
+      const k = knobOf(el)?.k
+      if (!k) return
+      const key = e.key
+      const v = k.get()
+      const dir = key === "ArrowUp" || key === "ArrowRight" || key === "PageUp" ? 1 : key === "ArrowDown" || key === "ArrowLeft" || key === "PageDown" ? -1 : 0
+      if (key === "Home") knobSet(el, k.min)
+      else if (key === "End") knobSet(el, k.max)
+      else if (dir) {
+        let n = v + dir * (key.startsWith("Page") ? k.big : k.step)
+        // Keys step across the centre dead zone instead of sticking in it.
+        if (k.dead && Math.abs(n) < DEAD) n = Math.abs(v) < DEAD ? dir * DEAD : 0
+        knobSet(el, n)
+      } else return
       e.preventDefault()
+      return
+    }
+    // F switches the master FX on and off (not while typing or with a modifier).
+    if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !e.isComposing) {
+      if (el instanceof HTMLInputElement && el.type !== "range") return
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el?.isContentEditable) return
+      if (!document.querySelector(".dj") || document.querySelector<HTMLElement>(".dj")?.hidden) return
+      e.preventDefault()
+      setFxOn(!fxOn)
     }
   })
 
-  // Knobs: drag up/down (1.5px per %, 22px per beat step), or the wheel.
+  // Knobs: drag up/down, or the wheel; double-click resets.
   let drag: { el: HTMLElement; id: number; y: number; start: number } | null = null
   document.addEventListener("pointerdown", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
-    if (!el) return
+    const k = knobOf(el ?? null)?.k
+    if (!el || !k) return
     e.preventDefault()
     el.focus({ preventScroll: true })
     try {
       el.setPointerCapture(e.pointerId)
     } catch {}
-    drag = { el, id: e.pointerId, y: e.clientY, start: el.classList.contains("dj-knob-wet") ? fxWet : fxBeat }
+    drag = { el, id: e.pointerId, y: e.clientY, start: k.get() }
   })
   document.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return
-    const dy = drag.y - e.clientY
-    if (drag.el.classList.contains("dj-knob-wet")) setWet(drag.start + dy / 1.5)
-    else setBeat(drag.start + dy / 22)
+    const k = knobOf(drag.el)?.k
+    if (k) knobSet(drag.el, drag.start + (drag.y - e.clientY) * k.perPx)
   })
   const endDrag = (e: PointerEvent) => {
     if (drag && e.pointerId === drag.id) drag = null
   }
   document.addEventListener("pointerup", endDrag)
   document.addEventListener("pointercancel", endDrag)
+  document.addEventListener("dblclick", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+    const k = knobOf(el ?? null)?.k
+    if (el && k) knobSet(el, k.def)
+  })
   let wheelAcc = 0
   document.addEventListener(
     "wheel",
     (e) => {
       const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
-      if (!el) return
+      const k = knobOf(el ?? null)?.k
+      if (!el || !k) return
       e.preventDefault()
       wheelAcc += e.deltaY
-      const n = el.classList.contains("dj-knob-wet") ? 25 : 60
-      while (Math.abs(wheelAcc) >= n) {
-        knobStep(el, wheelAcc > 0 ? -1 : 1, false)
-        wheelAcc -= Math.sign(wheelAcc) * n
+      while (Math.abs(wheelAcc) >= 25) {
+        knobSet(el, k.get() + (wheelAcc > 0 ? -1 : 1) * Math.max(k.step, k.big / 5))
+        wheelAcc -= Math.sign(wheelAcc) * 25
       }
     },
     { passive: false }
@@ -362,43 +636,80 @@ export const installDj = () => {
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLElement | null
     if (el instanceof HTMLInputElement && el.classList.contains("dj-pitch")) onPitchInput(el)
+    else if (el instanceof HTMLInputElement && el.classList.contains("dj-vol")) onVolInput(el)
     else if (el instanceof HTMLInputElement && el.classList.contains("dj-xfade")) {
       xf = Math.max(0, Math.min(1, Number(el.value) || 0))
       if (Math.abs(xf - 0.5) < 0.03) xf = 0.5 // detent at the centre
       getEngine()?.setXfade(xf)
       applyFxSoon()
-      el.setAttribute("aria-valuetext", xf < 0.02 ? "deck A only" : xf > 0.98 ? "deck B only" : xf === 0.5 ? "both decks" : `${Math.round((1 - xf) * 100)}% A, ${Math.round(xf * 100)}% B`)
+      syncXfade()
     }
   })
 
-  // Double tap (or double click) a pitch fader to reset it to 0.
+  // Double tap (or double click) a fader to reset it (pitch to 0, volume to full).
   let lastTap = { t: 0, el: null as Element | null, x: 0, y: 0 }
   document.addEventListener("pointerup", (e) => {
-    const el = (e.target as Element | null)?.closest?.(".dj-pitch")
+    const el = (e.target as Element | null)?.closest?.(".dj-pitch,.dj-vol")
     if (!(el instanceof HTMLInputElement)) return
     const now = performance.now()
     if (lastTap.el === el && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
-      resetPitch(el)
+      resetFader(el)
       lastTap = { t: 0, el: null, x: 0, y: 0 }
     } else {
       lastTap = { t: now, el, x: e.clientX, y: e.clientY }
     }
   })
   document.addEventListener("dblclick", (e) => {
-    const el = (e.target as Element | null)?.closest?.(".dj-pitch")
-    if (el instanceof HTMLInputElement) resetPitch(el)
+    const el = (e.target as Element | null)?.closest?.(".dj-pitch,.dj-vol")
+    if (el instanceof HTMLInputElement) resetFader(el)
   })
   document.addEventListener("focusin", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-pitch")
     if (el) setTarget(el.dataset.deck === "b" ? "b" : "a")
   })
 
+  // FX on/off button. Pointer: pressing switches it on at once (so a roll
+  // captures its slice at the press); a quick release latches, a hold longer
+  // than HOLD_MS is momentary and returns to the state it had. Keyboard
+  // activation (Enter / Space) just toggles.
+  document.addEventListener("pointerdown", (e) => {
+    const btn = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-fx-on")
+    if (!btn || (e.pointerType === "mouse" && e.button !== 0)) return
+    try {
+      btn.setPointerCapture(e.pointerId)
+    } catch {}
+    fxPress = { id: e.pointerId, at: performance.now(), prev: fxOn }
+    if (!fxOn) setFxOn(true)
+  })
+  const fxRelease = (e: PointerEvent, cancelled: boolean) => {
+    if (!fxPress || e.pointerId !== fxPress.id) return
+    const { at, prev } = fxPress
+    fxPress = null
+    const held = performance.now() - at >= HOLD_MS
+    if (cancelled) setFxOn(prev)
+    else if (prev) setFxOn(held) // was on: a tap switches off, a hold stays on
+    else setFxOn(!held) // was off: a tap latches on, a hold lets go
+  }
+  document.addEventListener("pointerup", (e) => fxRelease(e, false))
+  document.addEventListener("pointercancel", (e) => fxRelease(e, true))
+
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-link,.dj-range,.dj-fx-type"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip"
     )
     if (!btn) return
+    if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
+    if (btn.classList.contains("dj-slip")) {
+      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+      setSlip(d, !getSlip(d))
+      sync()
+      return
+    }
+    if (btn.classList.contains("dj-fx-on")) {
+      if (e.detail === 0) setFxOn(!fxOn) // keyboard
+      return
+    }
     if (btn.classList.contains("dj-link")) return setLinked(!linked)
     if (btn.classList.contains("dj-range")) {
       // Same pitch in the new range, clamped if it doesn't fit.
@@ -407,7 +718,7 @@ export const installDj = () => {
       return sync(true)
     }
     if (btn.classList.contains("dj-fx-type")) {
-      fxType = fxType === "reverb" ? "flanger" : "reverb"
+      fxType = (btn.dataset.type as FxType) ?? "reverb"
       applyFx()
       return sync()
     }
@@ -420,20 +731,76 @@ export const installDj = () => {
     else if (btn.classList.contains("dj-double")) {
       doubleDeck(btn.dataset.from === "b" ? "b" : "a")
       sync()
-    } else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
+    } else if (btn.classList.contains("dj-aim")) setTarget(getActive() === "a" ? "b" : "a")
+    else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
   })
+
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  dlg?.addEventListener("close", () => {
+    document.documentElement.classList.remove("mixer-open")
+    dlg.style.transform = ""
+    syncMixerButton()
+    if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
+    mixerOpener = null
+  })
+  wideMixer.addEventListener("change", applyWide)
+  applyWide()
+
+  const sheetOpen = () => !!dlg?.open && !wideMixer.matches && document.documentElement.classList.contains("mixer-open")
+
+  // Esc closes the sheet (a non-modal dialog doesn't do it by itself).
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sheetOpen()) closeMixer()
+  })
+  // A tap or click outside the sheet closes it (not on the mixer button,
+  // which toggles it itself).
+  document.addEventListener("pointerdown", (e) => {
+    if (!sheetOpen() || !dlg) return
+    const t = e.target as Node | null
+    // Playing the decks (platters, crossfader, beat tools) doesn't close it.
+    if (t && (dlg.contains(t) || (t as Element).closest?.(".cd-mixer,.cd-scene,.dj-disc,.dj-xfade,.dj-tools,.dj-slip-row,.dj-deck-ctl"))) return
+    closeMixer()
+  })
+  // Drag the sheet down (from the grab handle or anywhere that isn't a
+  // control) to close it.
+  let pull: { id: number; y: number; dy: number } | null = null
+  dlg?.addEventListener("pointerdown", (e) => {
+    if (!sheetOpen()) return
+    const t = e.target as Element
+    if (!t.closest(".mixer-grab") && t.closest("button,input,.dj-knob,a")) return
+    pull = { id: e.pointerId, y: e.clientY, dy: 0 }
+    try {
+      dlg.setPointerCapture(e.pointerId)
+    } catch {}
+  })
+  dlg?.addEventListener("pointermove", (e) => {
+    if (!pull || e.pointerId !== pull.id || !dlg) return
+    pull.dy = Math.max(0, e.clientY - pull.y)
+    dlg.style.transform = `translateY(${pull.dy}px)`
+  })
+  const endPull = (e: PointerEvent) => {
+    if (!pull || e.pointerId !== pull.id || !dlg) return
+    const dy = pull.dy
+    pull = null
+    dlg.style.transition = "transform 180ms ease-out"
+    if (dy > 80) closeMixer()
+    else dlg.style.transform = ""
+    window.setTimeout(() => (dlg.style.transition = ""), 200)
+  }
+  dlg?.addEventListener("pointerup", endPull)
+  dlg?.addEventListener("pointercancel", endPull)
 
   onPlatterTouch(setTarget)
   onSoundChange(() => {
-    getEngine()?.setXfade(xf)
-    applyFx()
+    applyMixer()
     sync()
+    syncXfade()
   })
   onPlayerChange(() => {
     applyFxSoon()
     sync()
   })
-  getEngine()?.setXfade(xf)
-  applyFx()
+  applyMixer()
   sync(true)
+  syncXfade()
 }
