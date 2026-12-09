@@ -40,6 +40,40 @@ license 1.1:
 - geist pixel grid: © 2023 vercel, in collaboration with basement.studio, see
   [`GeistPixel-OFL.txt`](public/fonts/GeistPixel-OFL.txt)
 
+## stack logos
+
+the small logos on the stack page (`src/stack-icons.ts`) are the trademarks of
+their owners. they are used only to name the tools sound systems works with,
+drawn in one color and inlined at build time, and they don't mean any of these
+companies endorse sound systems. the mark files from [simple icons](https://simpleicons.org)
+(v16.40.0) are released under [cc0 1.0](https://creativecommons.org/publicdomain/zero/1.0/),
+which covers the artwork file and not the brand.
+
+| item | mark | source |
+| --- | --- | --- |
+| swiftui | swift | simple icons `swift` (cc0). swiftui has no separate mark in simple icons, so it uses apple's swift logo |
+| react native | react | simple icons `react` (cc0) |
+| expo | expo | simple icons `expo` (cc0) |
+| effect | effect | simple icons `effect` (cc0) |
+| typescript | typescript | simple icons `typescript` (cc0) |
+| tailwind css | tailwind css | simple icons `tailwindcss` (cc0) |
+| next.js | next.js | simple icons `nextdotjs` (cc0) |
+| resend | resend | simple icons `resend` (cc0) |
+| vercel | vercel | simple icons `vercel` (cc0) |
+| claude code | claude code | simple icons `claudecode` (cc0) |
+| shopify | shopify | simple icons `shopify` (cc0) |
+| t3 code | t3 | official logo from the [t3 code repo](https://github.com/pingdotgg/t3code/blob/main/assets/prod/logo.svg) (`assets/prod/logo.svg`), tile removed, letters only |
+| grok | grok | official mark from [grok.com](https://grok.com/images/favicon.svg) (the mark paths of its favicon, tile removed); xai's [brand guidelines](https://x.ai/legal/brand-guidelines) |
+| codex | codex | the codex mark from [lobe icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg`, mit). openai doesn't publish a codex svg, so this is a community copy of the official mark |
+| hermes | nous girl | official hermes agent mark, `assets/nous-girl-white.svg` from [nousresearch/hermes-agent](https://github.com/NousResearch/hermes-agent), traced to a simplified single path for small sizes. (simple icons' `hermes` is the german parcel company, not this) |
+| serato dj | serato dj platter mark | official mark from the [serato dj logo](https://m.cdn.sera.to/logos/serato-dj-for-ios-logo-glass-black.png) on serato.com, traced to a single path |
+| ableton live | ableton bars | the `Icon` shape of the official ableton wordmark svg ([wikimedia commons, ableton.svg](https://commons.wikimedia.org/wiki/File:Ableton.svg), from ableton's live 9 manual) |
+| logic pro | logic pro disc | the disc from apple's logic pro app icon ([wikimedia commons, logicpro-icon.png](https://commons.wikimedia.org/wiki/File:Logicpro-icon.png)), traced to a single path |
+
+ableton's [branding guidelines](https://www.ableton.com/en/legal/branding-trademark-guidelines/)
+ask that its logo is not used to indicate compatibility, and t3 tools' and
+openai's marks are reserved too. if an owner asks, the logo comes out.
+
 ## vendored skill
 
 `.agents/skills/simple-changelogs-web-cms` (and the `.claude/skills` symlink to

@@ -66,7 +66,7 @@ export const stack: ReadonlyArray<string> = [
   "Vercel",
   "T3 Code",
   "Grok",
-  "Claude",
+  "Claude Code",
   "Codex",
   "Shopify",
   "Hermes",

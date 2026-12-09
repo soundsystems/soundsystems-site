@@ -2577,3 +2577,19 @@ button:focus:not(:focus-visible),
     display: none;
   }
 }
+
+/* Stack list: a tiny single-color brand mark before each tool, about 80% white,
+   centred on the text line. */
+.stack-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.stack-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: #fff;
+  opacity: 0.8;
+}

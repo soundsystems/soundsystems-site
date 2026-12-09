@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-stack-logos",
+      "date": "2026-12-08",
+      "version": "0.15.4",
+      "kind": "release",
+      "title": "Stack logos and Claude Code",
+      "summary": "Every item on the stack page now has a tiny logo, and Claude is now Claude Code.",
+      "changes": [
+        "Every item on the stack page now shows its logo (small, white, inlined), and **Claude** is renamed **Claude Code**."
+      ]
+    },
+    {
       "id": "2026-12-08-disc-reflection",
       "date": "2026-12-08",
       "version": "0.15.3",
