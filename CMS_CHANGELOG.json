@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "smooth-disc-spin",
+      "date": "2026-12-09",
+      "version": "0.15.18",
+      "kind": "release",
+      "title": "Smoother disc spin while music plays",
+      "summary": "The big disc no longer stutters while music is playing.",
+      "changes": [
+        "Fixed visual stutter on the spinning disc during playback."
+      ]
+    },
+    {
       "id": "keep-playing-across-pages",
       "date": "2026-12-08",
       "version": "0.15.16",

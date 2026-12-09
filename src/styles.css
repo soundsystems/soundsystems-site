@@ -409,6 +409,20 @@ html {
   mix-blend-mode: soft-light;
 }
 
+/* Everything that turns with --cd-spin gets its own compositor layer. Without
+   it each frame's new angle invalidated the whole disc and re-rasterized the
+   conic, masked and blended layers on the main thread (several raster tasks
+   per frame), which showed up as jank while the disc spun. As layers, a new
+   angle only moves a texture. */
+.cd-spin,
+.dj-spin,
+.cd-face::before,
+.cd-grooves,
+.cd-face > .disc-glint,
+.disc-glint-tex {
+  will-change: transform;
+}
+
 /* ---- Disc glint: the reflection reacts to the disc's real rotation ---------
    One reflection per disc, never stacked. .disc-glint is a window that stays
    fixed in screen space (a streak-shaped mask: a faint floor everywhere, full
