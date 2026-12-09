@@ -434,6 +434,7 @@ html {
 .cd-grooves,
 .cd-grooves::after,
 .dj-light::after,
+.disc-glint,
 .cd-face > .disc-glint,
 .disc-glint-tex {
   will-change: transform;
