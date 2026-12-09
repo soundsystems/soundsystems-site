@@ -1160,23 +1160,15 @@ html {
   inset: -7px;
 }
 
-/* Last touched deck: beat jumps go here. */
-/* Last touched deck: brighter letter only. */
+/* Selected deck (aria-pressed, the last deck touched): lit like the selected
+   effect. The other chip is dimmed. The mixer's play button acts on the lit one. */
+.dj-chip {
+  color: #6d6d6d;
+}
+
 .dj-chip.is-target {
-  color: #ededed;
-}
-
-/* Muted channel: letter and up-fader dim; knobs and FX stay as they are. */
-.dj-chip.is-muted {
-  opacity: 0.35;
-}
-
-.mixer-chan .mixer-faders > .dj-fader:has(.dj-vol) {
-  transition: opacity 0.15s ease;
-}
-
-.mixer-chan.is-muted .mixer-faders > .dj-fader:has(.dj-vol) {
-  opacity: 0.3;
+  background: #d6d6d6;
+  color: #0a0a0a;
 }
 
 .dj-chip:focus-visible,
@@ -2299,6 +2291,7 @@ button:focus:not(:focus-visible),
 .mixer-fx {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -2455,6 +2448,30 @@ button:focus:not(:focus-visible),
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
+}
+
+/* Play/pause for the selected deck, in the empty bottom of the middle
+   column, level with the slip buttons. */
+.mixer-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+
+.dj-play {
+  color: #ededed;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+
+.dj-play .ic-pause,
+.dj-play.is-playing .ic-play {
+  display: none;
+}
+
+.dj-play.is-playing .ic-pause {
+  display: inline;
 }
 
 /* Mode chip: cycles fx, roll, slice. A small dot says an effect is running
@@ -2669,11 +2686,11 @@ button:focus:not(:focus-visible),
    content scrolls. */
 .mixer-grab {
   position: sticky;
-  top: 0;
+  top: -0.5rem;
   z-index: 2;
   align-self: stretch;
   flex: none;
-  height: 1.75rem;
+  height: 1.5rem;
   margin: -0.5rem -1rem 0;
   background: #000;
   cursor: grab;
@@ -2683,7 +2700,7 @@ button:focus:not(:focus-visible),
 .mixer-grab::before {
   content: "";
   position: absolute;
-  top: 0.75rem;
+  top: 0.625rem;
   left: 50%;
   width: 36px;
   height: 4px;

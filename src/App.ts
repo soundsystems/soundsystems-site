@@ -462,15 +462,15 @@ const brakeKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
 
 const MixerChannel = (h: H, deck: "a" | "b") =>
-  h.div.attrs({ class: "mixer-chan", role: "group", "aria-label": `Channel ${deck.toUpperCase()}` }).children(
+  h.div.attrs({ class: "mixer-chan", role: "group", "data-deck": deck, "aria-label": `Channel ${deck.toUpperCase()}` }).children(
     h.button
       .attrs({
         type: "button",
         class: "dj-chip",
         "data-deck": deck,
-        "aria-pressed": "false",
-        "aria-label": `Mute deck ${deck.toUpperCase()}`,
-        title: `mute ${deck}`
+        "aria-pressed": deck === "a" ? "true" : "false",
+        "aria-label": `Select deck ${deck.toUpperCase()}`,
+        title: `select ${deck}`
       })
       .children(deck),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
@@ -608,6 +608,17 @@ const MixerDrawer = (h: H) =>
                 h.span.class("dj-mode-fx").children("fx"),
                 h.span.class("dj-mode-roll").children("roll"),
                 h.span.class("dj-mode-slice").children("slice")
+              )
+          ),
+          // Play/pause for the selected deck (the lit A/B chip).
+          h.div.attrs({ class: "mixer-transport", role: "group", "aria-label": "Selected deck transport" }).children(
+            h.button
+              .attrs({ type: "button", class: "cd-btn dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
+              .children(
+                icon(h, [
+                  ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+                  ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+                ])
               )
           )
         ),

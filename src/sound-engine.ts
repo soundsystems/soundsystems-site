@@ -534,8 +534,6 @@ export type Engine = {
   slice(deck: DeckId, index: number, beatSeconds: number): void
   /** Channel up-fader (volume before the crossfader), 0..1. */
   setVolume(deck: DeckId, v: number): void
-  /** Channel mute: a short gain ramp to silence (and back), up-fader kept. */
-  setMute(deck: DeckId, muted: boolean): void
   /** Channel filter knob -1 (low-pass sweep) .. 0 (off) .. 1 (high-pass sweep). */
   setChannelFilter(deck: DeckId, k: number): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
@@ -615,8 +613,7 @@ export const createEngine = async (
   gainB.connect(scope.b)
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
-  const muted = { a: false, b: false }
-  const level = (d: DeckId) => (muted[d] ? 0 : volume[d] ** 2)
+  const level = (d: DeckId) => volume[d] ** 2
 
   const noiseGain = ctx.createGain()
   noiseGain.gain.value = 0
@@ -937,11 +934,6 @@ export const createEngine = async (
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
-    },
-    setMute(deck, m) {
-      muted[deck] = m
-      // ~20 ms time constant: settles in under 100 ms, so no click either way
-      strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.02)
     },
     roll(deck, on, seconds) {
       if (!loaded[deck]) return

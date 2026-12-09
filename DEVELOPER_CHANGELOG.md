@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.25 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T09:00:00-06:00" -->
+
+- Selected deck is the existing `active` in `player.ts` (`getActive`/`setActive`, already used by pads, skip and the aim chip). A capture-phase `pointerdown` and a `focusin` in `dj.ts` now set it from anything inside `.mixer-chan[data-deck]` (new attribute) and from the page slip buttons; platter touch and pitch focus already did.
+- The A/B chips (`.dj-chip`) are deck select buttons: `aria-pressed` and `.is-target` follow the selected deck, lit with the same fill as the selected FX type, the other chip dimmed. Mute is removed everywhere: `muted`, `setMute` and the `level()` mute term in `sound-engine.ts`, the `.is-muted` CSS, and the chip's mute click.
+- Play/pause (`.dj-play`, `cd-btn` ring with the existing `ic-play`/`ic-pause` icons) sits in `.mixer-transport` at the bottom of the middle column (`.mixer-fx` now stretches; `margin-top: auto`). It calls `playDeck(getActive())`; `sync()` sets its label (`Play deck B`, `Pause deck A`) and disabled state. A cue button was tried and dropped: without scrubbing in the sheet it isn't useful there.
+- The sheet's grab strip (`.mixer-grab`, added in 0.15.24) is now 24px with `top: -0.5rem` on its sticky offset, so it sits flush with the top of the scroll area and no longer overlaps the lit A/B chip.
+
 ## 0.15.24 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T08:45:00-06:00" -->
 
