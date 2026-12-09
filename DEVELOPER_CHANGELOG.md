@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.15 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:59:00-06:00" -->
+
+- `src/cd-drag.ts`: the perf pass (#31) created one IntersectionObserver for the disc elements present at load. Client-side route changes replace those elements; the removed disc reported `isIntersecting: false`, which set `onScreen` to false, and the new disc was never observed, so `--cd-spin`/`--cd-spd` writes were skipped for good.
+- One observer now tracks the current disc per deck (`observed`). A MutationObserver on `#app` (microtask-batched) calls `syncObserved()`: when a deck's disc element changes, the old one is unobserved and the new one observed; the new disc starts on screen and gets its current angle and glint written once (`shownSpin` reset, forced `apply`).
+- Observer callbacks from detached or replaced discs are ignored.
+- `pageshow` with `persisted: true` (back/forward cache) re-syncs the observed discs, makes sure the rAF loop runs (`syncLoop`) and rewrites angle and glint. Listeners are on `document`/`window` and installed once, so they survive route changes.
+
 ## 0.15.14 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:20:00-06:00" -->
 

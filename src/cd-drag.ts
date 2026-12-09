@@ -97,27 +97,80 @@ const apply = (deck: Deck, force = false) => {
   sceneFor(deck)?.style.setProperty("--cd-spin", v)
 }
 
+let visibilityIo: IntersectionObserver | null = null
+const observed: Record<Deck, HTMLElement | null> = { a: null, b: null }
+
+const writeGlint = (d: Deck) => {
+  const g = Math.round(glintSpd[d] * 200) / 200
+  glintShown[d] = g
+  sceneFor(d)?.style.setProperty("--cd-spd", String(g))
+}
+
 const watchVisibility = () => {
   if (typeof IntersectionObserver !== "function") return
-  const io = new IntersectionObserver(
+  visibilityIo = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         const d = deckOf(e.target)
+        // Ignore discs that were removed by a route change: their last report
+        // (not intersecting, disconnected) must not mark the new disc off screen.
+        if (e.target !== observed[d] || !e.target.isConnected) continue
         onScreen[d] = e.isIntersecting
         if (e.isIntersecting) {
           apply(d, true)
-          const g = Math.round(glintSpd[d] * 200) / 200
-          glintShown[d] = g
-          sceneFor(d)?.style.setProperty("--cd-spd", String(g))
+          writeGlint(d)
         }
       }
     },
     { rootMargin: "150px 0px" }
   )
-  const a = sceneOf("a")
-  const b = sceneOf("b")
-  if (a) io.observe(a)
-  if (b && b !== a) io.observe(b)
+  syncObserved()
+}
+
+// Client-side route changes (home -> changelog -> back) replace the disc
+// elements. Move the observer to the current discs; a newly mounted disc
+// starts as on screen (the observer reports its real state right after) and
+// gets its current angle and glint written, even if the value is unchanged.
+const syncObserved = () => {
+  const io = visibilityIo
+  if (!io) return
+  for (const d of DECKS) {
+    const el = sceneOf(d)
+    if (el === observed[d]) continue
+    if (observed[d]) io.unobserve(observed[d])
+    observed[d] = el
+    if (!el) continue
+    onScreen[d] = true
+    shownSpin[d] = ""
+    io.observe(el)
+    apply(d, true)
+    writeGlint(d)
+  }
+}
+
+let domQueued = false
+const watchDom = () => {
+  const root = document.getElementById("app") ?? document.body
+  new MutationObserver(() => {
+    if (domQueued) return
+    domQueued = true
+    // Before the next frame, so the new disc is written in the same frame.
+    queueMicrotask(() => {
+      domQueued = false
+      syncObserved()
+    })
+  }).observe(root, { childList: true, subtree: true })
+}
+
+// Back/forward cache restore: the page comes back frozen as it was left.
+const onPageShow = (e: PageTransitionEvent) => {
+  if (!e.persisted) return
+  syncObserved()
+  syncLoop()
+  for (const d of DECKS) {
+    apply(d, true)
+    writeGlint(d)
+  }
 }
 
 // Glint speed: how fast the disc is really turning (hand while scratching,
@@ -411,6 +464,7 @@ export const installCdDrag = () => {
   document.addEventListener("pointercancel", onUp)
   document.addEventListener("click", onClick, true)
   document.addEventListener("visibilitychange", syncLoop)
+  window.addEventListener("pageshow", onPageShow)
   if (typeof matchMedia === "function") {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
       if (!reducedMotion()) return
@@ -419,5 +473,6 @@ export const installCdDrag = () => {
   }
   for (const d of DECKS) platters[d].velocity = idleVelocity(platters[d])
   watchVisibility()
+  watchDom()
   syncLoop()
 }
