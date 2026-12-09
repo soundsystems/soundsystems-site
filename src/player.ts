@@ -44,7 +44,6 @@ const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
 let upNext: Track[] = []
 let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
 let fetched = false
-let gone = 0
 
 // Turntable wind up and down. The brake knob (one per deck, in the mixer)
 // sets the stop time: 0 is an instant cut, the default (about 1 s, the
@@ -700,27 +699,27 @@ export const installPlayer = () => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
     if (spaceHasOwnMeaning(e.target) || spaceHasOwnMeaning(document.activeElement)) return
     const player = document.querySelector<HTMLElement>(".cd-player")
-    if (!player || player.hidden || !decks[active].track) return
+    if (player) {
+      if (player.hidden || !decks[active].track) return
+    } else {
+      // No controls on this page: Space can still pause what is playing.
+      if (!anyPlaying()) return
+      e.preventDefault()
+      for (const d of DECKS) if (decks[d].mode === "playing") playDeck(d)
+      return
+    }
     e.preventDefault()
     onPlay()
   })
 
+  // The controls come and go with the route (home has them, the changelog does
+  // not), but the decks, the engine and the platters live at module level, so
+  // playback carries on across in-site navigation. When the controls mount
+  // again, syncUi() repaints them from that state.
   const check = () => {
-    const present = document.querySelector(".cd-player") !== null
-    if (present) {
-      gone = 0
-      void loadPlaylist()
-      syncUi()
-    } else if (anyPlaying() && !gone) {
-      // The controls left with a route change: don't keep playing unseen.
-      gone = window.setTimeout(() => {
-        gone = 0
-        if (!document.querySelector(".cd-player") && anyPlaying()) {
-          for (const d of DECKS) if (decks[d].mode === "playing") decks[d].mode = "paused"
-          applyTransport()
-        }
-      }, 400)
-    }
+    if (document.querySelector(".cd-player") === null) return
+    void loadPlaylist()
+    syncUi()
   }
   let queued = false
   const root = document.getElementById("app")

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.16 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T06:30:00-06:00" -->
+
+- `src/player.ts`: removed the 400 ms "controls left the page" timer in `installPlayer()` that paused every playing deck when `.cd-player` was not in the DOM. The decks, engine and platters already live at module level, so playback now carries on across client-side route changes; `check()` only repaints (`loadPlaylist()` + `syncUi()`) when the controls mount again.
+- Mixer state (pitch, volume, mute, FX type, FX on, pad mode) is module state mirrored into the DOM by `sync()`, so it comes back with the remounted `.dj`. The disc angle comes from the platter state and is rewritten on remount by the #32 observer re-sync.
+- Space now pauses the playing decks on pages without the player controls (it never starts playback there).
+- No new listeners or observers: everything is installed once on `document`/`window`, so repeated round trips do not add any.
+
 ## 0.15.15 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:59:00-06:00" -->
 
