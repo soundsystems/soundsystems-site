@@ -416,7 +416,9 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
           .children("slip")
   )
 
-const ROLL_PADS = ["1/8", "1/4", "1/2", "1"] as const
+// Serato DJ Pro's default Loop Roll range for its eight pads (Serato Support,
+// XDJ-AN quickstart: "holding pads A-H activates a loop roll of sizes from 1/32 to 4 beats").
+const ROLL_PADS = ["1/32", "1/16", "1/8", "1/4", "1/2", "1", "2", "4"] as const
 
 const FX_TYPES = [
   ["reverb", "rev"],
@@ -468,7 +470,7 @@ const MixerDrawer = (h: H) =>
                 class: "mixer-layer dj-pads is-roll",
                 "data-layer": "roll",
                 role: "group",
-                "aria-label": "Roll pads: hold to loop that many beats, slide to change size"
+                "aria-label": "Roll pads: hold to loop that many beats (1/32 to 4), slide to change size"
               })
               .children(
                 ...ROLL_PADS.map((label, i) =>

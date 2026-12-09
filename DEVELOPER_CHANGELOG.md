@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.8 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:40:00-06:00" -->
+
+- Roll pads: `ROLL_PADS` / `ROLL_BEATS` extended to 1/32 through 4 beats (Serato DJ Pro default Loop Roll range, per Serato Support's XDJ-AN quickstart). `.dj-pads.is-roll` is 4 columns by 2 rows with smaller type.
+- Slicer light: a rAF loop, running only while the slice layer is visible, maps the audible playhead (`engine.trackTime(aimed deck)`) to one of 8 slices per bar and toggles `.is-now` on that pad. The tap flash is a short `slice-hit` animation. Under `prefers-reduced-motion` the light stays but has no fades, and the tap flash is off.
+
 ## 0.15.7 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:40:00-06:00" -->
 

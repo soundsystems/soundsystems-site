@@ -78,7 +78,7 @@ let installed = false
 type PadMode = "fx" | "roll" | "slice"
 const MODES: readonly PadMode[] = ["fx", "roll", "slice"]
 let padMode: PadMode = "fx"
-const ROLL_BEATS = [1 / 8, 1 / 4, 1 / 2, 1] as const
+const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
 /** Seconds per beat in track time (the pitch fader moves the clock, not the grid). */
 const beatSeconds = (d: Deck) => 60 / (currentBpm(d) || 120)
@@ -124,10 +124,47 @@ const rollEnd = () => {
 }
 const sliceHit = (deck: Deck, i: number, el?: HTMLElement | null) => {
   getEngine()?.slice(deck, i, beatSeconds(deck))
-  if (el) {
+  if (el && !reduceMotion.matches) {
     el.classList.add("is-hit")
     window.setTimeout(() => el.classList.remove("is-hit"), 160)
   }
+}
+
+// Slicer light: one pad is lit for the slice that is playing now, and steps
+// along as the track runs through the bar (8 slices per bar, same grid as the
+// slice jump). It reads the audible playhead the engine reports, so while a
+// slice is being replayed the light sits on that slice. Reduced motion keeps
+// the light itself (it is a position, not an animation) but drops the fade
+// and the tap flash.
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+let sliceLit = -1
+let sliceRaf = 0
+const sliceTick = () => {
+  sliceRaf = 0
+  if (padMode !== "slice") {
+    setSliceLit(-1)
+    return
+  }
+  const d = getActive()
+  const e = getEngine()
+  let lit = -1
+  if (e && trackReady(d) && currentBpm(d)) {
+    const t = e.trackTime(d)
+    const slice = beatSeconds(d) / 2
+    lit = ((Math.floor(t / slice) % 8) + 8) % 8
+  }
+  setSliceLit(lit)
+  sliceRaf = requestAnimationFrame(sliceTick)
+}
+const setSliceLit = (i: number) => {
+  if (i === sliceLit) return
+  sliceLit = i
+  document.querySelectorAll<HTMLElement>('.dj-pad[data-layer="slice"]').forEach((el) => {
+    el.classList.toggle("is-now", Number(el.dataset.pad) === i)
+  })
+}
+const watchSlice = () => {
+  if (padMode === "slice" && !sliceRaf) sliceRaf = requestAnimationFrame(sliceTick)
 }
 
 /** Seconds per jump at the current BPM and interval (pitch not included:
@@ -411,6 +448,7 @@ const sync = (force = false) => {
       on.setAttribute("aria-label", `Effect ${fxOn ? "on" : "off"}. Tap to switch, hold for momentary`)
     }
     syncModes()
+    watchSlice()
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
     root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {

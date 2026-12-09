@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "roll-eight-pads-slicer-light",
+      "date": "2026-12-08",
+      "version": "0.15.8",
+      "kind": "release",
+      "title": "Eight roll pads and a slicer light",
+      "summary": "Roll now has eight pads, 1/32 to 4 beats like Serato's default, and the slicer pads show which slice is playing.",
+      "changes": [
+        "Eight roll pads, 1/32 to 4 beats (Serato default), 4x2.",
+        "Slicer light follows the playing slice; tapped pad flashes; reduced motion is static."
+      ]
+    },
+    {
       "id": "pad-modes-roll-slice",
       "date": "2026-12-08",
       "version": "0.15.7",

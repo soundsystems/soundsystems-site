@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.8 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:40:00-06:00" -->
+
+### Changes
+
+- **roll** now has eight pads in a 4 by 2 grid: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2 and 4 beats, the same as serato's default roll range. slide between them to change the size live, as before.
+- on **slice**, a soft white light follows playback and sits on the slice that is playing now. the pad you tap flashes briefly too.
+
 ## 0.15.7 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T23:40:00-06:00" -->
 
