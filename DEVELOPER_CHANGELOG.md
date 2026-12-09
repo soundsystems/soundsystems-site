@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.9 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
+
+- Phones (< 48rem): `.cd-hint` margin-top 1.25rem -> 2.25rem; `.cd-controls` and `.cd-track` margin-top 0.25rem -> 0.4375rem (about 1.75x each). Desktop unchanged.
+
 ## 0.15.8 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:40:00-06:00" -->
 
