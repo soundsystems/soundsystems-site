@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.10 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:55:00-06:00" -->
+
+### Changes
+
+- tap the song name or art under the disc to open the **playlist**, same as the playlist button.
 ## 0.15.9 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:50:00-06:00" -->
 

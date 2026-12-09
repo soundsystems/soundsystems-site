@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "now-playing-opens-playlist",
+      "date": "2026-12-08",
+      "version": "0.15.10",
+      "kind": "release",
+      "title": "Tap the song name to open the playlist",
+      "summary": "Tapping the now-playing art or song name opens the playlist, like the playlist button.",
+      "changes": [
+        "Tapping the now-playing art or title opens the playlist."
+      ]
+    },
+    {
       "id": "phone-disc-spacing",
       "date": "2026-12-08",
       "version": "0.15.9",

@@ -669,7 +669,7 @@ export const installPlayer = () => {
 
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-mixer")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer")
     if (!btn) return
     if (btn.matches(".cd-mixer")) {
       // The mixer drawer lives in dj.ts (lazy, installed once there is music).
@@ -679,7 +679,7 @@ export const installPlayer = () => {
       }).catch(() => {})
       return
     }
-    if (btn.matches(".cd-queue")) {
+    if (btn.matches(".cd-queue,.cd-track-btn")) {
       // The playlist dialog loads on first use, like the decks.
       void import("./queue.ts").then((m) => m.openQueue(btn)).catch(() => {})
       return
