@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.32 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T15:00:00-06:00" -->
+
+### Changes
+
+- both **track lines** (deck a and deck b) are now **left-aligned**: each one's **cover art** starts exactly where the **playlist button**'s icon starts, instead of being centred on its own.
+- long titles still cut off with an ellipsis at the same point on both lines, and the whole block stays centred on the page.
+- the crossfade snapshot and the skeleton line up on that same left edge, so nothing jumps sideways during a change.
+- fixed: the crossfade snapshot of a track line could briefly show the skeleton next to the old title.
+
 ## 0.15.31 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T14:50:00-06:00" -->
 

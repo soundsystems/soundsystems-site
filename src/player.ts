@@ -620,6 +620,9 @@ const addGhost = (row: HTMLElement, st: RowFade) => {
   const ghost = document.createElement("span")
   ghost.className = "track-ghost"
   ghost.setAttribute("aria-hidden", "true")
+  // Snapshot of the skeleton: keep the skeleton visible inside the ghost
+  // (see .track-ghost.is-skel-ghost in styles.css).
+  if (row.classList.contains("is-skel")) ghost.classList.add("is-skel-ghost")
   const content = document.createElement("span")
   content.className = "track-ghost-content"
   for (const child of [...row.children]) {
