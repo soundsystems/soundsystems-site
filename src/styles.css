@@ -1171,11 +1171,11 @@ html {
   opacity: 0.35;
 }
 
-.mixer-chan .mixer-faders > .dj-fader:first-child {
+.mixer-chan .mixer-faders > .dj-fader:has(.dj-vol) {
   transition: opacity 0.15s ease;
 }
 
-.mixer-chan.is-muted .mixer-faders > .dj-fader:first-child {
+.mixer-chan.is-muted .mixer-faders > .dj-fader:has(.dj-vol) {
   opacity: 0.3;
 }
 

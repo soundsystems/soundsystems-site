@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-a-pitch-outside",
+      "date": "2026-12-09",
+      "version": "0.15.20",
+      "kind": "release",
+      "title": "Deck A pitch fader on the outside",
+      "summary": "In the mixer, deck A's pitch fader now sits on the far left, mirroring deck B's on the far right.",
+      "changes": [
+        "Deck A's pitch fader moved to the far left of the mixer, mirroring deck B.",
+        "The brake and filter knobs under deck A swapped to stay under their matching faders."
+      ]
+    },
+    {
       "id": "mini-player",
       "date": "2026-12-09",
       "version": "0.15.19",
