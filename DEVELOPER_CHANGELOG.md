@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.30 - 2026-12-09
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T13:40:00-06:00" -->
+
+- `src/player.ts`: the `.cd-track,.dj-track` block in `syncUi()` now calls `paintTrackRow()`. Per row state (`rowFades` WeakMap): `shownId`, `targetId`, `gen`, ghosts. On a track change it waits for `preloadArt()` (Image load + `decode()`, cached per src) before committing, capped at 1500 ms. Commit: `addGhost()` puts an absolutely positioned, centred `.track-ghost` snapshot (clones of the live art and title, plus any older ghosts still fading, frozen at their computed opacity/filter before their animations are cancelled) over the row, writes the new art and title underneath, and animates the ghost opacity 1 -> 0 and blur 0 -> 2.5px over 280 ms. The new art underneath gets a blur 2.5px -> 0. If art is still not decoded at the cap, it stays hidden and fades in (opacity + blur) when it arrives; failed art stays hidden. Reduced motion, no WAAPI, and a row's first paint (load or home remount) swap instantly. Same-track label changes ("loading x" -> "x") stay instant.
+- `src/styles.css`: `.dj-track { position: relative }`; `.track-ghost` absolute, centred with left/top 50% + `translate: -50% -50%`, grid with stacked children, `pointer-events: none`; `.track-ghost-content` flex like the row.
+
 ## 0.15.29 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T11:20:00-06:00" -->
 
