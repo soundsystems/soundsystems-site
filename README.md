@@ -18,7 +18,8 @@ Skeleton portfolio for soundsys.co. TypeScript, Effect + Effect UI (stock `@effe
 
 Managed with the Simple Changelogs web + CMS skill (`.agents/skills/simple-changelogs-web-cms`, policy in `.simple-changelogs.json` and `.simple-changelogs-cms.json`). Run `pnpm changelog:check` (needs Bun) after editing any of them.
 
-- `CHANGELOG.md`: customer-facing, short, lowercase voice. Rendered at `/changelog`, which exists on **preview and local builds only**. The gate is `showChangelog` in `src/env.ts` (`VERCEL_ENV !== "production"`, decided at build time): in production the route is not prerendered, renders the normal 404 and `noindex`, and the changelog text is not in the client bundle. It is never in `sitemap.xml`, always `noindex`, and has no navigation link.
+- `CHANGELOG.md`: customer-facing, short, lowercase voice. Rendered at `/changelog` in every environment (local, preview and production). The page is prerendered, indexable (canonical `https://sndsys.co/changelog`, no robots `noindex`, no `X-Robots-Tag`), listed in `sitemap.xml`, and linked from the site footer. Above the releases it carries a promo block for the [simple changelogs](https://github.com/soundsystems/simple-changelogs) skill (with the install command `pnpx skills add https://github.com/soundsystems/simple-changelogs`) and a link to [simple changes](https://github.com/soundsystems/simple-changes).
+- Versions: never use the number 12 in a version. After 0.11.0 the next version is 0.13.0.
 - `DEVELOPER_CHANGELOG.md`: technical history.
 - `CMS_CHANGELOG.json`: operator history, shown at `/admin/changelog` behind the admin password. It is read by `api/admin.ts` (`GET /api/admin?a=changelog`, session required) and shipped with that function through `vercel.json` `includeFiles`; it is not bundled into any public file.
 

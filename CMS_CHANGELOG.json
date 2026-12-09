@@ -3,6 +3,23 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-public-changelog",
+      "date": "2026-12-08",
+      "version": "0.13.0",
+      "kind": "release",
+      "title": "Public changelog, skill promo and player shortcuts",
+      "summary": "The customer-facing changelog at /changelog is now on the live site and promotes the simple changelogs and simple changes skills.",
+      "changes": [
+        "The /changelog page now works on sndsys.co, not just on previews. It is listed in the sitemap, can be indexed by search engines, and is linked from the site footer.",
+        "Above the releases, the page has a short promo for simple changelogs, the skill that writes these notes, with the install command pnpx skills add https://github.com/soundsystems/simple-changelogs and a link to its GitHub repo. It also links to simple changes.",
+        "This admin changelog at /admin/changelog is unchanged. It still needs the admin password and is still not indexed.",
+        "Pressing Space plays or pauses the music, with the same turntable-style wind up and wind down as the play button. Space keeps its normal job when you are typing in a field or when a button, link or slider is focused, including the main disc (which flips) and the play button, so it never fires twice. It also stops the page from scrolling.",
+        "The hint under the disc (\"Tap to Flip for Side A/B\") now says \"Click to Flip\" on computers with a mouse or trackpad, and still says \"Tap\" on touch screens.",
+        "The FX beat-step dial now runs from 1/32 beat to 32 beats in power-of-two steps: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32. It still starts at 1 beat. At the short end the flanger sweep is limited to 16 Hz so it stays smooth instead of buzzy, and at the long end 32 beats gives a slow sweep (reverb tails can now last up to 32 seconds).",
+        "Versions skip the number 12: this release is 0.13.0, following 0.11.0."
+      ]
+    },
+    {
       "id": "2026-12-08-admin-changelog",
       "date": "2026-12-08",
       "version": "0.11.0",

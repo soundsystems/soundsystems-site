@@ -465,6 +465,22 @@ html {
   color: #9a9a9a;
 }
 
+/* Hint wording by input type: "click" on devices with a fine pointer that
+   can hover (mouse, trackpad), "tap" everywhere else (touch). */
+.hint-pointer {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hint-touch {
+    display: none;
+  }
+
+  .hint-pointer {
+    display: inline;
+  }
+}
+
 /* Controls row under a disc: the sound toggle (and the player, when a playlist
    exists). Fixed 44px row so it never shifts the layout when state changes. */
 .cd-controls-wrap {
@@ -1348,15 +1364,45 @@ html {
   white-space: nowrap;
 }
 
-/* /changelog (preview and local builds only). */
+/* /changelog: public release notes (every environment). */
 .changelog {
   padding-bottom: 3rem;
 }
 
-.changelog-note {
-  margin: 0 0 2rem;
+/* Promo for the simple changelogs / simple changes skills, between the
+   heading and the first release. Sits in its own bordered band. */
+.changelog-promo {
+  margin: 0 0 2.5rem;
+  padding: 0 0 0.25rem;
   font-size: 0.8rem;
-  color: #9a9a9a;
+  line-height: 1.6;
+  color: #b5b5b5;
+}
+
+.changelog-promo p {
+  margin: 0;
+}
+
+.changelog-promo a {
+  color: #ededed;
+  text-underline-offset: 0.2em;
+}
+
+.changelog-promo-install {
+  margin: 0.8rem 0 !important;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #2a2a2a;
+  border-radius: 0.4rem;
+  background: #0c0c0c;
+  color: #ededed;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+
+.changelog-promo-prompt {
+  color: #6f6f6f;
+  user-select: none;
 }
 
 .changelog-release {

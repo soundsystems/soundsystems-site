@@ -34,15 +34,6 @@
       ]
     },
     {
-      "source": "/changelog",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow"
-        }
-      ]
-    },
-    {
       "source": "/admin-app.js",
       "headers": [
         {

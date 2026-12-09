@@ -341,6 +341,36 @@ const loadPlaylist = async () => {
   } catch {}
 }
 
+const SPACE_OWN_MEANING = [
+  "input",
+  "textarea",
+  "select",
+  "button",
+  "a[href]",
+  "summary",
+  "video[controls]",
+  "audio[controls]",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[role='button']",
+  "[role='link']",
+  "[role='slider']",
+  "[role='checkbox']",
+  "[role='switch']",
+  "[role='radio']",
+  "[role='menuitem']",
+  "[role='menuitemcheckbox']",
+  "[role='menuitemradio']",
+  "[role='tab']",
+  "[role='option']",
+  "[role='combobox']",
+  "[role='textbox']",
+  "[role='searchbox']",
+  "[tabindex]:not([tabindex='-1'])"
+].join(",")
+
+const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest(SPACE_OWN_MEANING) !== null
+
 export const installPlayer = () => {
   setKeepRunning(() => mode === "playing")
   installMediaSession()
@@ -352,6 +382,21 @@ export const installPlayer = () => {
     if (el?.closest(".cd-play")) onPlay()
     else if (el?.closest(".cd-next")) onStep(1)
     else if (el?.closest(".cd-prev")) onStep(-1)
+  })
+
+  // Space toggles play/pause (same turntable wind up/down as the play button)
+  // unless the focused element gives Space its own meaning: typing fields,
+  // buttons (including the main record, which flips on Space, and the play
+  // button itself, so it never fires twice), links, sliders and so on.
+  document.addEventListener("keydown", (e) => {
+    if (e.code !== "Space" && e.key !== " ") return
+    if (e.defaultPrevented || e.repeat || e.isComposing) return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    if (spaceHasOwnMeaning(e.target) || spaceHasOwnMeaning(document.activeElement)) return
+    const player = document.querySelector<HTMLElement>(".cd-player")
+    if (!player || player.hidden || !tracks.length) return
+    e.preventDefault()
+    onPlay()
   })
 
   const check = () => {

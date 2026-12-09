@@ -14,7 +14,7 @@
     "patch": "ask",
     "suggestWhenAsking": true
   },
-  "releaseNoteEnvironmentScope": "non-production",
+  "releaseNoteEnvironmentScope": "all-environments",
   "releaseNoteGrouping": "product-areas",
   "releaseNoteLinks": "disabled",
   "releaseTags": "v{version}",

@@ -29,14 +29,19 @@ import { getEngine, onSoundChange } from "./sound.ts"
 
 const RANGES = [33, 66] as const // pitch fader range, +/- percent
 const DETENT = 0.3 // snap to 0 within this many percent
+// Power-of-two beat steps, 1/32 beat to 32 beats.
 const BEATS = [
+  { v: 1 / 32, label: "1/32" },
+  { v: 1 / 16, label: "1/16" },
   { v: 1 / 8, label: "1/8" },
   { v: 1 / 4, label: "1/4" },
   { v: 1 / 2, label: "1/2" },
   { v: 1, label: "1" },
   { v: 2, label: "2" },
   { v: 4, label: "4" },
-  { v: 8, label: "8" }
+  { v: 8, label: "8" },
+  { v: 16, label: "16" },
+  { v: 32, label: "32" }
 ] as const
 const INTERVALS = [
   { v: 1 / 8, label: "1/8" },
@@ -49,7 +54,7 @@ let rangeIx = 0
 const range = () => RANGES[rangeIx]
 let fxType: "reverb" | "flanger" = "reverb"
 let fxWet = 0 // percent
-let fxBeat = 3 // index into BEATS
+let fxBeat = 5 // index into BEATS (1 beat)
 let target: Deck = "a"
 let xf = 0
 let installed = false
@@ -78,6 +83,14 @@ export const fxSeconds = () => {
   return (BEATS[fxBeat].v * 60) / bpm
 }
 const applyFx = () => getEngine()?.setFx({ type: fxType, wet: fxWet / 100, seconds: fxSeconds() })
+
+// Mirrors the clamps in sound-engine.ts setFx, so the readout matches what
+// is heard: flanger LFO period 1/16 s to 64 s, reverb decay 0.12 s to 32 s.
+const effectiveFxSeconds = (sec: number) =>
+  fxType === "flanger"
+    ? Math.max(1 / 16, Math.min(64, sec))
+    : Math.max(0.12, Math.min(32, sec))
+const fmtFxSeconds = (sec: number) => (sec < 1 ? `${Math.round(sec * 1000)} ms` : `${sec.toFixed(sec < 10 ? 2 : 1)} s`)
 let fxTimer = 0
 const applyFxSoon = () => {
   window.clearTimeout(fxTimer)
@@ -158,7 +171,7 @@ const sync = (force = false) => {
       fxBeat / (BEATS.length - 1),
       fxBeat,
       BEATS[fxBeat].label,
-      `${BEATS[fxBeat].label} beat, ${sec < 1 ? `${Math.round(sec * 1000)} ms` : `${sec.toFixed(2)} s`}`
+      `${BEATS[fxBeat].label} ${BEATS[fxBeat].v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(sec))}`
     )
     const rs = root.querySelector<HTMLButtonElement>(".dj-resync")
     if (rs) rs.disabled = !ready

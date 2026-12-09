@@ -4,7 +4,6 @@ import { Html, HtmlHead } from "@effect/ui/html"
 import { Schema } from "effect"
 import { contactEmail, projects, sides, stack } from "./content.ts"
 import { releases } from "./changelog.ts"
-import { showChangelog } from "./env.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -47,7 +46,7 @@ const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "sound systems | design & engineering studio",
     Stack: () => "stack | sound systems",
-    Changelog: () => (showChangelog ? "changelog | sound systems" : "not found | sound systems"),
+    Changelog: () => "changelog | sound systems",
     Work: () => "not found | sound systems",
     NotFound: () => "not found | sound systems"
   })
@@ -309,8 +308,8 @@ const Knob = (h: H, cls: string, label: string, value: string, valuetext: string
         tabindex: "0",
         "aria-label": label,
         "aria-valuemin": "0",
-        "aria-valuemax": cls === "dj-knob-wet" ? "100" : "6",
-        "aria-valuenow": cls === "dj-knob-wet" ? "0" : "3",
+        "aria-valuemax": cls === "dj-knob-wet" ? "100" : "10",
+        "aria-valuenow": cls === "dj-knob-wet" ? "0" : "5",
         "aria-valuetext": valuetext,
         "aria-orientation": "vertical",
         title: `${label} (drag up/down)`
@@ -455,8 +454,12 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
           )
         )
       ),
+    // Touch says "tap", mouse/trackpad says "click". Both are in the
+    // prerendered HTML; CSS (pointer/hover media query) shows one of them, so
+    // the wording is right from the first paint without JS or a user agent.
     h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
-      flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"
+      h.span.class("hint-touch").children(flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"),
+      h.span.class("hint-pointer").children(flipped ? "Click to Flip for Side A" : "Click to Flip for Side B")
     ),
     DiscControls(h, true),
     DjPanel(h)
@@ -502,11 +505,49 @@ const StackPage = AppDef.fragment((h) =>
   )
 )
 
-// Preview and local builds only (showChangelog). Text comes from CHANGELOG.md.
+// Public release notes, rendered in every environment. Text comes from CHANGELOG.md.
+const changelogDescription =
+  "what changed on sound systems, release by release. these notes are written with simple changelogs, our skill for agents."
+
+// The two skills this page points people to. Both are public GitHub mirrors
+// (development happens on GitLab) and both READMEs install with the Skills CLI.
+const simpleChangelogsUrl = "https://github.com/soundsystems/simple-changelogs"
+const simpleChangesUrl = "https://github.com/soundsystems/simple-changes"
+
+const ExternalLink = AppDef.fragment((h, href: string, label: string) =>
+  h.a.attrs({ href, target: "_blank", rel: "noopener noreferrer" })
+    .class("underline").children(label)
+)
+
+const ChangelogPromo = AppDef.fragment((h) =>
+  h.aside.class("changelog-promo font-mono").attr("aria-label", "about these notes").children(
+    h.p.class("changelog-promo-text").children(
+      "these notes are written with ",
+      ExternalLink(h, simpleChangelogsUrl, "simple changelogs"),
+      ", our skill for agents."
+    ),
+    h.p.class("changelog-promo-install").children(
+      h.span.class("changelog-promo-prompt").attr("aria-hidden", "true").children("$ "),
+      h.code.children(
+        "pnpx skills add ",
+        h.wbr,
+        "https://github.com/",
+        h.wbr,
+        "soundsystems/simple-changelogs"
+      )
+    ),
+    h.p.class("changelog-promo-text").children(
+      "pairs well with ",
+      ExternalLink(h, simpleChangesUrl, "simple changes"),
+      ": keep working, merge when ready."
+    )
+  )
+)
+
 const ChangelogPage = AppDef.fragment((h) =>
   h.div.class("changelog").children(
     h.h1.class("mb-4 section-heading").children("changelog"),
-    h.p.class("changelog-note font-mono").children("preview only. not part of the live site."),
+    ChangelogPromo(h),
     releases.map((release) =>
       h.section.key(release.version).class("changelog-release border-t").children(
         h.h2.class("changelog-head font-mono").children(
@@ -596,23 +637,20 @@ export const App = AppDef.make({
     const url = AppRoute.match(model.route, {
       Home: () => `${siteUrl}/`,
       Stack: () => `${siteUrl}/stack`,
-      Changelog: () => siteUrl,
+      Changelog: () => `${siteUrl}/changelog`,
       Work: () => siteUrl,
       NotFound: () => siteUrl
     })
     const description = AppRoute.match(model.route, {
       Home: () => homeDescription,
       Stack: () => stackDescription,
-      Changelog: () => homeDescription,
+      Changelog: () => changelogDescription,
       Work: () => homeDescription,
       NotFound: () => homeDescription
     })
-    const isNotFound =
+    const noindex =
       model.route._tag === "NotFound" ||
-      model.route._tag === "Work" ||
-      (model.route._tag === "Changelog" && !showChangelog)
-    // The changelog page is never indexable, even where it exists.
-    const noindex = isNotFound || model.route._tag === "Changelog"
+      model.route._tag === "Work"
     return [
       Head.title(title),
       HtmlHead.meta({ name: "description", content: description }),
@@ -645,7 +683,7 @@ export const App = AppDef.make({
         AppRoute.match(route, {
           Home: () => Home(h, flipped),
           Stack: () => StackPage(h),
-          Changelog: () => (showChangelog ? ChangelogPage(h) : NotFound(h, "/changelog")),
+          Changelog: () => ChangelogPage(h),
           Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
@@ -657,6 +695,7 @@ export const App = AppDef.make({
             .children(contactEmail)
         ),
         h.p.class("ml-auto flex gap-6").children(
+          h.a.attr("href", AppRoute.Changelog.href()).class("underline").children("changelog"),
           h.a.attrs({
             href: "https://github.com/soundsystems",
             target: "_blank",

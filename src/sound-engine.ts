@@ -270,6 +270,15 @@ const makeNoise = (ctx: BaseAudioContext): AudioBuffer => {
 export type DeckId = "a" | "b"
 export type FxType = "reverb" | "flanger"
 
+// FX step limits. Shortest flanger LFO period 1/16 s (16 Hz): at 1/32 beat and
+// a high tempo the raw step is a few ms, which would turn the sweep into a
+// buzzy ring-mod. Longest 64 s, so 32 beats is a slow sweep even at low tempos.
+// Reverb decay 0.12 s to 32 s (a 32 s stereo impulse is about 12 MB at 48 kHz).
+const FX_LFO_MIN_PERIOD = 1 / 16
+const FX_LFO_MAX_PERIOD = 64
+const FX_REVERB_MIN_RT60 = 0.12
+const FX_REVERB_MAX_RT60 = 32
+
 // Reverb impulse: stereo noise with an exponential decay that falls 60 dB over
 // rt60 seconds, darkening as it decays, with a short fade-in. Made in code.
 const makeImpulse = (ctx: BaseAudioContext, rt60: number): AudioBuffer => {
@@ -315,7 +324,9 @@ export type Engine = {
   /** Snap deck B's playhead and speed to deck A's, sample exact. */
   resync(): void
   /** Master FX after the crossfader. wet 0..1 (0 = bypass); seconds = step
-   * length in time (beats x 60 / tempo): reverb decay (RT60) or flanger LFO period. */
+   * length in time (beats x 60 / tempo): reverb decay (RT60) or flanger LFO period.
+   * Clamped so the extremes stay musical: flanger period 1/16 s to 64 s (LFO
+   * 0.0156 to 16 Hz), reverb RT60 0.12 s to 32 s. */
   setFx(fx: { type: FxType; wet: number; seconds: number }): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
    * rates on the audio clock. Frames take over again by themselves. */
@@ -617,7 +628,7 @@ export const createEngine = async (
     setFx({ type, wet, seconds }) {
       const t = ctx.currentTime
       const w = Math.max(0, Math.min(1, wet))
-      const sec = Math.max(0.05, Math.min(16, seconds))
+      const sec = Math.max(FX_LFO_MIN_PERIOD, Math.min(FX_LFO_MAX_PERIOD, seconds))
       fxType = type
       fxWet = w
       window.clearTimeout(offTimer)
@@ -634,7 +645,7 @@ export const createEngine = async (
       if (w > 0) setBranch(type === "reverb" ? "rev" : "flg", true)
       ramp(revWet.gain, type === "reverb" ? wetG : 0)
       ramp(flgWet.gain, type === "flanger" ? wetG : 0)
-      if (type === "reverb" || revRt === 0) setReverbTime(Math.max(0.12, Math.min(12, sec)))
+      if (type === "reverb" || revRt === 0) setReverbTime(Math.max(FX_REVERB_MIN_RT60, Math.min(FX_REVERB_MAX_RT60, sec)))
       lfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
       // Disconnect idle branches once their gain has faded (saves CPU; at
       // wet 0 the path is exactly the dry one).

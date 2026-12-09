@@ -1,8 +1,6 @@
 // Public changelog: parsed from CHANGELOG.md (the canonical customer source,
-// see .agents/skills/simple-changelogs-web-cms). Only used by /changelog,
-// which exists on preview and local builds. In a production build the
-// VERCEL_ENV define makes the condition below constant, so the markdown and
-// this parser are removed from the client bundle.
+// see .agents/skills/simple-changelogs-web-cms). Rendered at /changelog in
+// every environment: local, preview and production.
 import raw from "../CHANGELOG.md?raw"
 
 export type Release = { version: string; date: string; changes: readonly string[] }
@@ -29,5 +27,4 @@ export const parseChangelog = (markdown: string): readonly Release[] => {
   return releases
 }
 
-export const releases: readonly Release[] =
-  import.meta.env.VERCEL_ENV !== "production" ? parseChangelog(raw) : []
+export const releases: readonly Release[] = parseChangelog(raw)
