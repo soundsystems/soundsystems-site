@@ -73,10 +73,39 @@ const deckOf = (scene: Element): Deck => (scene.getAttribute("data-platter") ===
 const sceneOf = (deck: Deck) =>
   document.querySelector<HTMLElement>(deck === "b" ? '[data-platter="b"]' : ".cd-scene")
 
+// The scene (not the spin layer) carries the angle, so the fixed lighting
+// layers next to the spin layer can read it too (the disc glint turns its
+// surface with the disc inside a window that stays fixed on screen).
+const scenes: Record<Deck, HTMLElement | null> = { a: null, b: null }
+const sceneFor = (deck: Deck) => {
+  const cached = scenes[deck]
+  if (cached?.isConnected) return cached
+  return (scenes[deck] = sceneOf(deck))
+}
+
 const apply = (deck: Deck) => {
-  const scene = sceneOf(deck)
-  const spin = scene?.querySelector<HTMLElement>(".cd-spin, .dj-spin")
-  if (spin) spin.style.setProperty("--cd-spin", `${platters[deck].angle.toFixed(2)}deg`)
+  sceneFor(deck)?.style.setProperty("--cd-spin", `${platters[deck].angle.toFixed(2)}deg`)
+}
+
+// Glint speed: how fast the disc is really turning (hand while scratching,
+// platter while playing, braking, reversing or coasting), 0 to 1, smoothed so
+// it swells quickly and settles slowly. Written as --cd-spd on the scene.
+const GLINT_FULL = 720 // deg/s that counts as full speed (1x play is 200)
+const GLINT_ATTACK = 18 // 1/s
+const GLINT_RELEASE = 3.2 // 1/s
+const glintSpd: Record<Deck, number> = { a: 0, b: 0 }
+const glintShown: Record<Deck, number> = { a: -1, b: -1 }
+const glintStep = (deck: Deck, omega: number, dt: number) => {
+  if (reducedMotion() || dt <= 0) return
+  const target = Math.min(1, Math.abs(omega) / GLINT_FULL)
+  const cur = glintSpd[deck]
+  const k = target > cur ? GLINT_ATTACK : GLINT_RELEASE
+  const next = cur + (target - cur) * (1 - Math.exp(-k * dt))
+  glintSpd[deck] = next < 0.003 && target === 0 ? 0 : next
+  const shown = Math.round(glintSpd[deck] * 200) / 200
+  if (shown === glintShown[deck]) return
+  glintShown[deck] = shown
+  sceneFor(deck)?.style.setProperty("--cd-spd", String(shown))
 }
 
 const pointerAngle = (e: PointerEvent, el: HTMLElement) => {
@@ -220,6 +249,7 @@ const step = (deck: Deck, now: number, dt: number) => {
   const prev = p.prevFrameAngle
   p.prevFrameAngle = p.angle
   const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
+  glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
 }
 

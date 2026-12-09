@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.3 - 2026-12-08
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T22:00:00-06:00" -->
+
+- Disc glint (`src/cd-drag.ts`, `src/styles.css`, `src/App.ts`): `DiscGlint` (`.disc-glint` > `.disc-glint-tex`) is added once per disc (each services face, deck B, the 404 disc). `.disc-glint` is a window fixed in screen space with a streak-shaped mask (faint floor, full along the streak; on the services faces it counter-rotates by `--cd-spin`). `.disc-glint-tex` rotates with the disc and holds tiny dust specks, `::before` irregular groove flecks (conic wedges shown only in irregular radial bands, so they read as short arcs) and `::after` a soft shimmer. `cd-drag.ts` now writes `--cd-spin` on the scene (not the spin layer) so the fixed lighting layers can read it, and `--cd-spd` (0 to 1, from the real angle change per frame, 720 deg/s = 1, fast attack and slow release, rounded to 0.005 before writing) so the streak widens and flecks give way to the shimmer with speed. The existing static sheens (`.cd-grooves`, `.sad-light`, `.dj-light`) widen with `--cd-spd` too. Reduced motion: `.disc-glint` is hidden, the static sheen stays.
 ## 0.15.2 - 2026-12-08
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-08T21:45:00-06:00" -->
 

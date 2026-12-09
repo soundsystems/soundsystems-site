@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "2026-12-08-disc-reflection",
+      "date": "2026-12-08",
+      "version": "0.15.3",
+      "kind": "release",
+      "title": "Disc reflection reacts to the disc's spin",
+      "summary": "The light on the discs now reacts to how the disc is really turning.",
+      "changes": [
+        "The reflection on the discs (services disc, deck B and the 404 disc) now reacts to how the disc is really turning: groove flecks and specks turn with it and glint under the light, the streak widens with speed and settles when it stops, including scratch, reverse and brake. With reduced motion it stays static."
+      ]
+    },
+    {
       "id": "2026-12-08-traveling-crossfader",
       "date": "2026-12-08",
       "version": "0.15.2",

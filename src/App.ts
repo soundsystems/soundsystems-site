@@ -137,6 +137,13 @@ const Header = AppDef.fragment((h, open: boolean) =>
 
 type Side = "A" | "B"
 
+// The disc's reflection layer: a fixed window with a surface (specks, groove
+// flecks) that turns with the disc and glints as it crosses the light, driven
+// by the platter's real rotation and speed (see cd-drag.ts, styles.css).
+const DiscGlint = AppDef.fragment((h) =>
+  h.span.class("disc-glint").attr("aria-hidden", "true").children(h.span.class("disc-glint-tex"))
+)
+
 const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) => {
   const groups = sides.filter((group) => group.side === side)
   const top = groups.slice(0, 1)
@@ -148,6 +155,7 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
     )
   return h.div.class("cd-face", back && "cd-back").attr("aria-hidden", hidden ? "true" : "false").children(
     h.div.class("cd-grooves"),
+    DiscGlint(h),
     h.div.class("cd-label").children(
       h.div.class("cd-half cd-half-top").children(
         h.p.class("cd-side font-mono section-heading").children(`side ${side.toLowerCase()}`),
@@ -536,7 +544,8 @@ const DjPanel = AppDef.fragment((h) =>
               )
             )
           ),
-          h.span.class("dj-light").attr("aria-hidden", "true")
+          h.span.class("dj-light").attr("aria-hidden", "true"),
+          DiscGlint(h)
         ),
       h.div.class("dj-deck-ctl").children(
         h.button
@@ -812,7 +821,8 @@ const SkippingDisc = AppDef.fragment((h) =>
       ),
       // Lighting sits outside the spin layer, so it stays put while the face
       // turns underneath: a fixed light source reflecting off the disc.
-      h.span.class("sad-light").attr("aria-hidden", "true")
+      h.span.class("sad-light").attr("aria-hidden", "true"),
+      DiscGlint(h)
     )
 )
 
