@@ -58,11 +58,11 @@
       "version": "0.11.0",
       "kind": "release",
       "title": "Changelog in the admin",
-      "summary": "Operators can read the site's change history after signing in to **/admin**, without exposing it publicly.",
+      "summary": "Operators can read the site's change history after signing in to **/admin**. The page and its API require the admin password.",
       "changes": [
         "A new **Changelog** page at **/admin/changelog**, linked from the top of **/admin** next to **Playlist**. It uses the same password and 12 hour session as the playlist editor.",
-        "The history is served by the admin API only after sign in. Signed out visitors get a 401 from the API and the sign in form on the page, and the text is not in any public file.",
-        "A separate, customer-facing changelog page exists at **/changelog** on preview deployments only. On sndsys.co it returns the normal 404, is not in the sitemap, and is marked noindex everywhere.",
+        "The history is served by the admin API only after sign in. Signed out visitors get a 401 from the API and the sign in form on the page.",
+        "A separate, customer-facing changelog page was added at **/changelog**, on preview deployments only. On sndsys.co it returned the normal 404, was not in the sitemap, and was marked noindex everywhere. It went public on sndsys.co in 0.13.0.",
         "This history is read-only here: it is updated in the repository (CMS_CHANGELOG.json), not edited from the page."
       ]
     },
