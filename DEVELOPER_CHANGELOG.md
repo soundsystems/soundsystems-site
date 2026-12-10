@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.40 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T15:55:00-06:00" -->
+
+- `src/App.ts`: `CopySnippet` button in the footer, between the contact email and the links. The footer (`site-footer`) is now a CSS grid instead of flex: one row on wide screens (contact, snippet, links; same positions as before for contact and links), two rows on phones (contact, then snippet left + links right) down to 24rem, and three rows below 24rem (snippet on its own row) since it can't fit beside the links there. `src/copy-snippet.ts` (new, installed from `entry.client.ts`) copies `data-copy` via `navigator.clipboard`, with an `execCommand` fallback, and toggles `.is-copied` for 1.5s. Both labels share one grid cell (`.copy-snippet` in `styles.css`), so the swap has zero layout shift; the opacity fade is off under reduced motion. A visually hidden `role=status` announces "copied".
+
 ## 0.15.39 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:30:00-06:00" -->
 

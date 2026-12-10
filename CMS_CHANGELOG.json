@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "footer-pnpx-snippet",
+      "date": "2026-12-10",
+      "version": "0.15.40",
+      "kind": "release",
+      "title": "Footer pnpx sndsys snippet",
+      "summary": "Added a copyable pnpx sndsys snippet to the site footer.",
+      "changes": [
+        "Add a pnpx sndsys button to the footer that copies the command to the clipboard."
+      ]
+    },
+    {
       "id": "contact-endpoint",
       "date": "2026-12-10",
       "version": "0.15.39",

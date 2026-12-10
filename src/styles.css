@@ -3717,3 +3717,94 @@ html.has-mini footer {
     display: none;
   }
 }
+
+/* Footer layout (src/App.ts): contact email, the `pnpx sndsys` copy button and
+   the links. Wide screens keep the old one-row look (contact left, links
+   right) with the snippet next to the contact email. Phones put the snippet on
+   the links' row, left-aligned, so the footer keeps its two rows down to
+   24rem. Narrower phones can't fit the snippet and the links side by side,
+   so the snippet gets its own row between them. */
+.site-footer {
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "contact snippet links";
+}
+
+.footer-contact {
+  grid-area: contact;
+}
+
+.site-footer > .copy-snippet {
+  grid-area: snippet;
+  justify-self: start;
+}
+
+.footer-links {
+  grid-area: links;
+  justify-self: end;
+}
+
+@media (max-width: 39.99rem) {
+  .site-footer {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "contact contact"
+      "snippet links";
+  }
+}
+
+@media (max-width: 23.99rem) {
+  .site-footer {
+    grid-template-areas:
+      "contact contact"
+      "snippet snippet"
+      "links links";
+  }
+}
+
+/* Footer `pnpx sndsys` copy button (src/copy-snippet.ts). It looks like the
+   footer links (same underline, font and colour). The command and "copied"
+   share one grid cell, so swapping them never changes the button's width. */
+.copy-snippet {
+  display: inline-grid;
+  justify-items: center;
+  align-items: baseline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.copy-snippet-cmd,
+.copy-snippet-done {
+  grid-area: 1 / 1;
+  /* Grid items are blockified, so the button's underline doesn't reach them. */
+  text-decoration: underline;
+  transition: opacity 160ms ease;
+}
+
+.copy-snippet-done {
+  opacity: 0;
+}
+
+.copy-snippet.is-copied .copy-snippet-cmd {
+  opacity: 0;
+}
+
+.copy-snippet.is-copied .copy-snippet-done {
+  opacity: 1;
+}
+
+.copy-snippet:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-snippet-cmd,
+  .copy-snippet-done {
+    transition: none;
+  }
+}
