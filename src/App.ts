@@ -487,6 +487,32 @@ const filterKnob = (h: H, deck: "a" | "b") =>
 const brakeKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
 
+// Stem toggles (a mic and a snare): tap mutes, hold or double tap solos.
+// Always rendered (hidden until the deck's track has stems), so nothing moves.
+const STEM_ICONS = {
+  v: "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6",
+  d: "M4 10a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 10v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6M13.5 8.5L20 3"
+} as const
+const StemButtons = (h: H, deck: "a" | "b", main = false) =>
+  h.div.class(main ? "dj-stems dj-stems-main" : "dj-stems").children(
+    ...(["v", "d"] as const).map((k) =>
+      h.button
+        .attrs({
+          type: "button",
+          class: "dj-stem",
+          "data-deck": deck,
+          "data-stem": k,
+          "data-state": "on",
+          "data-off": "",
+          "aria-hidden": "true",
+          tabindex: "-1",
+          "aria-label": `${k === "v" ? "Vocals" : "Drums"} on deck ${deck.toUpperCase()}. Tap to mute, hold to solo`,
+          title: `${k === "v" ? "vocals" : "drums"} ${deck}`
+        })
+        .children(strokeIcon(h, STEM_ICONS[k]))
+    )
+  )
+
 const MixerChannel = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "mixer-chan", role: "group", "data-deck": deck, "aria-label": `Channel ${deck.toUpperCase()}` }).children(
     h.button
@@ -507,6 +533,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
     deck === "a"
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
+    StemButtons(h, deck),
     h.button
           .attrs({
             type: "button",
@@ -790,7 +817,8 @@ const DjPanel = AppDef.fragment((h) =>
         h.span.attr("aria-hidden", "true").children("b")
     ),
     h.div.class("dj-slip-row").children(
-      h.button
+      h.div.class("dj-slip-side").children(
+        h.button
           .attrs({
             type: "button",
             class: "dj-slip font-mono dj-slip-main",
@@ -800,7 +828,11 @@ const DjPanel = AppDef.fragment((h) =>
             title: "slip a"
           })
           .children("slip"),
-      h.button
+        StemButtons(h, "a", true)
+      ),
+      h.div.class("dj-slip-side").children(
+        StemButtons(h, "b", true),
+        h.button
           .attrs({
             type: "button",
             class: "dj-slip font-mono dj-slip-main",
@@ -810,6 +842,7 @@ const DjPanel = AppDef.fragment((h) =>
             title: "slip b"
           })
           .children("slip")
+      )
     ),
     h.div.attrs({ class: "mixer-backdrop", "aria-hidden": "true" }),
     MixerDrawer(h)

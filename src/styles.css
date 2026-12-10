@@ -3086,13 +3086,108 @@ button:focus:not(:focus-visible),
   outline-offset: 1px;
 }
 
-/* On the page (phones): one under each side of the crossfader. */
+/* On the page (phones): one under each side of the crossfader, with the
+   deck's stem toggles beside it. */
 .dj-slip-row {
   display: flex;
   justify-content: space-between;
   width: 100%;
   max-width: 16rem;
   margin-top: -0.25rem;
+}
+
+.dj-slip-side {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Stem toggles: a mic and a snare per deck. Tap mutes (dimmed, struck
+   through), hold or double tap solos (lit). Hidden, space kept, until the
+   track has stems; dim while the stems load. */
+.dj-stems {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.dj-stem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+  isolation: isolate;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.dj-stem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  z-index: -1;
+  transition: background-color 0.15s ease;
+}
+
+.dj-stem .dj-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.dj-stem[data-off] {
+  visibility: hidden;
+}
+
+.dj-stem[data-state="mute"] {
+  opacity: 0.45;
+}
+
+.dj-stem[data-state="mute"]::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: 50%;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.dj-stem[data-state="solo"] {
+  color: #0a0a0a;
+}
+
+.dj-stem[data-state="solo"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.dj-stem[data-loading] {
+  opacity: 0.3;
+}
+
+.dj-stem:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dj-stem,
+  .dj-stem::before {
+    transition: none;
+  }
 }
 
 @media (min-width: 64rem) {

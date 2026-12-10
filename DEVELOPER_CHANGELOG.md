@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.37 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:40:00-06:00" -->
+
+- `scripts/stems/make-stems.mjs` (+ README): offline Demucs `htdemucs` separation per playlist track, encodes mono vocals/drums MP3 (64 kbps, LAME) at the track's own sample rate. MP3 at the same rate is the only format that lines up in both engines: WebKit's `decodeAudioData` keeps the MP3 encoder delay, Chromium trims it (Opus/AAC/22.05 kHz MP3 were off by ~553 samples at 22.05 kHz in one or the other). `--upload` signs in to `/api/admin` (`ADMIN_PASSWORD`), client-uploads `stems/<id>/{vocals,drums}.mp3` and attaches them with `update { id, stems }`.
+- `api/admin.ts`: optional `Track.stems { vocals, drums }`; `upload` accepts `clientPayload: "stem"` (path `stems/`, audio, 8 MB); `update` validates/attaches or clears stems (old files deleted); `delete` and `gc` include stem files; `publicView` returns stems. `api/playlist.ts` passes `stems` through.
+- `src/sound-engine.ts`: each voice can hold `sv`/`sd` stem buffers (same length as the track); `at()` reads `buf * gm + sv * gv + sd * gd`, so every read (main, slip return, loop/slice declick) uses the stem mix; gains glide (6 ms) toward targets and the fast path returns when back at 1/0/0. New `Engine.loadStems()` / `setStemGains()`; loading or unloading a track clears stems; instant doubles copy stems and gains.
+- `src/player.ts`: `Track.stems`; per-deck stem state (`on | mute | solo` for v and d, one solo at a time) keyed by track id; stems are fetched and decoded (same mono 22.05 kHz path) on first use, fitted to the loaded track length, and re-requested after a reload; `stemView`, `stemTap`, `stemSolo`.
+- `src/App.ts` / `src/dj.ts` / `src/styles.css`: `.dj-stem` icon buttons (inline SVG mic and snare) in each mixer channel and in the phone slip row; tap mutes, 420 ms hold or a second tap within 300 ms solos, keyboard Enter/Space mutes and Shift solos. Always rendered (`visibility: hidden` via `data-off` until the track has stems) so there is no layout shift; `data-loading` dims, mute dims with a strike, solo is filled.
+
 ## 0.15.36 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:40:00-06:00" -->
 

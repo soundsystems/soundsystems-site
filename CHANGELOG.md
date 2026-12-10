@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.37 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:40:00-06:00" -->
+
+### Changes
+
+- each deck now has two small **stem** toggles, a mic for vocals and a drum for drums, under the knobs in the mixer and next to **slip** on phones.
+- tap one to mute that part of the track, hold it (or double tap) to hear only that part. tap again to go back to normal.
+- the stems load the first time you use them (the toggle is dim for a moment) and stay locked to the record through scratching, reverse, slip and rolls.
+- the toggles only show for tracks that have stems; everything stays in place either way.
+
 ## 0.15.36 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:40:00-06:00" -->
 

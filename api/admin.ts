@@ -1,6 +1,7 @@
 // Mini CMS API for /admin. One function, dispatched by ?a=<action>:
 //   login, logout, state (GET), upload (Vercel Blob client-upload token),
-//   add, update, reorder, delete.
+//   add, update, reorder, delete. Stems (vocals and drums, made offline by
+//   scripts/stems) are attached with update { id, stems }.
 // Everything except login is checked against a signed, HttpOnly session cookie.
 // Files and playlist.json live in Vercel Blob; the browser uploads audio
 // straight to Blob (the function body limit is only 4.5MB).
@@ -27,12 +28,15 @@ type Track = {
   art?: string | null
   artPathname?: string | null
   bpm?: number | null
+  stems?: Stems | null
   addedAt: number
 }
+type Stems = { vocals: string; drums: string }
 
 const MB = 1024 * 1024
 const MAX_AUDIO = 15 * MB
 const MAX_ART = 2 * MB
+const MAX_STEM = 8 * MB
 const MAX_TRACKS = 50
 const SESSION_SECONDS = 12 * 60 * 60
 const COOKIE = "ss_admin"
@@ -237,6 +241,7 @@ const publicView = (t: Track) => ({
   url: t.url,
   art: t.art ?? null,
   bpm: t.bpm ?? null,
+  stems: t.stems ?? null,
   size: t.size,
   type: t.type,
   addedAt: t.addedAt
@@ -247,18 +252,23 @@ const cleanTitle = (v: unknown, fallback: string) => {
   return s || fallback
 }
 
-const checkBlob = async (url: unknown, kind: "audio" | "art") => {
+const checkBlob = async (url: unknown, kind: "audio" | "art" | "stem") => {
   if (typeof url !== "string" || !BLOB_HOST.test(url)) throw new HttpError(400, "bad file url")
   const meta = await head(url).catch(() => null)
   if (!meta) throw new HttpError(400, "file not found")
-  const okType = (kind === "audio" ? AUDIO_TYPES : IMAGE_TYPES).includes(meta.contentType.split(";")[0])
-  const max = kind === "audio" ? MAX_AUDIO : MAX_ART
-  if (!okType || meta.size > max || meta.size === 0) {
+  const okType = (kind === "art" ? IMAGE_TYPES : AUDIO_TYPES).includes(meta.contentType.split(";")[0])
+  const max = kind === "audio" ? MAX_AUDIO : kind === "stem" ? MAX_STEM : MAX_ART
+  const okPath = kind !== "stem" || meta.pathname.startsWith("stems/")
+  if (!okType || !okPath || meta.size > max || meta.size === 0) {
     await del(url).catch(() => {})
-    throw new HttpError(400, kind === "audio" ? "audio only, 15MB max" : "image only (jpg, png, webp), 2MB max")
+    throw new HttpError(
+      400,
+      kind === "audio" ? "audio only, 15MB max" : kind === "stem" ? "stems: audio under stems/, 8MB max" : "image only (jpg, png, webp), 2MB max"
+    )
   }
   return meta
 }
+const stemUrls = (t: Track) => (t.stems ? [t.stems.vocals, t.stems.drums] : [])
 
 const delQuiet = (urls: Array<string | null | undefined>) => {
   const list = urls.filter((u): u is string => !!u && BLOB_HOST.test(u))
@@ -348,13 +358,13 @@ export default async function handler(req: Req, res: Res) {
         body: body as unknown as HandleUploadBody,
         request: req,
         onBeforeGenerateToken: async (pathname, clientPayload) => {
-          const kind = clientPayload === "art" ? "art" : "audio"
+          const kind = clientPayload === "art" ? "art" : clientPayload === "stem" ? "stems" : "audio"
           if (!pathname.startsWith(kind + "/") || pathname.includes("..") || pathname.length > 200) {
             throw new Error("bad path")
           }
           return {
             allowedContentTypes: kind === "art" ? IMAGE_TYPES : AUDIO_TYPES,
-            maximumSizeInBytes: kind === "art" ? MAX_ART : MAX_AUDIO,
+            maximumSizeInBytes: kind === "art" ? MAX_ART : kind === "stems" ? MAX_STEM : MAX_AUDIO,
             addRandomSuffix: true,
             validUntil: Date.now() + 10 * 60 * 1000
           }
@@ -394,6 +404,16 @@ export default async function handler(req: Req, res: Res) {
           t.bpm = n
         }
       }
+      if ("stems" in body) {
+        const old = stemUrls(t)
+        const v = body.stems as Partial<Stems> | null
+        if (v === null) t.stems = null
+        else {
+          const [vocals, drums] = await Promise.all([checkBlob(v?.vocals, "stem"), checkBlob(v?.drums, "stem")])
+          t.stems = { vocals: vocals.url, drums: drums.url }
+        }
+        await delQuiet(old.filter((u) => u !== t.stems?.vocals && u !== t.stems?.drums))
+      }
       if ("art" in body) {
         const old = t.art
         if (body.art === null) {
@@ -421,10 +441,10 @@ export default async function handler(req: Req, res: Res) {
     } else if (action === "gc") {
       // Remove uploaded files no track points at (failed or abandoned uploads).
       // Files younger than an hour are left alone in case an upload is mid-flight.
-      const used = new Set(tracks.flatMap((t) => [t.url, t.art ?? ""]).filter(Boolean))
+      const used = new Set(tracks.flatMap((t) => [t.url, t.art ?? "", ...stemUrls(t)]).filter(Boolean))
       const cutoff = Date.now() - 60 * 60 * 1000
       const orphans: string[] = []
-      for (const prefix of ["audio/", "art/"]) {
+      for (const prefix of ["audio/", "art/", "stems/"]) {
         let cursor: string | undefined
         do {
           const page = await list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) })
@@ -441,7 +461,7 @@ export default async function handler(req: Req, res: Res) {
       if (i < 0) throw new HttpError(404, "no such track")
       const [gone] = tracks.splice(i, 1)
       await writeTracks(tracks)
-      await delQuiet([gone.url, gone.art])
+      await delQuiet([gone.url, gone.art, ...stemUrls(gone)])
     } else {
       throw new HttpError(404, "unknown action")
     }

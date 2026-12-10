@@ -22,7 +22,15 @@ import {
   unlockAudio
 } from "./sound.ts"
 
-export type Track = { id: string; title: string; url: string; art?: string | null; bpm?: number | null }
+export type Track = {
+  id: string
+  title: string
+  url: string
+  art?: string | null
+  bpm?: number | null
+  /** Pre-separated vocals and drums (scripts/stems), same timeline as url. */
+  stems?: { vocals: string; drums: string } | null
+}
 type Mode = "idle" | "playing" | "paused"
 type DeckState = {
   track: Track | null
@@ -33,13 +41,16 @@ type DeckState = {
   seq: number
   /** Played since this track was loaded (else it is cued at the start). */
   started: boolean
+  /** Decoded length and rate of the loaded track (stems are fitted to it). */
+  len: number
+  sr: number
 }
 
 const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
 
 const DECKS = ["a", "b"] as const
 const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
-const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false })
+const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false, len: 0, sr: 0 })
 const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
 let upNext: Track[] = []
 let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
@@ -84,6 +95,94 @@ export const setBrake = (d: Deck, v: number) => {
   } catch {}
   applyTransport()
 }
+
+// Stems: per deck, vocals and drums can be muted (tap) or soloed (hold or
+// double tap). The stem files load on first use; the engine plays
+// mix * m + vocals * v + drums * d, so "other" is whatever is left.
+export type StemKind = "v" | "d"
+export type StemMode = "on" | "mute" | "solo"
+type StemState = { id: string | null; v: StemMode; d: StemMode; ready: boolean; loading: boolean }
+const freshStem = (id: string | null = null): StemState => ({ id, v: "on", d: "on", ready: false, loading: false })
+const stem: Record<Deck, StemState> = { a: freshStem(), b: freshStem() }
+const stemFor = (d: Deck) => {
+  const id = decks[d].track?.id ?? null
+  if (stem[d].id !== id) stem[d] = freshStem(id)
+  return stem[d]
+}
+const stemsWanted = (s: StemState) => s.v !== "on" || s.d !== "on"
+export const stemView = (d: Deck) => {
+  const s = stemFor(d)
+  return { has: !!decks[d].track?.stems, v: s.v, d: s.d, loading: s.loading || (stemsWanted(s) && !s.ready) }
+}
+const applyStems = (d: Deck) => {
+  const s = stem[d]
+  const eng = getEngine()
+  if (!eng || !s.ready) return
+  const solo = s.v === "solo" || s.d === "solo"
+  const m = solo ? 0 : 1
+  const v = s.v === "solo" ? 1 : solo || s.v === "mute" ? 0 : 1
+  const dr = s.d === "solo" ? 1 : solo || s.d === "mute" ? 0 : 1
+  eng.setStemGains(d, { m, v: v - m, d: dr - m })
+}
+const fitTo = (a: Int16Array, n: number) => {
+  if (a.length === n) return a
+  const out = new Int16Array(n)
+  out.set(a.subarray(0, n))
+  return out
+}
+const loadStems = async (d: Deck) => {
+  const st = decks[d]
+  const t = st.track
+  const s = stemFor(d)
+  const eng = getEngine()
+  if (!eng || !t?.stems || s.ready || s.loading || st.loadedId !== t.id || !getEngine()?.hasTrack(d)) return
+  const seq = st.seq
+  s.loading = true
+  syncUi()
+  try {
+    const [v, dr] = await Promise.all(
+      [t.stems.vocals, t.stems.drums].map(async (u) => {
+        const r = await fetch(u)
+        if (!r.ok) throw new Error(String(r.status))
+        const out = await decode(await r.arrayBuffer(), eng.ctx)
+        if (out.sr !== st.sr) throw new Error("rate")
+        return out.pcm
+      })
+    )
+    if (seq !== st.seq || stem[d] !== s) return
+    eng.loadStems(d, fitTo(v, st.len), fitTo(dr, st.len))
+    s.ready = true
+    applyStems(d)
+  } catch {
+    if (stem[d] === s) stem[d] = freshStem(s.id)
+  } finally {
+    s.loading = false
+    syncUi()
+  }
+}
+// The engine drops a deck's stems when a track is (re)loaded onto it.
+const stemsReloaded = (d: Deck) => {
+  const s = stemFor(d)
+  s.ready = false
+  if (stemsWanted(s)) void loadStems(d)
+}
+const setStem = (d: Deck, k: StemKind, mode: StemMode) => {
+  const s = stemFor(d)
+  if (!decks[d].track?.stems) return
+  s[k] = mode
+  const o: StemKind = k === "v" ? "d" : "v"
+  if (mode === "solo" && s[o] === "solo") s[o] = "on"
+  if (s.ready) applyStems(d)
+  else if (stemsWanted(s)) void loadStems(d)
+  syncUi()
+}
+/** Tap: mute or unmute (a soloed stem goes back to normal). */
+export const stemTap = (d: Deck, k: StemKind) => {
+  const cur = stemFor(d)[k]
+  setStem(d, k, cur === "on" ? "mute" : "on")
+}
+/** Hold or double tap: solo. */
+export const stemSolo = (d: Deck, k: StemKind) => setStem(d, k, "solo")
 
 // Pitch per deck as a fraction (+0.08 = +8%). Like a turntable's pitch fader
 // it changes the platter speed, so tempo and pitch move together.
@@ -246,7 +345,10 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     // Tempo first: loadTrack hands the samples over to the audio thread.
     await analyse(t, pcm, sr)
     if (seq !== st.seq) return false
+    st.len = pcm.length
+    st.sr = sr
     eng.loadTrack(d, pcm, sr)
+    stemsReloaded(d)
     eng.onTrackEnded(onEnded)
     st.loadedId = t.id
     // Cued: a loaded deck that isn't playing stands still (an unloaded one
@@ -396,7 +498,10 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].seq++
   decks[to].loading = false
   pitch[to] = pitch[from]
+  decks[to].len = src.len
+  decks[to].sr = src.sr
   eng.double(from, to)
+  stem[to] = { ...stem[from] }
   matchPlatter(from, to)
   applyTransport()
   syncUi()
