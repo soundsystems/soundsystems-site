@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.35 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T10:30:00-06:00" -->
+
+### Changes
+
+- the **mini player** now gives a heads up about what's coming. 11 seconds before the track on screen ends, a slim **next** row with the next song's art and title slides up from behind the pill, stays for about 3 seconds, and tucks away again.
+- it shows once per track, only when there is a next song, and drops out if you skip, pause, or jump the playhead. with reduced motion it simply fades in place.
+
 ## 0.15.34 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:30:00-06:00" -->
 

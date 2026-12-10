@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.35 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T10:30:00-06:00" -->
+
+- `src/App.ts`: `MiniPeek` fragment (`.mini-peek`: label, `.mini-peek-art`, `.mini-peek-title`, `aria-hidden`) next to `MiniPlayer`.
+- `src/player.ts`: `peekTick()` polls every 250 ms (`peekSync()`, only while a deck plays). For the shown deck (`miniDeck`) it computes `(trackDuration - trackTime) / (1 + pitch)`; at <= `PEEK_AT` (11 s), once per `deck:track` (`peekDone`), and only if `upNext[0]` exists, `peekShow()` fills the row (art preloaded, 1 s cap) and adds `.is-on`; `peekHide()` after `PEEK_SLIDE + PEEK_HOLD` (450 + 3000 ms). It hides on pause, a track change (also from `syncMini()`), the pill leaving `full`, a hidden tab, or a seek (playhead jump > 1.2 s off the expected advance; the peek re-arms if the jump left the window, and is suppressed if it landed inside it).
+- `src/styles.css`: `.mini-peek` is fixed behind the pill (z 39), moves with `transform` + `opacity` only (`translateY(-2.75rem)` when on); under reduced motion it stays in place and fades.
+
 ## 0.15.34 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:30:00-06:00" -->
 
