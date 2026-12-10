@@ -8,6 +8,8 @@
 //   - the track node plays decoded tracks (see player.ts) with two voices:
 //     deck A and deck B, each with its own track, platter and playhead, mixed
 //     by the crossfader. "Instant doubles" copies one deck onto the other.
+//     A deck can also hold its track's vocals and drums stems (same timeline)
+//     and mute or solo them; they ride the same playhead, so they never drift.
 // One revolution is one second and eight tenths, the same as the player's
 // 33 1/3 rpm clock, so rate = degrees per second / 200.
 //
@@ -48,7 +50,11 @@ class Deck extends AudioWorkletProcessor {
         sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
-        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0
+        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
+        // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
+        // sample is buf * gm + sv * gv + sd * gd (so "other" = mix - v - d), with
+        // the gains slewed towards their targets (tm, tv, td) while st is set
+        sv: null, sd: null, gm: 1, gv: 0, gd: 0, tm: 1, tv: 0, td: 0, st: false
       })
     }
     this.blocks = 0
@@ -65,13 +71,25 @@ class Deck extends AudioWorkletProcessor {
         one.pos = Math.max(0, Math.min(one.len - 1, (d.start || 0) * d.sr))
         one.r = 0
         one.ended = false
+        this.noStems(one)
       } else if (d.unload) {
         if (!one) return
         one.buf = null
         one.len = 0
+        this.noStems(one)
         one.sq = -1
         one.sa = false
         one.pr = false
+      } else if (d.stems) {
+        if (!one || d.stems.v.length !== one.len || d.stems.d.length !== one.len) return
+        one.sv = d.stems.v
+        one.sd = d.stems.d
+      } else if (d.stemGain) {
+        if (!one || !one.sv) return
+        one.tm = d.stemGain.m
+        one.tv = d.stemGain.v
+        one.td = d.stemGain.d
+        one.st = true
       } else if (d.roll) {
         if (!one) return
         one.pr = !!d.roll.on
@@ -137,6 +155,7 @@ class Deck extends AudioWorkletProcessor {
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
+          for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
           t.rolling = false
           t.tn = 0
           t.sq = -1
@@ -145,6 +164,12 @@ class Deck extends AudioWorkletProcessor {
       }
     }
   }
+  noStems(v) {
+    v.sv = v.sd = null
+    v.gm = v.tm = 1
+    v.gv = v.gd = v.tv = v.td = 0
+    v.st = false
+  }
   at(v, i) {
     const n = v.len
     if (v.loop) {
@@ -152,7 +177,8 @@ class Deck extends AudioWorkletProcessor {
     } else if (i < 0 || i >= n) {
       return 0
     }
-    return v.buf[i] * v.scale
+    if (!v.st) return v.buf[i] * v.scale
+    return (v.buf[i] * v.gm + v.sv[i] * v.gv + v.sd[i] * v.gd) * v.scale
   }
   cubic(v, p) {
     const i0 = Math.floor(p)
@@ -207,6 +233,17 @@ class Deck extends AudioWorkletProcessor {
     const gstep = v.fl * v.sr
     for (let i = 0; i < n; i++) {
       v.r += (target - v.r) * k
+      if (v.st) {
+        // stem gains glide (no clicks); every read below (main, slip, declick) uses them
+        v.gm += (v.tm - v.gm) * k
+        v.gv += (v.tv - v.gv) * k
+        v.gd += (v.td - v.gd) * k
+        if (v.tm === 1 && v.tv === 0 && v.td === 0 && Math.abs(v.gm - 1) + Math.abs(v.gv) + Math.abs(v.gd) < 1e-4) {
+          v.gm = 1
+          v.gv = v.gd = 0
+          v.st = false
+        }
+      }
       const r = v.r
       const adv = r * step
       let p = v.pos + adv
@@ -501,6 +538,10 @@ export type Engine = {
   hasTrack(deck?: DeckId): boolean
   /** Load a mono Int16 sample onto one deck, cued at 0. */
   loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number): void
+  /** Vocals and drums stems for the deck's loaded track (same length and rate). */
+  loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array): void
+  /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
+  setStemGains(deck: DeckId, g: { m: number; v: number; d: number }): void
   unloadTrack(deck: DeckId): void
   /** Seek one deck. */
   seekTrack(seconds: number, deck: DeckId): void
@@ -901,6 +942,12 @@ export const createEngine = async (
       trackLen[deck] = samples.length / sr
       track.port.postMessage({ load: samples, sr, loop: false, start: 0, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
       loaded[deck] = true
+    },
+    loadStems(deck, v, d) {
+      track.port.postMessage({ stems: { v, d }, voice: deck === "b" ? 1 : 0 }, [v.buffer, d.buffer])
+    },
+    setStemGains(deck, g) {
+      track.port.postMessage({ stemGain: g, voice: deck === "b" ? 1 : 0 })
     },
     unloadTrack(deck) {
       track.port.postMessage({ unload: true, voice: deck === "b" ? 1 : 0 })

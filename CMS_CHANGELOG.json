@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-stem-toggles",
+      "date": "2026-12-10",
+      "version": "0.15.37",
+      "kind": "release",
+      "title": "Vocal and drum toggles on each deck",
+      "summary": "Each deck can mute or solo the vocals and drums of its track, from pre-separated stems that load on first use.",
+      "changes": [
+        "Add mic and drum toggles per deck in the mixer and next to slip on phones.",
+        "Tap to mute a part, hold or double tap to solo it.",
+        "Load the stems on first use and keep them in sync through scratching and reverse.",
+        "Add an offline script that makes and attaches stems for playlist tracks."
+      ]
+    },
+    {
       "id": "mini-player-fits-title",
       "date": "2026-12-10",
       "version": "0.15.36",

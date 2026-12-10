@@ -29,8 +29,12 @@ import {
   setBrake,
   setSlip,
   setPitch,
+  stemSolo,
+  stemTap,
+  stemView,
   syncDeck,
-  trackReady
+  trackReady,
+  type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 import { holdScope, installScope } from "./scope.ts"
@@ -357,6 +361,79 @@ const setKnobEl = (el: HTMLElement, k: Knob) => {
   if (val && val.textContent !== shown) val.textContent = shown
 }
 
+// Stem toggles: hidden (space kept) until the deck's track has stems.
+const STEM_NAME = { v: "Vocals", d: "Drums" } as const
+const syncStems = () => {
+  document.querySelectorAll<HTMLButtonElement>(".dj-stem").forEach((b) => {
+    const d: Deck = b.dataset.deck === "b" ? "b" : "a"
+    const k: StemKind = b.dataset.stem === "d" ? "d" : "v"
+    const v = stemView(d)
+    const state = v[k]
+    b.toggleAttribute("data-off", !v.has)
+    b.toggleAttribute("data-loading", v.has && v.loading && state !== "on")
+    if (b.dataset.state !== state) b.dataset.state = state
+    if (v.has) {
+      b.removeAttribute("aria-hidden")
+      b.removeAttribute("tabindex")
+    } else {
+      b.setAttribute("aria-hidden", "true")
+      b.tabIndex = -1
+    }
+    b.setAttribute("aria-pressed", state === "on" ? "false" : "true")
+    const label = `${STEM_NAME[k]} on deck ${d.toUpperCase()}: ${state === "on" ? "playing" : state === "mute" ? "muted" : "solo"}. Tap to ${state === "on" ? "mute" : "unmute"}, hold to solo`
+    if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
+  })
+}
+// Tap mutes; a hold (or a second tap right after) solos.
+const STEM_HOLD_MS = 420
+const STEM_DOUBLE_MS = 300
+let stemPress: { id: number; btn: HTMLButtonElement; timer: number; held: boolean } | null = null
+let stemLast: { btn: HTMLButtonElement; at: number } | null = null
+const stemOf = (b: HTMLElement) => ({ d: (b.dataset.deck === "b" ? "b" : "a") as Deck, k: (b.dataset.stem === "d" ? "d" : "v") as StemKind })
+const installStems = () => {
+  document.addEventListener("pointerdown", (e) => {
+    const btn = (e.target as Element | null)?.closest?.<HTMLButtonElement>(".dj-stem")
+    if (!btn || btn.hasAttribute("data-off") || e.button > 0) return
+    if (stemPress) window.clearTimeout(stemPress.timer)
+    const press = { id: e.pointerId, btn, held: false, timer: 0 }
+    press.timer = window.setTimeout(() => {
+      press.held = true
+      const { d, k } = stemOf(btn)
+      stemSolo(d, k)
+    }, STEM_HOLD_MS)
+    stemPress = press
+  })
+  const end = (e: PointerEvent, cancel: boolean) => {
+    const p = stemPress
+    if (!p || p.id !== e.pointerId) return
+    stemPress = null
+    window.clearTimeout(p.timer)
+    if (p.held || cancel) return
+    const { d, k } = stemOf(p.btn)
+    const now = performance.now()
+    if (stemLast && stemLast.btn === p.btn && now - stemLast.at < STEM_DOUBLE_MS) {
+      stemLast = null
+      stemSolo(d, k)
+    } else {
+      stemLast = { btn: p.btn, at: now }
+      stemTap(d, k)
+    }
+  }
+  document.addEventListener("pointerup", (e) => end(e, false))
+  document.addEventListener("pointercancel", (e) => end(e, true))
+  document.addEventListener("click", (e) => {
+    const btn = (e.target as Element | null)?.closest?.<HTMLButtonElement>(".dj-stem")
+    // Pointer presses are handled above; this is the keyboard (Shift solos).
+    if (!btn || e.detail !== 0 || btn.hasAttribute("data-off")) return
+    const { d, k } = stemOf(btn)
+    if (e.shiftKey) stemSolo(d, k)
+    else stemTap(d, k)
+  })
+  document.addEventListener("contextmenu", (e) => {
+    if ((e.target as Element | null)?.closest?.(".dj-stem")) e.preventDefault()
+  })
+}
+
 const sync = (force = false) => {
   const target = getActive()
   const ready = trackReady(target)
@@ -440,6 +517,7 @@ const sync = (force = false) => {
       const d: Deck = b.dataset.deck === "b" ? "b" : "a"
       b.setAttribute("aria-pressed", getSlip(d) ? "true" : "false")
     })
+    syncStems()
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
     if (link) {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
@@ -1163,7 +1241,7 @@ export const installDj = () => {
   document.addEventListener(
     "pointerdown",
     (e) => {
-      const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck],.dj-slip[data-deck]")
+      const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck],.dj-slip[data-deck],.dj-stem[data-deck]")
       if (chan) setTarget(chan.dataset.deck === "b" ? "b" : "a")
     },
     true
@@ -1256,6 +1334,7 @@ export const installDj = () => {
     applyFxSoon()
     sync()
   })
+  installStems()
   applyMixer()
   sync(true)
   syncXfade()

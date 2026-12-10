@@ -6,7 +6,14 @@ import { BlobNotFoundError, head, list } from "@vercel/blob"
 
 type Res = ServerResponse & { status(code: number): Res; json(body: unknown): void }
 
-type Track = { id: string; title: string; url: string; art?: string | null; bpm?: number | null }
+type Track = {
+  id: string
+  title: string
+  url: string
+  art?: string | null
+  bpm?: number | null
+  stems?: { vocals: string; drums: string } | null
+}
 
 export default async function handler(_req: IncomingMessage, res: Res) {
   res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20")
@@ -29,7 +36,11 @@ export default async function handler(_req: IncomingMessage, res: Res) {
       title: t.title,
       url: t.url,
       art: t.art ?? null,
-      bpm: typeof t.bpm === "number" ? t.bpm : null
+      bpm: typeof t.bpm === "number" ? t.bpm : null,
+      stems:
+        t.stems && typeof t.stems.vocals === "string" && typeof t.stems.drums === "string"
+          ? { vocals: t.stems.vocals, drums: t.stems.drums }
+          : null
     }))
     res.status(200).json({ tracks })
   } catch (e) {
