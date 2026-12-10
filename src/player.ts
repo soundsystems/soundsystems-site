@@ -1039,6 +1039,100 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
   window.setTimeout(() => finish(artOk.get(src) === true), XFADE_MAX_WAIT)
 }
 
+// Next-track peek: PEEK_AT seconds before the shown deck's track ends, a slim
+// "next" row (art + title) slides up from behind the mini player, holds for
+// PEEK_HOLD ms and tucks away. Once per track; skipped when nothing is up next;
+// cancelled by a seek, a skip, a pause or the pill folding away. Polled every
+// 250 ms, only while something plays.
+const PEEK_AT = 11
+const PEEK_HOLD = 3000
+const PEEK_SLIDE = 450
+let peekDone = "" // deck:track already peeked
+let peekShown = "" // deck:track the visible peek belongs to
+let peekGen = 0
+let peekTimer = 0
+let peekPoll = 0
+let peekLast: { key: string; t: number; at: number } | null = null
+const peekEl = () => document.querySelector<HTMLElement>(".mini-peek")
+const peekHide = () => {
+  peekGen++
+  window.clearTimeout(peekTimer)
+  peekShown = ""
+  peekEl()?.classList.remove("is-on")
+}
+const peekShow = (key: string, next: Track) => {
+  const el = peekEl()
+  if (!el) return
+  const gen = ++peekGen
+  const src = next.art ?? ""
+  const go = (ok: boolean) => {
+    if (gen !== peekGen) return
+    const title = el.querySelector<HTMLElement>(".mini-peek-title")
+    if (title) title.textContent = next.title
+    const art = el.querySelector<HTMLImageElement>(".mini-peek-art")
+    if (art) {
+      if (src) art.setAttribute("src", src)
+      else art.removeAttribute("src")
+      art.hidden = !src || !ok
+    }
+    peekShown = key
+    el.classList.add("is-on")
+    window.clearTimeout(peekTimer)
+    peekTimer = window.setTimeout(peekHide, PEEK_SLIDE + PEEK_HOLD)
+  }
+  if (!src || artOk.get(src) === true) go(true)
+  else {
+    let done = false
+    const once = (ok: boolean) => {
+      if (done) return
+      done = true
+      go(ok)
+    }
+    void preloadArt(src).then(once)
+    window.setTimeout(() => once(artOk.get(src) === true), 1000)
+  }
+}
+const peekTick = () => {
+  const d = miniDeck
+  const st = decks[d]
+  const eng = getEngine()
+  const mini = document.querySelector<HTMLElement>(".mini")
+  const dur = eng?.trackDuration(d) ?? 0
+  if (!eng || !st.track || st.mode !== "playing" || mini?.dataset.mini !== "full" || document.hidden || !(dur > 0)) {
+    peekHide()
+    peekLast = null
+    return
+  }
+  const key = `${d}:${st.track.id}`
+  if (peekShown && peekShown !== key) peekHide()
+  const t = eng.trackTime(d)
+  const rate = Math.max(0.25, 1 + pitch[d])
+  const now = performance.now()
+  // A jump the playhead wasn't going to make by itself is a seek (scratching
+  // and skips count): drop a visible peek, and re-arm it if we left the window.
+  const seeked = !!peekLast && peekLast.key === key && Math.abs(t - peekLast.t - ((now - peekLast.at) / 1000) * rate) > 1.2
+  peekLast = { key, t, at: now }
+  const left = (dur - t) / rate
+  if (seeked) {
+    peekHide()
+    peekDone = left <= PEEK_AT ? key : peekDone === key ? "" : peekDone
+    return
+  }
+  if (left > PEEK_AT || left < 0.5 || peekDone === key) return
+  peekDone = key
+  const next = upNext[0]
+  if (next) peekShow(key, next)
+}
+const peekSync = (on: boolean) => {
+  if (on && !peekPoll) peekPoll = window.setInterval(peekTick, 250)
+  else if (!on && peekPoll) {
+    window.clearInterval(peekPoll)
+    peekPoll = 0
+    peekHide()
+    peekLast = null
+  }
+}
+
 const syncMini = () => {
   const mini = document.querySelector<HTMLElement>(".mini")
   if (!mini) return
@@ -1069,6 +1163,8 @@ const syncMini = () => {
     setLabel(btn, on ? "Pause" : "Play")
   }
   paintMini(mini, d, wasFull && state === "full")
+  peekSync(playing)
+  if (peekShown && peekShown !== `${d}:${decks[d].track?.id}`) peekHide()
 }
 
 const miniToggle = () => {

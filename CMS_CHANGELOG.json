@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mini-player-next-track-peek",
+      "date": "2026-12-10",
+      "version": "0.15.35",
+      "kind": "release",
+      "title": "Mini player peeks at the next song",
+      "summary": "Eleven seconds before the current track ends, a slim next row slides up from behind the mini player, holds for about three seconds, and tucks away.",
+      "changes": [
+        "Show the next track's art and title above the mini player shortly before the current one ends, once per track.",
+        "Skip the peek when there's no next track, and cancel it on a skip, pause or playhead jump.",
+        "Fade in place instead of sliding under reduced motion."
+      ]
+    },
+    {
       "id": "mini-player-follows-deck",
       "date": "2026-12-10",
       "version": "0.15.34",

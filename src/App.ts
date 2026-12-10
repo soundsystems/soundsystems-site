@@ -353,6 +353,18 @@ const MiniPlayer = AppDef.fragment((h) =>
     )
 )
 
+// A slim "next" row that slides up from behind the mini player shortly before
+// the shown track ends (src/player.ts peekTick). Decorative: aria-hidden.
+const MiniPeek = AppDef.fragment((h) =>
+  h.div
+    .attrs({ class: "mini-peek", "aria-hidden": "true" })
+    .children(
+      h.span.class("mini-peek-label").children("next"),
+      h.img.attrs({ class: "mini-peek-art", alt: "", hidden: "", width: "20", height: "20" }),
+      h.span.class("mini-peek-title")
+    )
+)
+
 const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
   h.div.class("cd-controls-wrap").children(
     h.div.class("cd-controls").children(
@@ -1096,6 +1108,7 @@ export const App = AppDef.make({
           }).class("underline").children("x")
         )
       ),
-      MiniPlayer(h)
+      MiniPlayer(h),
+      MiniPeek(h)
     )
 })
