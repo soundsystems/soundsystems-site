@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "contact-endpoint",
+      "date": "2026-12-10",
+      "version": "0.15.39",
+      "kind": "release",
+      "title": "Contact endpoint for the terminal app",
+      "summary": "Added POST /api/contact, which emails messages to j@sndsys.co through Resend.",
+      "changes": [
+        "Add POST /api/contact for the soundsys terminal app's contact form.",
+        "Keep the site's mailto contact link; no contact form on the site."
+      ]
+    },
+    {
       "id": "contact-email-sndsys",
       "date": "2026-12-10",
       "version": "0.15.38",

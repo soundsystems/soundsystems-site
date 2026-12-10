@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.39 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:30:00-06:00" -->
+
+### Changes
+
+- there's now a contact endpoint at **/api/contact** that emails messages to **j@sndsys.co**, so the soundsys terminal app can send its contact form. the site itself keeps its mailto link.
+
 ## 0.15.38 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:00:00-06:00" -->
 
