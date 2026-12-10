@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.36 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:40:00-06:00" -->
+
+- `src/player.ts` `fitMini()`: measures the shown title with an offscreen span (same font) and sets `--mini-fit` on `<html>` to sound button + disc + gaps + paddings + borders + title, and fixes `.mini-title`'s own width so the text never re-lays-out mid-animation. Past the cap (`--mini-max`, resolved with a probe on `<body>`) the title width shrinks so it ends in an ellipsis. Re-measured on `resize` and `document.fonts.ready`. The #48 `.is-snap` (no width growth when the pill appears already playing) is removed: the fold/unfold width now eases too.
+- `src/player.ts` `clipMini()`: rAF loop while the full pill is narrower than its target; sets `--mini-clip` and `is-clipping`.
+- `src/styles.css`: `@property --mini-fit` (length, inherited) and `:root { --mini-max }`. `.mini[data-mini="full"]` width/max-width = `min(var(--mini-fit), var(--mini-max))`, transition 280 ms `cubic-bezier(0.4, 0, 0.2, 1)` (the crossfade curve). `.mini:not([data-mini="full"])` is `width: 2.75rem`. `.mini-home` and `.mini-title` are `flex: none`. The mini `.track-ghost` is left-aligned at its natural width. `.mini.is-clipping` masks the title's right end with a 1.25rem fade. `.mini-peek` uses the same `--mini-w` with `width: max(calc(var(--mini-w) - 1.5rem), max-content)`. Reduced motion: no transitions on `.mini` / `.mini-peek`.
+
 ## 0.15.35 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T10:30:00-06:00" -->
 

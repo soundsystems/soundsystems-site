@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.36 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:40:00-06:00" -->
+
+### Changes
+
+- the **mini player** now hugs the song name again. when the deck or the track changes, the pill smoothly grows or shrinks to fit the new title, in step with the art and title crossfade, so short titles like "still" don't leave empty space.
+- long titles stop at a max width and end in an ellipsis. while the pill is still catching up to a longer title, the title's right end fades out softly instead of being cut.
+- the **next** peek follows the pill's width and stays lined up with its right edge, and never gets narrower than its own title.
+- under reduced motion the pill changes width instantly.
+
 ## 0.15.35 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T10:30:00-06:00" -->
 

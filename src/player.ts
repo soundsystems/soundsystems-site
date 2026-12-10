@@ -967,6 +967,96 @@ const miniWrite = (home: HTMLElement, text: string, src: string, showArt: boolea
     art.hidden = !src || !showArt
   }
 }
+// Pill width follows the shown title (styles: --mini-fit). The fit is the
+// sound button, the disc, the gaps and paddings and the title at its natural
+// width, capped by CSS (--mini-max); past the cap the title ends in an
+// ellipsis. The title's own width is fixed to that, so while the pill is
+// narrower mid-animation the text keeps its layout and is only clipped (and
+// faded) at the pill's right edge. The width eases with the CSS transition on
+// .mini (same 280 ms curve as the crossfade while full).
+let miniFit = -1
+let miniFitText = ""
+const miniMeasure = document.createElement("span")
+let miniMaxCache = 0
+const miniMaxPx = () => {
+  if (miniMaxCache) return miniMaxCache
+  const probe = document.createElement("div")
+  probe.style.cssText = "position:absolute;visibility:hidden;width:var(--mini-max)"
+  document.body.appendChild(probe)
+  miniMaxCache = probe.getBoundingClientRect().width
+  probe.remove()
+  return miniMaxCache || Infinity
+}
+window.addEventListener("resize", () => {
+  miniMaxCache = 0
+})
+// Web fonts can arrive after the first fit: measure again once they are in.
+document.fonts?.ready.then(() => {
+  miniFit = -1
+  syncMini()
+})
+
+// Fades the title's right end while the pill is narrower than the width it is
+// heading to (see .mini.is-clipping). --mini-clip is how far the title's right
+// edge sticks out past the pill's content edge.
+let miniClipRaf = 0
+const clipMini = (mini: HTMLElement) => {
+  if (miniClipRaf) return
+  const step = () => {
+    miniClipRaf = 0
+    const full = mini.dataset.mini === "full"
+    const w = mini.getBoundingClientRect().width
+    const target = miniFit > 0 ? Math.min(miniFit, miniMaxPx()) : w
+    const over = full ? target - w : 0
+    const on = over > 0.5
+    mini.classList.toggle("is-clipping", on)
+    if (on) {
+      const v = `${Math.round(over * 100) / 100}px`
+      if (mini.style.getPropertyValue("--mini-clip") !== v) mini.style.setProperty("--mini-clip", v)
+      miniClipRaf = requestAnimationFrame(step)
+    }
+  }
+  miniClipRaf = requestAnimationFrame(step)
+}
+
+const fitMini = (mini: HTMLElement) => {
+  const home = mini.querySelector<HTMLElement>(".mini-home")
+  const title = mini.querySelector<HTMLElement>(".mini-title")
+  const sound = mini.querySelector<HTMLElement>(".mini-sound")
+  if (!home || !title || !sound) return
+  const text = title.textContent ?? ""
+  if (!miniMeasure.isConnected) {
+    miniMeasure.setAttribute("aria-hidden", "true")
+    miniMeasure.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;pointer-events:none"
+    document.body.appendChild(miniMeasure)
+  }
+  const cs = getComputedStyle(title)
+  miniMeasure.style.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} / ${cs.lineHeight} ${cs.fontFamily}`
+  miniMeasure.style.letterSpacing = cs.letterSpacing
+  miniMeasure.textContent = text
+  const textW = Math.ceil(miniMeasure.getBoundingClientRect().width * 100) / 100
+  const hs = getComputedStyle(home)
+  const disc = home.querySelector<HTMLElement>(":scope > .mini-disc")
+  const fixed =
+    sound.offsetWidth +
+    parseFloat(hs.paddingLeft) +
+    parseFloat(hs.paddingRight) +
+    (disc?.offsetWidth ?? 0) +
+    (disc ? parseFloat(hs.columnGap) || 0 : 0) +
+    mini.clientLeft * 2
+  const fit = Math.ceil(fixed + textW + 1)
+  // Past the cap the pill stops growing and the title ends in an ellipsis.
+  const cap = miniMaxPx()
+  const shownW = Math.max(0, textW + 1 - Math.max(0, fit - cap))
+  const tw = `${Math.max(0, shownW)}px`
+  if (title.style.width !== tw) title.style.width = tw
+  if (fit === miniFit && text === miniFitText) return
+  miniFit = fit
+  miniFitText = text
+  document.documentElement.style.setProperty("--mini-fit", `${fit}px`)
+  clipMini(mini)
+}
+
 const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
   const home = mini.querySelector<HTMLElement>(".mini-home")
   if (!home) return
@@ -1149,10 +1239,6 @@ const syncMini = () => {
   const shown = has && (!home || miniRowOut)
   const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
   const wasFull = mini.dataset.mini === "full"
-  if (mini.dataset.mini === "off" && state === "full") {
-    mini.classList.add("is-snap")
-    requestAnimationFrame(() => requestAnimationFrame(() => mini.classList.remove("is-snap")))
-  }
   if (mini.dataset.mini !== state) mini.dataset.mini = state
   document.documentElement.classList.toggle("has-mini", state !== "off")
   const on = playing || (miniTap && decks[d].loading)
@@ -1163,6 +1249,7 @@ const syncMini = () => {
     setLabel(btn, on ? "Pause" : "Play")
   }
   paintMini(mini, d, wasFull && state === "full")
+  fitMini(mini)
   peekSync(playing)
   if (peekShown && peekShown !== `${d}:${decks[d].track?.id}`) peekHide()
 }
