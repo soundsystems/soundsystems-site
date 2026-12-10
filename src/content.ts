@@ -51,7 +51,7 @@ export const sides: ReadonlyArray<{
   }
 ]
 
-export const contactEmail = "j@soundsys.co"
+export const contactEmail = "j@sndsys.co"
 
 // Tools and software the studio works with, in the order given by the user.
 export const stack: ReadonlyArray<string> = [

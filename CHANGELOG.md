@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.38 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:00:00-06:00" -->
+
+### Changes
+
+- the contact email is now **j@sndsys.co**, in the footer and the connect link.
+
 ## 0.15.37 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:40:00-06:00" -->
 

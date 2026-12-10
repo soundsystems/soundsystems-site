@@ -141,7 +141,7 @@ env (only needed for /admin and the playlist):
 ## notes for maintainers
 
 - effect ui is installed from pkg.pr.new snapshots, pinned to commit `9a74c8278e18ceea2ef0aa153d1b78fb69a8694a` (Effect-TS/ui main, 2026-11-30). The lockfile's integrity hashes for those two tarballs were added by hand, because pnpm omits them for URL deps and `--frozen-lockfile` then refuses to install.
-- placeholder tracklist and project pages are build-time gated on `VERCEL_ENV`. They are hidden when `VERCEL_ENV=production`, and shown on preview and local builds. Contact is `j@soundsys.co`.
+- placeholder tracklist and project pages are build-time gated on `VERCEL_ENV`. They are hidden when `VERCEL_ENV=production`, and shown on preview and local builds. Contact is `j@sndsys.co`.
 - `/admin` (`public/admin.html`, client bundled from `src/admin/main.ts` to `public/admin-app.js` by `vite.admin.config.ts`) edits the playlist: upload audio/art straight to Vercel Blob, titles, order, delete. API in `api/admin.ts` (signed HttpOnly session cookie, rate-limited login, 15MB audio / 2MB art, type checks). The playlist is stored as immutable snapshots `playlists/<time>-<rand>.json` (newest wins, last 5 kept), because overwriting one Blob pathname is eventually consistent and lost quick edits. Optional per-track BPM overrides detection; "clean up unused files" deletes orphaned uploads.
 - versions: never use the number 12 in a version. after 0.11.0 the next version is 0.13.0.
 
