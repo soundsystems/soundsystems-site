@@ -994,6 +994,28 @@ const ChangelogPage = AppDef.fragment((h) =>
   )
 )
 
+// Footer snippet: the monospace text `pnpx sndsys`, a button that copies it to
+// the clipboard (src/copy-snippet.ts). It sits next to the contact email on
+// wide screens and on the links' row, left-aligned, on phones (see
+// .site-footer in styles.css). The command and the "copied" feedback share
+// one grid cell, so the swap never changes the width.
+const cliCommand = "pnpx sndsys"
+
+const CopySnippet = AppDef.fragment((h) =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "copy-snippet underline",
+      "data-copy": cliCommand,
+      "aria-label": `copy ${cliCommand}`
+    })
+    .children(
+      h.span.class("copy-snippet-cmd").children(cliCommand),
+      h.span.class("copy-snippet-done").attr("aria-hidden", "true").children("copied"),
+      h.span.class("sr-only").attrs({ role: "status", "aria-live": "polite", "data-copy-status": "" })
+    )
+)
+
 // 404 "skipping disc": a sad-smiley disc in a deep red-to-black gradient. It
 // stutters like a scratched CD (see cd-drag.ts, data-cd-skip). No flip.
 // The face is drawn in a 200x200 box: two eyes and a frown, no hub.
@@ -1121,13 +1143,14 @@ export const App = AppDef.make({
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })
       ),
-      h.footer.class("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 py-8 font-mono").children(
-        h.p.children(
+      h.footer.class("site-footer grid items-baseline gap-x-6 gap-y-3 py-8 font-mono").children(
+        h.p.class("footer-contact").children(
           "contact: ",
           h.a.attr("href", `mailto:${contactEmail}`).class("underline")
             .children(contactEmail)
         ),
-        h.p.class("ml-auto flex gap-6").children(
+        CopySnippet(h),
+        h.p.class("footer-links flex gap-6").children(
           h.a.attr("href", AppRoute.Changelog.href()).class("underline").children("changelog"),
           h.a.attrs({
             href: "https://github.com/soundsystems",

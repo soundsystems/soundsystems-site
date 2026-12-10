@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.40 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T15:55:00-06:00" -->
+
+### Changes
+
+- the footer now has **pnpx sndsys**. tap or click it to copy it.
+
 ## 0.15.39 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:30:00-06:00" -->
 
