@@ -22,6 +22,7 @@ import {
   getPitch,
   getSlip,
   isPlaying,
+  mixChanged,
   onPlayerChange,
   playDeck,
   setActive,
@@ -216,6 +217,7 @@ const applyMixer = () => {
   const e = getEngine()
   if (!e) return
   e.setXfade(xf)
+  mixChanged()
   for (const d of ["a", "b"] as const) {
     e.setVolume(d, vol[d])
     e.setChannelFilter(d, chanFilter[d] / 100)
@@ -564,6 +566,7 @@ const onVolInput = (input: HTMLInputElement) => {
   const v = Math.max(0, Math.min(1, Number(input.value) || 0))
   vol[d] = v
   getEngine()?.setVolume(d, v)
+  mixChanged()
   sync()
 }
 
@@ -1014,6 +1017,7 @@ export const installDj = () => {
       xf = Math.max(0, Math.min(1, Number(el.value) || 0))
       if (Math.abs(xf - 0.5) < 0.03) xf = 0.5 // detent at the centre
       getEngine()?.setXfade(xf)
+      mixChanged()
       applyFxSoon()
       syncXfade()
     }

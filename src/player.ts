@@ -920,6 +920,125 @@ const miniWatch = () => {
   })
 }
 
+// The mini player follows the deck that is louder in the mix. With both decks
+// playing it shows the one contributing more than half of the output (crossfader
+// gain x channel level), holding its choice inside a small band around the
+// middle so it never flickers; with one deck playing it shows that one.
+const MINI_BAND = 0.02
+let miniDeck: Deck = "a"
+const miniPick = (): Deck => {
+  const live = DECKS.filter((d) => decks[d].track && decks[d].mode === "playing")
+  if (live.length === 1) return live[0]!
+  if (live.length === 2) {
+    const m = getEngine()?.mixLevels()
+    const sum = m ? m.a + m.b : 0
+    if (m && sum > 0) {
+      const b = m.b / sum
+      if (b > 0.5 + MINI_BAND) return "b"
+      if (b < 0.5 - MINI_BAND) return "a"
+    }
+    return miniDeck
+  }
+  return decks[active].track ? active : "a"
+}
+let miniRaf = 0
+/** The crossfader or a channel level moved: re-pick the shown deck next frame. */
+export const mixChanged = () => {
+  if (miniRaf) return
+  miniRaf = requestAnimationFrame(() => {
+    miniRaf = 0
+    syncMini()
+  })
+}
+
+// Mini player track swap (a new track on the shown deck, or the other deck
+// taking over): the same snapshot crossfade as the now-playing rows, laid over
+// the pill's disc and title. The pill is a fixed width, so nothing moves.
+const miniFade: RowFade = { shownId: null, targetId: null, waiting: false, skelWaiting: false, gen: 0, ghosts: [], artAnim: null }
+const miniWrite = (home: HTMLElement, text: string, src: string, showArt: boolean) => {
+  const title = home.querySelector<HTMLElement>(":scope > .mini-title")
+  if (title && title.textContent !== text) title.textContent = text
+  const art = home.querySelector<HTMLImageElement>(".mini-art")
+  if (art) {
+    if ((art.getAttribute("src") ?? "") !== src) {
+      if (src) art.setAttribute("src", src)
+      else art.removeAttribute("src")
+    }
+    art.hidden = !src || !showArt
+  }
+}
+const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
+  const home = mini.querySelector<HTMLElement>(".mini-home")
+  if (!home) return
+  const st = miniFade
+  const t = decks[d].track
+  const text = t ? trackLabel(d) : ""
+  const src = t?.art ?? ""
+  const id = t?.id ?? null
+  if (id === st.shownId) {
+    // Back to what is already shown: drop any swap that was waiting on art.
+    if (st.waiting) st.gen++
+    st.waiting = false
+    st.targetId = id
+    miniWrite(home, text, src, true)
+    return
+  }
+  if (id === st.targetId && st.waiting) return
+  st.targetId = id
+  const gen = ++st.gen
+  if (!animate || !id || st.shownId === null || reduceMotionNow()) {
+    st.waiting = false
+    st.shownId = id
+    clearGhosts(st)
+    miniWrite(home, text, src, true)
+    return
+  }
+  const commit = (ok: boolean) => {
+    if (gen !== st.gen || !home.isConnected) return
+    st.waiting = false
+    st.shownId = id
+    st.artAnim?.cancel()
+    st.artAnim = null
+    addGhost(home, st)
+    // The snapshot's disc keeps turning from where the live one is.
+    const spin = Number(home.querySelector(":scope > .mini-disc")?.getAnimations()[0]?.currentTime ?? 0)
+    const ghost = st.ghosts[st.ghosts.length - 1]?.el.querySelector<HTMLElement>(".mini-disc")
+    if (ghost && spin) ghost.style.animationDelay = `-${spin}ms`
+    const artReady = ok && !!src
+    miniWrite(home, text, src, artReady)
+    const art = home.querySelector<HTMLImageElement>(".mini-art")
+    if (art && artReady) {
+      st.artAnim = art.animate([{ filter: `blur(${XFADE_BLUR})` }, { filter: "blur(0px)" }], { duration: XFADE_MS, easing: XFADE_EASE })
+    } else if (art && src && !ok) {
+      void preloadArt(src).then((late) => {
+        if (!late || gen !== st.gen || !home.isConnected) return
+        art.hidden = false
+        st.artAnim = art.animate(
+          [
+            { opacity: 0, filter: `blur(${XFADE_BLUR})` },
+            { opacity: 1, filter: "blur(0px)" }
+          ],
+          { duration: XFADE_MS, easing: XFADE_EASE }
+        )
+      })
+    }
+  }
+  if (!src || artOk.get(src) === true) {
+    commit(true)
+    return
+  }
+  // Keep showing the old track until the new art is loaded and decoded.
+  st.waiting = true
+  let done = false
+  const finish = (ok: boolean) => {
+    if (done) return
+    done = true
+    commit(ok)
+  }
+  void preloadArt(src).then(finish)
+  window.setTimeout(() => finish(artOk.get(src) === true), XFADE_MAX_WAIT)
+}
+
 const syncMini = () => {
   const mini = document.querySelector<HTMLElement>(".mini")
   if (!mini) return
@@ -930,10 +1049,16 @@ const syncMini = () => {
   } else miniRowOut = false
   const has = !!(decks.a.track || decks.b.track)
   const playing = anyPlaying()
-  const d: Deck = decks.a.mode === "playing" ? "a" : decks.b.mode === "playing" ? "b" : decks[active].track ? active : "a"
+  const d = miniPick()
+  miniDeck = d
   if (playing || !decks[d].loading) miniTap = false
   const shown = has && (!home || miniRowOut)
   const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
+  const wasFull = mini.dataset.mini === "full"
+  if (mini.dataset.mini === "off" && state === "full") {
+    mini.classList.add("is-snap")
+    requestAnimationFrame(() => requestAnimationFrame(() => mini.classList.remove("is-snap")))
+  }
   if (mini.dataset.mini !== state) mini.dataset.mini = state
   document.documentElement.classList.toggle("has-mini", state !== "off")
   const on = playing || (miniTap && decks[d].loading)
@@ -943,19 +1068,7 @@ const syncMini = () => {
     btn.classList.toggle("is-loading", decks[d].loading)
     setLabel(btn, on ? "Pause" : "Play")
   }
-  const t = decks[d].track
-  const title = mini.querySelector<HTMLElement>(".mini-title")
-  const text = t ? trackLabel(d) : ""
-  if (title && title.textContent !== text) title.textContent = text
-  const art = mini.querySelector<HTMLImageElement>(".mini-art")
-  if (art) {
-    const src = t?.art ?? ""
-    if ((art.getAttribute("src") ?? "") !== src) {
-      if (src) art.setAttribute("src", src)
-      else art.removeAttribute("src")
-    }
-    art.hidden = !src
-  }
+  paintMini(mini, d, wasFull && state === "full")
 }
 
 const miniToggle = () => {
@@ -963,7 +1076,7 @@ const miniToggle = () => {
     for (const d of DECKS) if (decks[d].mode === "playing") playDeck(d)
     return
   }
-  const d: Deck = decks[active].track ? active : "a"
+  const d = miniPick()
   if (!decks[d].track) return
   miniTap = true
   playDeck(d)

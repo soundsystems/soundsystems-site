@@ -548,6 +548,8 @@ export type Engine = {
   /** Crossfader, 0 = all A, 0.5 = both decks open, 1 = all B. */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
+  /** What each deck contributes to the output: crossfader gain x up-fader level. */
+  mixLevels(): { a: number; b: number }
   /** Per-deck scope tap: the deck's signal after its filter, up-fader and
    * crossfader gain, before the shared master FX. Null until created once. */
   scopeAnalyser(deck: DeckId): AnalyserNode
@@ -930,6 +932,10 @@ export const createEngine = async (
       gainB.gain.value = loaded.b ? g.b : 0
     },
     xfadeGains: xg,
+    mixLevels() {
+      const g = xg()
+      return { a: g.a * level("a"), b: g.b * level("b") }
+    },
     scopeAnalyser: (deck) => scope[deck],
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))

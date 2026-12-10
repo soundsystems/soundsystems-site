@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.34 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:30:00-06:00" -->
+
+### Changes
+
+- the **mini player** now follows the **mix**. with both decks playing it shows whichever deck is louder at the output (crossfader position times channel level), and when more than half the sound comes from deck b it smoothly crossfades to deck b's track and back.
+- with only one deck playing it shows that deck. the mini player is now a fixed width while playing, so changing track or deck never resizes it, and it no longer grows on screen when it appears while music is already playing.
+
 ## 0.15.33 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T16:20:00-06:00" -->
 
