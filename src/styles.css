@@ -3167,6 +3167,16 @@ button.cd-track-btn::before {
   font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
 }
 
+@property --mini-fit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 16.5rem;
+}
+
+:root {
+  --mini-max: min(16.5rem, calc(100vw - 2rem));
+}
+
 /* Mini player: a small floating pill in the layout (MiniPlayer in App.ts, state
    in src/player.ts). data-mini="off" is hidden, "fold" is the round sound
    button, "full" unfolds to the button, a spinning disc and the song name.
@@ -3192,6 +3202,7 @@ button.cd-track-btn::before {
   transform: translateY(0.75rem) scale(0.88);
   transform-origin: 100% 100%;
   transition:
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
     max-width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.3s ease,
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
@@ -3206,26 +3217,44 @@ button.cd-track-btn::before {
   transition-delay: 0s;
 }
 
-/* Full width never depends on the track name, so swapping tracks or decks
-   moves nothing. */
-/* Appearing straight into full (already playing): no width growth to see, so
-   nothing resizes on screen. */
-.mini.is-snap {
-  transition:
-    opacity 0.3s ease,
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
+/* Full: the pill fits the shown title (fitMini in src/player.ts sets
+   --mini-fit) up to a cap, and eases to the new width in step with the
+   art/title crossfade (280 ms, same curve) on a deck swap or track change.
 
+   It grows to the left. The content is laid out from the left, so the sound
+   button is never clipped; while the pill is still narrower than its content
+   the title's right end is clipped by the pill's edge. */
 .mini[data-mini="full"] {
-  --mini-w: min(16.5rem, calc(100vw - 2rem));
+  --mini-w: min(var(--mini-fit, var(--mini-max)), var(--mini-max));
   width: var(--mini-w);
   max-width: var(--mini-w);
+  transition:
+    width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+    max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.3s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.45s;
+}
+
+/* While the pill is still narrower than its content (--mini-clip, set each
+   frame by clipMini in src/player.ts) the title's clipped right end fades out
+   over 1.25rem instead of being cut hard. Masked only then: a mask would stop
+   the backdrop blur. */
+.mini.is-clipping .mini-title,
+.mini.is-clipping .track-ghost .mini-title {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--mini-clip, 0px) - 1.25rem), transparent calc(100% - var(--mini-clip, 0px)));
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--mini-clip, 0px) - 1.25rem), transparent calc(100% - var(--mini-clip, 0px)));
+}
+
+/* Folded (round sound button) or hidden: no fit width, back to the round size. */
+.mini:not([data-mini="full"]) {
+  width: 2.75rem;
 }
 
 /* Next-track peek: tucked behind the pill, it rises above it with
    transform + opacity only, then goes back. Fade only under reduced motion. */
 .mini-peek {
-  --mini-w: min(16.5rem, calc(100vw - 2rem));
+  --mini-w: min(var(--mini-fit, var(--mini-max)), var(--mini-max));
   position: fixed;
   z-index: 39;
   right: calc(max(1rem, env(safe-area-inset-right)) + 0.75rem);
@@ -3234,7 +3263,9 @@ button.cd-track-btn::before {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  width: calc(var(--mini-w) - 1.5rem);
+  /* Follows the pill's width, but never narrower than its own "next" title. */
+  width: max(calc(var(--mini-w) - 1.5rem), max-content);
+  max-width: calc(var(--mini-max) - 1.5rem);
   height: 2rem;
   padding: 0 0.75rem 0 0.75rem;
   overflow: hidden;
@@ -3250,6 +3281,7 @@ button.cd-track-btn::before {
   pointer-events: none;
   transform: translateY(0);
   transition:
+    width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.3s ease,
     visibility 0s linear 0.45s;
@@ -3352,7 +3384,7 @@ button.cd-track-btn::before {
 
 .mini-home {
   position: relative; /* anchors the .track-ghost snapshot */
-  flex: 1;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3418,8 +3450,7 @@ button.cd-track-btn::before {
 }
 
 .mini-title {
-  flex: 1;
-  min-width: 0;
+  flex: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3427,15 +3458,12 @@ button.cd-track-btn::before {
   font-size: 0.8rem;
 }
 
-/* Deck / track swap snapshot (see paintMini): laid over the link's content. */
+/* Deck / track swap snapshot (see paintMini): laid over the link's content,
+   lined up on the left with it, at its own natural width. */
 .mini-home > .track-ghost {
   left: 0.125rem;
-  right: 1rem;
-  place-items: center stretch;
-}
-
-.mini-home .track-ghost-content {
-  min-width: 0;
+  right: auto;
+  place-items: center start;
 }
 
 @keyframes mini-spin {
@@ -3450,6 +3478,7 @@ html.has-mini footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mini-peek,
   .mini,
   .mini-home,
   .mini-off,

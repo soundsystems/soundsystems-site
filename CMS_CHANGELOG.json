@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mini-player-fits-title",
+      "date": "2026-12-10",
+      "version": "0.15.36",
+      "kind": "release",
+      "title": "Mini player hugs the song name",
+      "summary": "The mini player pill smoothly resizes to fit the shown title when the deck or track changes, instead of keeping a fixed width.",
+      "changes": [
+        "Resize the pill smoothly to fit the shown title, in step with the art and title crossfade.",
+        "Cap long titles with an ellipsis and fade the clipped end while the pill catches up.",
+        "Keep the next peek lined up with the pill as its width changes.",
+        "Change width instantly under reduced motion."
+      ]
+    },
+    {
       "id": "mini-player-next-track-peek",
       "date": "2026-12-10",
       "version": "0.15.35",
