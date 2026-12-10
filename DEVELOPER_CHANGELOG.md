@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.38 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:00:00-06:00" -->
+
+- `src/content.ts`: `contactEmail` is `j@sndsys.co` (used by the footer, connect mailto and JSON-LD `email`). `ASSETS.md` and `README.md` updated to match. Older changelog entries that mention the previous address are left as history.
+
 ## 0.15.37 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:40:00-06:00" -->
 

@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "contact-email-sndsys",
+      "date": "2026-12-10",
+      "version": "0.15.38",
+      "kind": "release",
+      "title": "Contact email is now j@sndsys.co",
+      "summary": "The site's contact email changed from j@soundsys.co to j@sndsys.co.",
+      "changes": [
+        "Update the contact email in the footer, the connect link and the structured data to j@sndsys.co."
+      ]
+    },
+    {
       "id": "deck-stem-toggles",
       "date": "2026-12-10",
       "version": "0.15.37",

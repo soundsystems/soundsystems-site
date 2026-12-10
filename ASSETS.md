@@ -89,7 +89,7 @@ covered by this repo's MIT license.
 dependencies keep their own licenses. effect, effect ui, tailwind css and vite
 are MIT. typescript and @vercel/blob are apache-2.0.
 
-questions: j@soundsys.co
+questions: j@sndsys.co
 
 ### subsetting (performance pass)
 
