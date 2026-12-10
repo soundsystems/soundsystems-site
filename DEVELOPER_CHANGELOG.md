@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.39 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:30:00-06:00" -->
+
+- `api/contact.ts` (new): `POST /api/contact`, JSON `{ name, email, message, company?, source? }` (the CLI sends `company: ""`, `source: "cli"`). Validates name (1-100), email (<=254, simple regex) and message (10-4000 chars); strips control characters. `company` is a honeypot: filled -> fake 200, no email. Best-effort in-memory per-IP limit (5 / 10 min, 20 / day) -> 429. Sends via Resend REST from `CONTACT_FROM` (default `Sound Systems <contact@sndsys.co>`) to `CONTACT_TO` (default `j@sndsys.co`), reply-to = submitter, subject `sndsys.co contact: <name>`, text + simple HTML, all user input escaped. Statuses: 200/400/405/413/415/429/502. No CORS (the CLI is a Node client). Needs `RESEND_API_KEY` in the Vercel project env (production + preview).
+
 ## 0.15.38 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T12:00:00-06:00" -->
 
