@@ -3206,8 +3206,20 @@ button.cd-track-btn::before {
   transition-delay: 0s;
 }
 
+/* Full width never depends on the track name, so swapping tracks or decks
+   moves nothing. */
+/* Appearing straight into full (already playing): no width growth to see, so
+   nothing resizes on screen. */
+.mini.is-snap {
+  transition:
+    opacity 0.3s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .mini[data-mini="full"] {
-  max-width: min(17rem, calc(100vw - 2rem));
+  --mini-w: min(16.5rem, calc(100vw - 2rem));
+  width: var(--mini-w);
+  max-width: var(--mini-w);
 }
 
 .mini-sound {
@@ -3275,6 +3287,8 @@ button.cd-track-btn::before {
 }
 
 .mini-home {
+  position: relative; /* anchors the .track-ghost snapshot */
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3340,13 +3354,24 @@ button.cd-track-btn::before {
 }
 
 .mini-title {
+  flex: 1;
   min-width: 0;
-  max-width: 11rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
   font-size: 0.8rem;
+}
+
+/* Deck / track swap snapshot (see paintMini): laid over the link's content. */
+.mini-home > .track-ghost {
+  left: 0.125rem;
+  right: 1rem;
+  place-items: center stretch;
+}
+
+.mini-home .track-ghost-content {
+  min-width: 0;
 }
 
 @keyframes mini-spin {

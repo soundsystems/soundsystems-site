@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.34 - 2026-12-10
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T09:30:00-06:00" -->
+
+- `src/sound-engine.ts`: new `Engine.mixLevels()` = crossfader gain x channel level (`level(d)`) per deck.
+- `src/player.ts`: `miniPick()` chooses the shown deck. One deck playing: that one. Both: deck b when its share of `mixLevels()` is above 52%, deck a below 48%, else the previous choice (`MINI_BAND`). None: the active deck. `mixChanged()` (exported, rAF-coalesced) re-runs `syncMini()`; `dj.ts` calls it on crossfader and channel volume input and in `applyMixer()`.
+- `src/player.ts` `paintMini()`: track or deck swaps in the mini player reuse the row crossfade (`addGhost`, `preloadArt`, `RowFade`, 280 ms opacity + blur) on `.mini-home`; instant when the pill is not `full` or under reduced motion. The ghost's `.mini-disc` copies the live disc's spin offset. `miniToggle()` plays the picked deck.
+- `src/styles.css`: `.mini[data-mini="full"]` has a fixed `width: var(--mini-w)` (`min(16.5rem, 100vw - 2rem)`), `.mini-title` fills the rest; `.mini-home > .track-ghost` placement; `.mini.is-snap` skips the max-width growth when the pill appears straight into `full` (set for two frames from `syncMini()`).
+
 ## 0.15.33 - 2026-12-09
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-09T16:20:00-06:00" -->
 

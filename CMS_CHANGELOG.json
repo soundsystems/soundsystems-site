@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mini-player-follows-deck",
+      "date": "2026-12-10",
+      "version": "0.15.34",
+      "kind": "release",
+      "title": "Mini player follows the louder deck",
+      "summary": "With both decks playing, the mini player shows the track from whichever deck is louder in the mix and crossfades when the crossfader tips it to the other one.",
+      "changes": [
+        "Show the deck contributing more than half of the sound, using the crossfader and channel levels, with a small hold so it doesn't flicker at the centre.",
+        "Crossfade the art and title smoothly when the mini player switches deck or track.",
+        "Keep the mini player the same width while playing so nothing resizes."
+      ]
+    },
+    {
       "id": "no-layout-shift-home-load",
       "date": "2026-12-09",
       "version": "0.15.33",
