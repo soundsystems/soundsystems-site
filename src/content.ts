@@ -72,5 +72,6 @@ export const stack: ReadonlyArray<string> = [
   "Hermes",
   "Serato DJ",
   "Ableton Live",
-  "Logic Pro"
+  "Logic Pro",
+  "Framer"
 ]

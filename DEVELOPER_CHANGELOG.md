@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.41 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:40:00-06:00" -->
+
+- `src/content.ts`: `Framer` added at the end of `stack`. `src/stack-icons.ts`: its mark from simple icons `framer` (v16.40.0, cc0), viewBox `0 0 24 24`; row added to `ASSETS.md`.
+
 ## 0.15.40 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T15:55:00-06:00" -->
 
