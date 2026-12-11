@@ -55,9 +55,9 @@ export const contactEmail = "j@sndsys.co"
 
 // Tools and software the studio works with, in the order given by the user.
 export const stack: ReadonlyArray<string> = [
-  "SwiftUI",
   "React Native",
   "Expo",
+  "SwiftUI",
   "Effect",
   "TypeScript",
   "Tailwind CSS",

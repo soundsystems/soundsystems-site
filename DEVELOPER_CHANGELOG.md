@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.45 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T17:05:00-06:00" -->
+
+- `src/content.ts`: in `stack`, `SwiftUI` moved to directly after `Expo` (React Native, Expo, SwiftUI, Effect, ...). Icons are keyed by name, so they follow. Public `CHANGELOG.md` gets one general entry for this version covering the stack and selected works changes since 0.15.40.
+
 ## 0.15.44 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T17:00:00-06:00" -->
 
