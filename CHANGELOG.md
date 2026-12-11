@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.45 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T17:05:00-06:00" -->
+
+### Changes
+
+- **stack** and **selected works** refresh.
+
 ## 0.15.40 - 2026-12-10
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-10T15:55:00-06:00" -->
 
