@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.44 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T17:00:00-06:00" -->
+
+- `CHANGELOG.md`: removed the public entries for 0.15.41 (Framer added to the stack), 0.15.42 (Framer and Shopify moved under Vercel) and 0.15.43 (selected works newest first). Minor content tweaks like stack additions and list reorders get no public entry of their own; this batch gets one general public entry on 0.15.45. Their detailed entries stay here. Convention matches 0.11.0, which is dev-only.
+
 ## 0.15.43 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:55:00-06:00" -->
 
