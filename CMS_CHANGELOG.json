@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "stack-framer-shopify-under-vercel",
+      "date": "2026-12-11",
+      "version": "0.15.42",
+      "kind": "release",
+      "title": "Framer and Shopify under Vercel on the stack",
+      "summary": "Moved Framer and Shopify to directly after Vercel on the /stack page.",
+      "changes": [
+        "Reorder the stack list so Framer and Shopify follow Vercel."
+      ]
+    },
+    {
       "id": "stack-framer",
       "date": "2026-12-11",
       "version": "0.15.41",

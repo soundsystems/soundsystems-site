@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.42 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:50:00-06:00" -->
+
+- `src/content.ts`: in `stack`, `Framer` and `Shopify` moved to directly after `Vercel` (order: Vercel, Framer, Shopify). Icons are keyed by name, so they follow.
+
 ## 0.15.41 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:40:00-06:00" -->
 
