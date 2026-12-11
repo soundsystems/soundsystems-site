@@ -7,12 +7,12 @@ export interface Project {
 
 // Real showcase projects, shown on preview and production alike.
 export const projects: ReadonlyArray<Project> = [
-  { number: "01", name: "wadadlijerk.com", url: "https://wadadlijerk.com", year: "2020" },
-  { number: "02", name: "cinghialefilm.com", url: "https://cinghialefilm.com", year: "2025" },
-  { number: "03", name: "abrupt.film", url: "https://abrupt.film", year: "2026" },
-  { number: "04", name: "nickhamblenfood.com", url: "https://nickhamblenfood.com", year: "2026" },
+  { number: "06", name: "hashi.sh", url: "https://hashi.sh", year: "2026" },
   { number: "05", name: "celebs.rip", url: "https://celebs.rip", year: "2026" },
-  { number: "06", name: "hashi.sh", url: "https://hashi.sh", year: "2026" }
+  { number: "04", name: "nickhamblenfood.com", url: "https://nickhamblenfood.com", year: "2026" },
+  { number: "03", name: "abrupt.film", url: "https://abrupt.film", year: "2026" },
+  { number: "02", name: "cinghialefilm.com", url: "https://cinghialefilm.com", year: "2025" },
+  { number: "01", name: "wadadlijerk.com", url: "https://wadadlijerk.com", year: "2020" }
 ]
 
 export const sides: ReadonlyArray<{

@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "selected-works-newest-first",
+      "date": "2026-12-11",
+      "version": "0.15.43",
+      "kind": "release",
+      "title": "Selected works newest first",
+      "summary": "Reordered selected works so the newest project is at the top and the oldest at the bottom.",
+      "changes": [
+        "Reverse the selected works order to newest first."
+      ]
+    },
+    {
       "id": "stack-framer-shopify-under-vercel",
       "date": "2026-12-11",
       "version": "0.15.42",
