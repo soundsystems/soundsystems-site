@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.43 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:55:00-06:00" -->
+
+### Changes
+
+- **selected works** now lists the newest project at the top and the oldest at the bottom.
+
 ## 0.15.42 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:50:00-06:00" -->
 

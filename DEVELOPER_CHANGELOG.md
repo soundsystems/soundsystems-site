@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.43 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:55:00-06:00" -->
+
+- `src/content.ts`: `projects` reordered newest first by `year`; the four 2026 entries keep their relative recency by reversing the previous order (06 hashi.sh, 05 celebs.rip, 04 nickhamblenfood.com, 03 abrupt.film, 02 cinghialefilm.com, 01 wadadlijerk.com). Each entry keeps its own number.
+
 ## 0.15.42 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:50:00-06:00" -->
 
