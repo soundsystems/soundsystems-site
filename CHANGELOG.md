@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.42 - 2026-12-11
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:50:00-06:00" -->
+
+### Changes
+
+- **framer** and **shopify** now sit right under **vercel** on the stack page.
+
 ## 0.15.41 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T16:40:00-06:00" -->
 

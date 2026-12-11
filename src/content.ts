@@ -64,14 +64,14 @@ export const stack: ReadonlyArray<string> = [
   "Next.js",
   "Resend",
   "Vercel",
+  "Framer",
+  "Shopify",
   "T3 Code",
   "Grok",
   "Claude Code",
   "Codex",
-  "Shopify",
   "Hermes",
   "Serato DJ",
   "Ableton Live",
-  "Logic Pro",
-  "Framer"
+  "Logic Pro"
 ]
