@@ -72,6 +72,7 @@ which covers the artwork file and not the brand.
 | serato dj | serato dj platter mark | official mark from the [serato dj logo](https://m.cdn.sera.to/logos/serato-dj-for-ios-logo-glass-black.png) on serato.com, traced to a single path |
 | ableton live | ableton bars | the `Icon` shape of the official ableton wordmark svg ([wikimedia commons, ableton.svg](https://commons.wikimedia.org/wiki/File:Ableton.svg), from ableton's live 9 manual) |
 | logic pro | logic pro disc | the disc from apple's logic pro app icon ([wikimedia commons, logicpro-icon.png](https://commons.wikimedia.org/wiki/File:Logicpro-icon.png)), traced to a single path |
+| framer | framer | simple icons `framer` (cc0) |
 
 ableton's [branding guidelines](https://www.ableton.com/en/legal/branding-trademark-guidelines/)
 ask that its logo is not used to indicate compatibility, and t3 tools' and

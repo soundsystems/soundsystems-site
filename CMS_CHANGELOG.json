@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "stack-framer",
+      "date": "2026-12-11",
+      "version": "0.15.41",
+      "kind": "release",
+      "title": "Framer added to the stack",
+      "summary": "Added Framer to the /stack page.",
+      "changes": [
+        "Add Framer, with its logo, to the end of the stack list."
+      ]
+    },
+    {
       "id": "footer-pnpx-snippet",
       "date": "2026-12-10",
       "version": "0.15.40",
