@@ -1221,6 +1221,45 @@ button.cd-hint:focus-visible {
   display: none;
 }
 
+/* iOS starts a text selection and the Copy / Look Up / Translate callout on a
+   long press. The callout cancels the pointer, so a held roll lets go and a
+   fader or knob drag stalls. user-select on a parent is not enough here:
+   buttons, range inputs and the output readouts set their own, and the callout
+   needs -webkit-touch-callout (only the stem hold had it). The tempo readout
+   floats into the phone sheet but stays outside .dj, under .cd-readouts, so it
+   is named on its own. Descendants are listed so each element carries the
+   declarations. Page copy outside these roots (contact email, footer links,
+   track titles, the flip hint) stays selectable. touch-action is not set, so
+   the sheet scroll lock and the fader drags are unchanged. Text fields are put
+   back, so an input inside a deck can still be edited. */
+.dj,
+.dj *,
+.dj-tempo,
+.dj-tempo *,
+.cd-controls,
+.cd-controls *,
+.cd-scene,
+.cd-scene * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dj input:not([type="range"]),
+.dj textarea,
+.dj [contenteditable=""],
+.dj [contenteditable="true"],
+.dj-tempo input,
+.dj-tempo textarea,
+.cd-controls input:not([type="range"]),
+.cd-controls textarea,
+.cd-scene input:not([type="range"]),
+.cd-scene textarea {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .dj-fader {
   display: flex;
   flex-direction: column;

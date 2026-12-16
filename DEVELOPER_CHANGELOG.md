@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.64 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T06:06:00+00:00" -->
+
+- iOS text selection on the decks. A long press or a drag across the mixer started a selection and the Copy / Look Up / Translate callout. That cancels the pointer, so a held roll pad let go and a fader or knob drag stalled. `.dj-pads`, `.dj-mode`, `.dj-fx-on`, `.dj-fx-deck`, `.dj-disc` and `.cd-scene` already set `user-select: none`. Only `.dj-stem` also set `-webkit-touch-callout: none`, and only `.dj-stem` cancelled `contextmenu` (the hold-to-solo fix). The callout still opened on the pads. The text that never opted out was selectable: the tempo readout, fader end marks, pitch and volume `output` values, knob labels, chips and pills, and the crossfader's a / b marks. The tempo readout is the one that moves into the phone sheet. While the sheet is open it is `position: fixed`, but it stays a child of `.cd-readouts`, outside `.dj` and `.mixer`, so a rule on the mixer cannot reach it.
+- `src/styles.css`: `-webkit-touch-callout: none`, `-webkit-user-select: none` and `user-select: none` on `.dj`, `.dj-tempo`, `.cd-controls` and `.cd-scene`, and on every descendant. Descendants are named because iOS does not reliably inherit these onto `button`, `input` and `output`. That covers the phone sheet, the inline mixer, the deck controls outside the mixer (transport, beat tools, crossfader, both platters) and the readout both on the page and in the sheet. The cue buttons from 0.15.62 sit in that block: deck A inside `.cd-controls`, deck B inside `.dj`. Text fields inside those roots are set back to selectable. `touch-action` is unchanged, so the 0.15.60 page lock and the sheet's own scroll are untouched. The contact email, footer links and track titles sit outside these roots and stay selectable. The flip hint is now `button.cd-hint` (0.15.63) and still sits outside them, so it stays selectable too. The services disc already had `user-select: none` on `.cd-scene`. This adds the callout block and closes the same inheritance gap. No layout or copy change.
+- `src/dj.ts`: `selectstart` and `contextmenu` are cancelled on those same roots, skipping text fields and non-range inputs. Neither listener touches `touchmove`, so the page lock still decides which drags the page may take. The stem `contextmenu` listener is unchanged. A press on `button.cd-hint` is not one of those roots.
+
 ## 0.15.63 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:55:12+00:00" -->
 
