@@ -6,6 +6,7 @@
 
 import type { Deck } from "./cd-drag.ts"
 import {
+  deckGainDb,
   allTracks,
   analyzeTrack,
   currentBpm,
@@ -94,7 +95,8 @@ const deckView = (d: Deck, mix: Mix) => {
     duration: info.duration === null ? null : round(info.duration),
     beat,
     volume: mix.volume[d],
-    filter: mix.filter[d]
+    filter: mix.filter[d],
+    gainDb: deckGainDb(d)
   }
 }
 const state = async () => {

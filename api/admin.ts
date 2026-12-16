@@ -33,9 +33,12 @@ type Track = {
   key?: string | null
   /** Beat grid: exact BPM and the first downbeat in seconds (make-keys.mjs). */
   grid?: Grid | null
+  /** Integrated loudness (EBU R128) and true peak of the mono fold the decks play (make-keys.mjs). */
+  loudness?: Loudness | null
   stems?: Stems | null
   addedAt: number
 }
+type Loudness = { lufs: number; peak: number }
 type Stems = { vocals: string; drums: string }
 type Grid = { bpm: number; offset: number; conf: number }
 
@@ -250,6 +253,7 @@ const publicView = (t: Track) => ({
   bpm: t.bpm ?? null,
   key: t.key ?? null,
   grid: t.grid ?? null,
+  loudness: t.loudness ?? null,
   stems: t.stems ?? null,
   size: t.size,
   type: t.type,
@@ -433,6 +437,17 @@ export default async function handler(req: Req, res: Res) {
           if (!Number.isFinite(offset) || offset < 0 || offset > (4 * 60) / bpm) throw new HttpError(400, "grid offset must be within the first bar")
           if (!Number.isFinite(conf) || conf < 0 || conf > 1) throw new HttpError(400, "grid conf must be 0 to 1")
           t.grid = { bpm: Math.round(bpm * 1000) / 1000, offset: Math.round(offset * 10000) / 10000, conf: Math.round(conf * 100) / 100 }
+        }
+      }
+      if ("loudness" in body) {
+        const v = body.loudness as Partial<Loudness> | null
+        if (v === null) t.loudness = null
+        else {
+          const lufs = Number(v?.lufs)
+          const peak = Number(v?.peak)
+          if (!Number.isFinite(lufs) || lufs < -60 || lufs > 0) throw new HttpError(400, "loudness lufs must be -60 to 0")
+          if (!Number.isFinite(peak) || peak < -60 || peak > 6) throw new HttpError(400, "loudness peak must be -60 to 6 dBTP")
+          t.loudness = { lufs: Math.round(lufs * 10) / 10, peak: Math.round(peak * 10) / 10 }
         }
       }
       if ("stems" in body) {

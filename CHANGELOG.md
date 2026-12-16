@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.55 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:20:00-06:00" -->
+
+### Changes
+
+- every track now plays at the same level.
+
 ## 0.15.54 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

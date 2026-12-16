@@ -719,6 +719,8 @@ export type Engine = {
   hasTrack(deck?: DeckId): boolean
   /** Load a mono Int16 sample onto one deck, cued at 0. grid = first downbeat in seconds. */
   loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number, grid?: number): void
+  /** Auto gain for the deck's track in dB (0 = as is), glided over ~50 ms. */
+  setTrackGain(deck: DeckId, db: number): void
   /** Vocals and drums stems for the deck's loaded track (same length and rate). */
   loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array): void
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
@@ -831,9 +833,11 @@ export const createEngine = async (
     lp.frequency.value = 20000
     lp.Q.value = 0
     const vol = ctx.createGain()
+    // auto gain: the loaded track's static level match (setTrackGain)
+    const trim = ctx.createGain()
     track.connect(hp, out)
-    hp.connect(lp).connect(vol).connect(xfade)
-    return { hp, lp, vol }
+    hp.connect(lp).connect(trim).connect(vol).connect(xfade)
+    return { hp, lp, vol, trim }
   }
   const stripA = strip(0, gainA)
   const stripB = strip(1, gainB)
@@ -1164,6 +1168,10 @@ export const createEngine = async (
       track.port.postMessage({ load: samples, sr, loop: false, start: 0, grid, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
       loaded[deck] = true
     },
+    setTrackGain(deck, db) {
+      const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
+      strips[deck].trim.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+    },
     loadStems(deck, v, d) {
       track.port.postMessage({ stems: { v, d }, voice: deck === "b" ? 1 : 0 }, [v.buffer, d.buffer])
     },
@@ -1188,6 +1196,7 @@ export const createEngine = async (
     double(from, to) {
       if (!loaded[from] || from === to) return
       track.port.postMessage({ double: { from: from === "b" ? 1 : 0, to: to === "b" ? 1 : 0 } })
+      strips[to].trim.gain.setTargetAtTime(strips[from].trim.gain.value, ctx.currentTime, 0.02)
       loaded[to] = true
       pos[to] = pos[from]
       trackLen[to] = trackLen[from]
