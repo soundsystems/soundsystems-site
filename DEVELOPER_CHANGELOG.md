@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.50 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:30:00-06:00" -->
+
+- Key lock (master tempo), per deck, on by default and remembered (`ss.keylock`): the pitch fader and sync change the tempo and keep the key. Engine (`sound-engine.ts` worklet): a WSOLA time stretch that reads the deck's buffer directly. Two 60 ms Hann grains overlap by half and play at the track's own speed. Every 30 ms a new grain starts where the playhead will be at its middle, nudged up to 12 ms by normalized cross-correlation so it continues the last grain. Because it reads the buffer instead of a stream it has no look-ahead and no latency: what you hear stays on the playhead, so sync, beat alignment and the bar-aligned crossfade need no compensation. Every read goes through the stem mix, so vocals and drums stay sample-synced. It runs only while the deck cruises between 0.5x and 2x off its own speed; at 0%, and for scratches, brakes, rolls and slices, it blends (8 ms) back to the plain signal.
+- Why not a library: signalsmith-stretch (MIT) sounds best but is 114 kB (48 kB gzip) of wasm in its own AudioWorkletNode that stretches a live stream, so every deck would pick up its block latency, scratches would lag behind the platter and alignment would need compensating. SoundTouchJS is LGPL-2.1 (its worklet package is MPL-2.0) and runs the same WSOLA family as a stream. Rubber Band wasm is GPL, which doesn't fit this repo's license. This version adds 3.3 kB raw (1.2 kB gzip) to the lazy `sound-engine` chunk, which only loads once sound is on, and 0.7 kB (0.2 kB gzip) to the entry. It is plain JS in the existing worklet, so it runs wherever the decks already run, mobile Safari included (AudioWorklet since iOS 14.5).
+- Measured by running the worklet offline in Node: pitch held exactly (time-averaged chroma 0.0 semitones from the original, correlation 0.999 to 1.000) at +11%, +14.3% and -10%, where plain playback moves 1.8 and 2.3 semitones. Transients land within 6 to 12 ms of the plain playback. CPU is about 0.8% of one core per stretched deck on the build box (about 0.13% without), so a few percent on a slower laptop.
+- UI: a `key` pill beside `slip` in each mixer channel (under the pitch fader side), same style, lit when on. WebMCP: `set_key_lock`; `get_state` returns `keyLock`, and `keyNow` is the track's own key while key lock is on.
+
 ## 0.15.49 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
 

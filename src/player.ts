@@ -104,6 +104,29 @@ export const setBrake = (d: Deck, v: number) => {
 // Stems: per deck, vocals and drums can be muted (tap) or soloed (hold or
 // double tap). The stem files load on first use; the engine plays
 // mix * m + vocals * v + drums * d, so "other" is whatever is left.
+// Key lock (master tempo), per deck, on by default: pitch fader and sync
+// change the tempo, not the key (the engine time-stretches; at 0% it is the
+// plain signal). Persisted in localStorage.
+const KEYLOCK_KEY = "ss.keylock"
+const keyLock: Record<Deck, boolean> = { a: true, b: true }
+try {
+  const saved = JSON.parse(localStorage.getItem(KEYLOCK_KEY) ?? "null") as Partial<Record<Deck, boolean>> | null
+  for (const d of ["a", "b"] as const) if (typeof saved?.[d] === "boolean") keyLock[d] = saved[d]
+} catch {}
+const pushKeyLock = () => {
+  const eng = getEngine()
+  for (const d of ["a", "b"] as const) eng?.setKeyLock(d, keyLock[d])
+}
+export const getKeyLock = (d: Deck) => keyLock[d]
+export const setKeyLock = (d: Deck, on: boolean) => {
+  keyLock[d] = on
+  try {
+    localStorage.setItem(KEYLOCK_KEY, JSON.stringify(keyLock))
+  } catch {}
+  pushKeyLock()
+  syncUi()
+}
+
 export type StemKind = "v" | "d"
 export type StemMode = "on" | "mute" | "solo"
 type StemState = { id: string | null; v: StemMode; d: StemMode; ready: boolean; loading: boolean }
@@ -361,6 +384,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     st.len = pcm.length
     st.sr = sr
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
+    pushKeyLock()
     stemsReloaded(d)
     eng.onTrackEnded(onEnded)
     st.loadedId = t.id
@@ -563,6 +587,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].len = src.len
   decks[to].sr = src.sr
   eng.double(from, to)
+  pushKeyLock()
   stem[to] = { ...stem[from] }
   matchPlatter(from, to)
   applyTransport()

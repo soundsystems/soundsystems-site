@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.50 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:30:00-06:00" -->
+
+### Changes
+
+- the decks now have **key lock**.
+
 ## 0.15.49 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
 

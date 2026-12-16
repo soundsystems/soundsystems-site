@@ -48,6 +48,9 @@ class Deck extends AudioWorkletProcessor {
         // beat grid: first downbeat in track seconds (go); beats, bars, rolls,
         // slices and the trans gate count from here
         go: 0,
+        // key lock: wanted (kl), blend into the stretched signal (kw), two
+        // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
+        kl: false, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false,
         // slice pads: queued slice (sq, -1 none), seconds per beat (sb), last slice cell seen (sc),
         // playing a slice (sa) with the timeline head (sh) running on to the bar end (se)
         sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
@@ -94,6 +97,8 @@ class Deck extends AudioWorkletProcessor {
         one.tv = d.stemGain.v
         one.td = d.stemGain.d
         one.st = true
+      } else if (d.keyLock !== undefined) {
+        if (one) one.kl = !!d.keyLock
       } else if (d.roll) {
         if (!one) return
         one.pr = !!d.roll.on
@@ -197,10 +202,85 @@ class Deck extends AudioWorkletProcessor {
     const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
     return ((c3 * f + c2) * f + c1) * f + y1
   }
+  // Key lock (master tempo): WSOLA time stretch straight from the buffer. Two
+  // Hann grains, 60 ms long, overlap by half; each reads at the track's own
+  // speed (so its own pitch) while the playhead moves at the deck's rate, and
+  // every 30 ms a new grain starts where the playhead will be at its middle,
+  // nudged (up to 12 ms) to the spot that best continues the grain before it.
+  // Reading the buffer directly needs no look-ahead, so there is no latency:
+  // what you hear stays on the playhead (and so on the beat grid), and the
+  // stems ride along because every read goes through at().
+  klSeek(v, cand, ref) {
+    const S = Math.round(v.sr * 0.012)
+    const W = Math.round(v.sr * 0.012)
+    const base = Math.round(cand)
+    const ri = Math.floor(ref)
+    const rs = this.kr || (this.kr = new Float32Array(1024))
+    const m = Math.min(512, W >> 1)
+    for (let j = 0; j < m; j++) rs[j] = this.at(v, ri + 2 * j)
+    const score = (dl) => {
+      let c = 0
+      let e = 1e-9
+      for (let j = 0; j < m; j++) {
+        const x = this.at(v, base + dl + 2 * j)
+        c += x * rs[j]
+        e += x * x
+      }
+      return c / Math.sqrt(e)
+    }
+    let best = 0
+    let bs = -Infinity
+    for (let dl = -S; dl <= S; dl += 3) {
+      const sc = score(dl)
+      if (sc > bs) {
+        bs = sc
+        best = dl
+      }
+    }
+    for (let dl = best - 2; dl <= best + 2; dl++) {
+      if (dl === best) continue
+      const sc = score(dl)
+      if (sc > bs) {
+        bs = sc
+        best = dl
+      }
+    }
+    // keep the reference grain's fraction, so a steady tone lines up exactly
+    return base + best + (ref - ri)
+  }
+  klNext(v, p, r, step) {
+    const N = 2 * Math.round(v.sr * 0.03)
+    const H = N / 2
+    if (!v.gon) {
+      v.gon = true
+      v.gp[0] = p
+      v.ga[0] = H
+      v.ga[1] = N
+      v.gn = 0
+    }
+    const g = v.gn
+    if (v.ga[g] >= H) {
+      const o = 1 - g
+      const lead = v.ga[g] - H
+      v.gp[o] = this.klSeek(v, p + (r - 1) * H, v.gp[g]) + lead
+      v.ga[o] = lead
+      v.gn = o
+    }
+    let out = 0
+    for (let k = 0; k < 2; k++) {
+      const a = v.ga[k]
+      if (a >= N) continue
+      out += (0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)) * this.cubic(v, v.gp[k])
+      v.gp[k] += step
+      v.ga[k] = a + step
+    }
+    return out
+  }
   render(v, vi, target, L, R) {
     const n = L.length
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
     const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
+    const kk = 1 - Math.exp(-1 / (sampleRate * 0.008)) // key lock blend in and out
     const fade = Math.max(16, Math.round(sampleRate * 0.003)) // declick for loop jumps
     const step = v.sr / sampleRate
     const len = v.len
@@ -334,6 +414,16 @@ class Deck extends AudioWorkletProcessor {
         const w = v.tn / fade
         s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
         v.tn--
+      }
+      // Key lock while the deck cruises off its own speed; scratches, brakes,
+      // rolls and slices keep the plain needle sound (blended, no clicks).
+      const kwant = v.kl && !v.loop && !v.rolling && !v.sa && r > 0.5 && r < 2 && Math.abs(r - 1) > 5e-4 ? 1 : 0
+      v.kw += (kwant - v.kw) * kk
+      if (kwant === 0 && v.kw < 1e-3) {
+        v.kw = 0
+        v.gon = false
+      } else {
+        s += (this.klNext(v, p, r, step) - s) * v.kw
       }
       // Trans: on for the first half of every step, phase-locked to the
       // playhead (on the beat grid, from the first downbeat).
@@ -571,6 +661,8 @@ export type Engine = {
     /** filter: sweep the cutoff with a beat-synced LFO (period = seconds). */
     wobble: boolean
   }): void
+  /** Key lock (master tempo) per deck: tempo changes keep the track's pitch. */
+  setKeyLock(deck: DeckId, on: boolean): void
   /** Roll pad: hold a loop of `seconds` (track time) that starts on the beat
    * grid; the deck rejoins the running timeline (slip) on release. Call again
    * while held to change the size. */
@@ -993,6 +1085,9 @@ export const createEngine = async (
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
+    },
+    setKeyLock(deck, on) {
+      track.port.postMessage({ keyLock: on, voice: deck === "b" ? 1 : 0 })
     },
     roll(deck, on, seconds) {
       if (!loaded[deck]) return

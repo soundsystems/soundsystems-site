@@ -535,17 +535,37 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
     StemButtons(h, deck),
-    h.button
-          .attrs({
-            type: "button",
-            class: "dj-slip font-mono",
-            "data-deck": deck,
-            "aria-pressed": "false",
-            "aria-label": `Slip mode on deck ${deck.toUpperCase()}`,
-            title: `slip ${deck}`
-          })
-          .children("slip")
+    // Key lock sits under the pitch fader side (outer edge), slip inside.
+    deck === "a"
+      ? h.div.class("mixer-pills").children(KeyLockButton(h, deck), SlipButton(h, deck))
+      : h.div.class("mixer-pills").children(SlipButton(h, deck), KeyLockButton(h, deck))
   )
+
+const SlipButton = AppDef.fragment((h, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "dj-slip font-mono",
+      "data-deck": deck,
+      "aria-pressed": "false",
+      "aria-label": `Slip mode on deck ${deck.toUpperCase()}`,
+      title: `slip ${deck}`
+    })
+    .children("slip")
+)
+
+const KeyLockButton = AppDef.fragment((h, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "dj-slip dj-keylock font-mono",
+      "data-deck": deck,
+      "aria-pressed": "true",
+      "aria-label": `Key lock on deck ${deck.toUpperCase()}`,
+      title: `key lock ${deck}`
+    })
+    .children("key")
+)
 
 // Serato DJ Pro's default Loop Roll range for its eight pads (Serato Support,
 // XDJ-AN quickstart: "holding pads A-H activates a loop roll of sizes from 1/32 to 4 beats").

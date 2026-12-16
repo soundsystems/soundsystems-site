@@ -12,12 +12,14 @@ import {
   currentKey,
   currentTrack,
   deckInfo,
+  getKeyLock,
   getPitch,
   gridOffset,
   isPlaying,
   loadTrackOnDeck,
   playDeck,
   playlistReady,
+  setKeyLock,
   trackBpm,
   trackLength
 } from "./player.ts"
@@ -56,7 +58,7 @@ const waitPlaylist = async () => {
   for (let i = 0; i < 100 && !playlistReady(); i++) await new Promise((r) => setTimeout(r, 100))
 }
 
-// Camelot code after a pitch change: no key lock, so speed moves the key.
+// Camelot code after a pitch change with key lock off: speed moves the key.
 // One semitone up is 7 steps round the wheel.
 const shiftKey = (key: string | null, pct: number) => {
   const m = key?.match(/^(\d+)([AB])$/)
@@ -77,7 +79,8 @@ const deckView = (d: Deck, mix: Mix) => {
     trackId: t?.id ?? null,
     title: t?.title ?? null,
     key,
-    keyNow: shiftKey(key, pitch),
+    keyLock: getKeyLock(d),
+    keyNow: getKeyLock(d) ? key : shiftKey(key, pitch),
     bpm: bpm === null ? null : round(bpm, 3),
     gridOffset: t?.grid ? t.grid.offset : null,
     tempo: bpm ? round(bpm * (1 + pitch / 100)) : null,
@@ -119,7 +122,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key and the key heard after the pitch change, transport, playhead and length in seconds, volume, filter) and the crossfader (0 = deck a, 1 = deck b).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, volume, filter) and the crossfader (0 = deck a, 1 = deck b).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state
@@ -161,13 +164,26 @@ const tools: Tool[] = [
   },
   {
     name: "set_pitch",
-    description: "Set a deck's pitch fader in percent (speed and key move together, no key lock). Clamped to the deck's range.",
+    description: "Set a deck's pitch fader in percent (changes the tempo; the key moves with it only when the deck's key lock is off). Clamped to the deck's range.",
     inputSchema: { type: "object", properties: { deck: DECK, percent: { type: "number", minimum: -66, maximum: 66 } }, required: ["deck", "percent"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
       const p = num(a, "percent", -66, 66)!
       const m = await dj()
       return { pitch: round(m.setPitchPercent(d, p)), tempo: (await state())[d].tempo }
+    }
+  },
+  {
+    name: "set_key_lock",
+    description: "Turn a deck's key lock (master tempo) on or off. On (the default), tempo changes from pitch or sync keep the track's own key; off, the key moves with the speed like vinyl.",
+    inputSchema: { type: "object", properties: { deck: DECK, on: { type: "boolean" } }, required: ["deck", "on"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      if (typeof a.on !== "boolean") throw new Bad("on must be true or false")
+      await dj()
+      setKeyLock(d, a.on)
+      const s = (await state())[d]
+      return { keyLock: s.keyLock, keyNow: s.keyNow }
     }
   },
   {
