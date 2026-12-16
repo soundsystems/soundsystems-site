@@ -543,11 +543,13 @@ const tools: Tool[] = [
   },
   {
     name: "stop_recording",
-    description: "Stop the mix recording, download it, and return its mime type, byte size, duration in seconds, file name and an object URL.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    async execute() {
+    description: "Stop the mix recording, download it, and return its mime type, byte size, duration in seconds, file name, format and an object URL. format: \"wav\" is full quality (16-bit PCM at the output sample rate), \"small\" is the compressed file (default).",
+    inputSchema: { type: "object", properties: { format: { type: "string", enum: ["wav", "small"], description: "wav = full quality, small = compressed (default)." } }, additionalProperties: false },
+    async execute(a) {
       const rec = await import("./record.ts")
-      return rec.stopRecording()
+      const f = a.format
+      if (f !== undefined && f !== "wav" && f !== "small") return { ok: false, error: "format must be wav or small" }
+      return rec.stopRecording({ format: f === "wav" ? "wav" : "small" })
     }
   }
 ]

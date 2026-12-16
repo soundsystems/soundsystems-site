@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.57 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
+
+- Full quality recordings: while recording, a small AudioWorklet tap on the post-limiter master bus (the same point as the MediaRecorder tap) copies the raw stereo PCM into pooled buffers that the main thread supplies and gets back by transfer, so the audio thread does not allocate while recording. The main thread converts each chunk to 16-bit and keeps it as its own Blob, so the take is a list of Blobs rather than one growing array. 16-bit rather than 24-bit: half the size (about 11.5 MB a minute at 48 kHz versus 17.3), plays everywhere, and the master is already limited to -0.5 dBFS. Sample rate is the AudioContext rate. Plain 44-byte RIFF/WAVE header; 4 GB is about 6 hours, far past the memory cap.
+- Memory cap for the raw capture: 900 MB on desktop, 420 MB on phones (coarse pointer, short side under 820 px). Past the cap the raw capture stops and the compressed recording keeps going. If the buffer pool ever runs dry, silence is written for the missed frames so the timeline stays aligned.
+- Stop no longer downloads right away. The time readout's slot in the rec control shows two tiny choices, wav and small, in the same fixed-width slot, so nothing moves. Both stay available until the next take starts. Tapping rec while a take waits starts a new one.
+- WebMCP stop_recording takes optional format "wav" | "small" (default "small", unchanged behaviour) and returns format alongside mime, bytes, duration, name and url. Unknown formats are rejected without stopping the take.
+
 ## 0.15.56 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:40:00-06:00" -->
 

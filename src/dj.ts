@@ -1220,7 +1220,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec,.dj-rec-save"
     )
     if (!btn) return
     if (btn.classList.contains("dj-fx-deck")) {
@@ -1245,9 +1245,18 @@ export const installDj = () => {
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
     if (btn.classList.contains("dj-play")) return playDeck(getActive())
+    if (btn.classList.contains("dj-rec-save")) {
+      const format = btn.dataset.format === "wav" ? "wav" : "small"
+      void import("./record.ts").then((m) => {
+        m.saveRecording(format)
+        sync()
+      }).catch(() => {})
+      return
+    }
     if (btn.classList.contains("dj-rec")) {
       void import("./record.ts").then(async (m) => {
-        if (m.recState().recording) await m.stopRecording()
+        // While a take waits for wav / small, rec starts a new one.
+        if (m.recState().recording) await m.stopRecording({ defer: true })
         else await m.startRecording()
         sync()
       }).catch(() => {})
@@ -1413,12 +1422,17 @@ const syncRec = () => {
     const st = m.recState()
     document.querySelectorAll<HTMLButtonElement>(".dj-rec").forEach((b) => {
       b.setAttribute("aria-pressed", st.recording ? "true" : "false")
-      b.setAttribute("aria-label", st.recording ? "Stop recording and download" : "Record the mix")
+      b.setAttribute("aria-label", st.recording ? "Stop recording" : "Record the mix")
       b.title = st.recording ? "stop rec" : "rec"
     })
     document.querySelectorAll<HTMLElement>(".dj-rec-time").forEach((el) => {
       el.hidden = !st.recording
       if (st.recording) el.textContent = fmtRec(st.elapsed)
+    })
+    // The time and the wav / small choice share one fixed slot, so neither
+    // showing up moves the tools.
+    document.querySelectorAll<HTMLElement>(".dj-rec-pick").forEach((el) => {
+      el.hidden = st.recording || !st.pending
     })
   }).catch(() => {})
 }

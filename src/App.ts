@@ -713,7 +713,13 @@ const MixerDrawer = (h: H) =>
               title: "rec"
             })
             .children("rec"),
-          h.span.attrs({ class: "dj-rec-time font-mono", "aria-hidden": "true", hidden: "" }).children("0:00")
+          h.span.attrs({ class: "dj-rec-slot" }).children(
+            h.span.attrs({ class: "dj-rec-time font-mono", "aria-hidden": "true", hidden: "" }).children("0:00"),
+            h.span.attrs({ class: "dj-rec-pick font-mono", role: "group", "aria-label": "Save recording", hidden: "" }).children(
+              h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "wav", "aria-label": "Download wav, full quality", title: "wav" }).children("wav"),
+              h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "small", "aria-label": "Download small, compressed", title: "small" }).children("small")
+            )
+          ),
         ),
         h.button
           .attrs({

@@ -785,6 +785,10 @@ export type Engine = {
    * for recording. Calling again returns the same stream; releaseTap disconnects it. */
   tapMaster(): MediaStream
   releaseTap(): void
+  /** Connect a node to the same point tapMaster records (the post-limiter
+   * master bus). Used by the recorder's raw PCM capture. */
+  connectMasterTap(node: AudioNode): void
+  disconnectMasterTap(node: AudioNode): void
   /** Crossfader, 0 = all A, 0.5 = both decks open, 1 = all B. */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
@@ -1129,6 +1133,14 @@ export const createEngine = async (
         } catch {}
         tapDest = null
       }
+    },
+    connectMasterTap(node) {
+      limiter.connect(node)
+    },
+    disconnectMasterTap(node) {
+      try {
+        limiter.disconnect(node)
+      } catch {}
     },
     frame({ omega, held, driven, dt }, deck = "a") {
       if (bgDriven) {
