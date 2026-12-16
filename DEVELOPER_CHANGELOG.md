@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.55 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:20:00-06:00" -->
+
+- Auto gain: `make-keys.mjs` now also measures each track's EBU R128 integrated loudness and true peak with ffmpeg `ebur128`, on the mono fold the decks actually play, and stores `loudness { lufs, peak }` through `/api/admin` (validated: lufs -60 to 0, peak -60 to +6 d`P, null clears); `/api/playlist` passes it through. Tracks that already have a key and grid only get the loudness pass (no essentia needed).
+- Each deck channel has a static trim before its up-fader: target -13 LUFS, cut up to 12 dB, boost up to 3 dB only while the true peak stays under +1 d`P, 0 dB with no data. It glides in over about 50 ms on load, stems ride along (they are inside the deck), and instant doubles copy it. No knob. `get_state` has `gainDb` per deck. The master limiter stays as the safety net. -13 rather than -14 because the quietest track (constantine, -12.4) then plays at unity and the site keeps most of its level; the loud masters come down 3.4 to 7.4 dB.
+- Measured on all 8 tracks with the site's recorder (10 s from 45% in, deck A only), normalised by each window's own loudness in the source: before, the tracks played 7.9 LU apart (-13.3 to -5.4 LUFS integrated-equivalent); after, 0.8 LU apart (-13.9 to -13.1), with recorded true peaks at -0.6 dBFS or lower.
+
 ## 0.15.54 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

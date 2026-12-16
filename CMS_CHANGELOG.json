@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "auto-gain",
+      "date": "2026-12-15",
+      "version": "0.15.55",
+      "kind": "release",
+      "title": "Every track at the same level",
+      "summary": "Each track's loudness is measured offline and the decks match it automatically, so tracks play within about 1 LU of each other.",
+      "changes": [
+        "Measure EBU R128 loudness and true peak per track in make-keys.mjs and store it via /api/admin.",
+        "Apply a static per-deck gain toward -13 LUFS on load, stems included.",
+        "Expose gainDb per deck in get_state."
+      ]
+    },
+    {
       "id": "tempo-dock-fit",
       "date": "2026-12-15",
       "version": "0.15.54",

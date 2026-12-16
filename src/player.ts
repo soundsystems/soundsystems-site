@@ -33,6 +33,8 @@ export type Track = {
   key?: string | null
   /** Beat grid (scripts/stems/make-keys.mjs): exact BPM and the first downbeat in seconds. */
   grid?: { bpm: number; offset: number; conf?: number } | null
+  /** Integrated loudness (LUFS) and true peak (dBTP) of what the deck plays (scripts/stems/make-keys.mjs). */
+  loudness?: { lufs: number; peak: number } | null
   /** Pre-separated vocals and drums (scripts/stems), same timeline as url. */
   stems?: { vocals: string; drums: string } | null
 }
@@ -295,6 +297,21 @@ const applyTransport = () => {
   }
 }
 
+// Auto gain: every track plays at about the same loudness. A static gain per
+// deck toward LOUDNESS_TARGET from the track's measured loudness (stems ride
+// along, they are inside the deck), cut up to 12 dB and boosted up to 3 dB
+// as long as the true peak stays under +1 dBTP (the master limiter catches the
+// rest). No data: 0 dB.
+const LOUDNESS_TARGET = -13 // LUFS
+export const trackGainDb = (t: Track | null | undefined) => {
+  const l = t?.loudness
+  if (!l || !Number.isFinite(l.lufs)) return 0
+  let g = Math.max(-12, Math.min(3, LOUDNESS_TARGET - l.lufs))
+  if (g > 0 && Number.isFinite(l.peak)) g = Math.max(0, Math.min(g, 1 - l.peak))
+  return Math.round(g * 10) / 10
+}
+export const deckGainDb = (d: Deck) => (decks[d].loadedId ? trackGainDb(decks[d].track) : 0)
+
 export const getPitch = (d: Deck) => pitch[d]
 export const setPitch = (d: Deck, v: number) => {
   pitch[d] = Math.max(-0.7, Math.min(0.7, v))
@@ -407,6 +424,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     if (seq !== st.seq) return false
     st.len = pcm.length
     st.sr = sr
+    eng.setTrackGain(d, trackGainDb(t))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     pushKeyLock()
     stemsReloaded(d)
