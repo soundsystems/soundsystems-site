@@ -282,6 +282,17 @@ export const setTransport = (t: Transport | null, deck: Deck = "a") => {
   p.transport = t
 }
 
+/** Jump a platter to a speed immediately. Cue uses this so a stop or a
+ * preview does not coast on the brake. A finger already on the disc keeps
+ * the drag. */
+export const snapPlatter = (deck: Deck, velocity: number) => {
+  const p = platters[deck]
+  if (p.dragging) return
+  p.velocity = velocity
+  p.prevFrameAngle = p.angle
+  p.glide = false
+}
+
 const idleVelocity = (p: Platter) => {
   if (document.hidden) return 0
   if (p.transport) return p.transport.velocity

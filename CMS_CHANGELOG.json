@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-cue",
+      "date": "2026-12-16",
+      "version": "0.15.62",
+      "kind": "release",
+      "title": "Cue on each deck",
+      "summary": "Each deck has a cue button left of play. On phones the speaker sits beside deck B so the row still fits.",
+      "changes": [
+        "While a deck is playing, cue returns to its cue point and pauses.",
+        "While paused off the cue, cue stores the current position. While paused on it, holding cue previews and releasing parks there. Play during the hold keeps it playing.",
+        "Loading a track sets the cue to the start.",
+        "On phones the speaker sits beside deck B, still one tap, not inside the mixer. From 64rem up it stays in deck A's row. The 404 page is unchanged."
+      ]
+    },
+    {
       "id": "deck-buttons-wait",
       "date": "2026-12-16",
       "version": "0.15.61",

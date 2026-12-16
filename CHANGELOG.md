@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.62 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:49:20+00:00" -->
+
+### Changes
+
+- each deck has a **cue** button.
+
 ## 0.15.61 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:43:57+00:00" -->
 
