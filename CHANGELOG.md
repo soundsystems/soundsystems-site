@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.60 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:17:17+00:00" -->
+
+### Fixes
+
+- the page stays still while the mixer is open.
+
 ## 0.15.59 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:00:00-06:00" -->
 
