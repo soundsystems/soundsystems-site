@@ -3641,13 +3641,18 @@ html.has-mini footer {
 
 .dj-tempo-row {
   display: grid;
-  grid-template-columns: 0.6rem 2.2rem auto;
+  grid-template-columns: 0.6rem 2.2rem 1.4rem auto;
   align-items: center;
   column-gap: 0.3rem;
 }
 
 .dj-tempo-row .dj-bpm {
   text-align: right;
+}
+
+.dj-tempo-row .dj-key {
+  text-align: right;
+  color: #8a8a8a;
 }
 
 .dj-scope {

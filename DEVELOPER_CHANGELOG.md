@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.47 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T19:40:00-06:00" -->
+
+- Musical keys, detected offline and shown as Camelot codes next to the BPM on both deck lines (`.dj-key` in `src/App.ts`, set in `src/dj.ts` `sync` through `setText`, so a new key rolls on track load like the BPM; plain swap under reduced motion). Fixed 1.4rem column in `.dj-tempo-row` (fits 12A in tabular mono), `--` until a track has a key, so nothing shifts. No client analysis and no wasm: the browser only reads the stored code.
+- `scripts/stems/make-keys.mjs` (new) + `scripts/stems/key.py` (new): essentia 2.1b6 `KeyExtractor` with six profiles (edma, bgate, krumhansl, temperley, shaath, edmm), strength-weighted vote on the Camelot code; prints agreement and confidence per track and with `--upload` saves `update { id, key }`.
+- `api/admin.ts`: tracks get `key` (Camelot, validated 1A to 12B, null clears), included in the state view. `api/playlist.ts` passes it through (validated). `src/player.ts`: `Track.key`, `currentKey(deck)`.
+- First run (all eight tracks): Left Alone 8A, bummer 5A, constantine 6A, int0 y0u 7B, dreamland 12A, feelnothing 5A, dontwakemeup 3A, still 8A. Five of six profiles or better on every track; the dissenters were relative keys (bummer temperley 5B, int0 y0u edmm 7A) or a neighbour (constantine edmm 5A).
+
 ## 0.15.46 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T18:10:00-06:00" -->
 

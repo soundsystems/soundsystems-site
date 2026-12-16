@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.47 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T19:40:00-06:00" -->
+
+### Changes
+
+- the decks now show **keys**.
+
 ## 0.15.46 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T18:10:00-06:00" -->
 
