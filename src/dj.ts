@@ -10,6 +10,7 @@
 
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
+import { readText, setText } from "./roll.ts"
 import {
   bpmIsManual,
   BRAKE_DEFAULT,
@@ -450,7 +451,7 @@ const sync = (force = false) => {
       const out = root.querySelector<HTMLElement>(`.dj-pitch-val[data-deck="${d}"]`)
       if (out) {
         const text = fmtPct(p)
-        if (out.textContent !== text) out.textContent = text
+        if (readText(out) !== text) setText(out, text)
       }
       if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${dbpm ? `, ${(dbpm * (1 + p)).toFixed(1)} BPM` : ""}`)
       const vin = root.querySelector<HTMLInputElement>(`.dj-vol[data-deck="${d}"]`)
@@ -471,7 +472,7 @@ const sync = (force = false) => {
       const bpmEl = document.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {
         const text = dbpm ? (dbpm * (1 + p)).toFixed(1) : "--.-"
-        if (bpmEl.textContent !== text) bpmEl.textContent = text
+        if (readText(bpmEl) !== text) setText(bpmEl, text)
       }
     }
     const tempo = document.querySelector<HTMLElement>(".dj-tempo")

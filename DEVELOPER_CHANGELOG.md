@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.46 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T18:10:00-06:00" -->
+
+- `package.json`: `slot-text` 0.3.4 (Daniel Belyi, MIT, zero dependencies; the vanilla core only, no React/Vue/Solid/Svelte adapters). `src/roll.ts` (new) wraps it: `setText` / `setTitle` / `readText` / `loadRoll`. The library and `slot-text/style.css` load on demand 2s after the player installs (or on the first change), so the entry bundle only grows by the small wrapper (+1.5 kB raw, +0.6 kB gzip) and the library itself is a lazy chunk (about 8.7 kB, 3.4 kB gzip, plus 0.4 kB css).
+- Rolls: the BPM readouts (`.dj-bpm`) and pitch readouts (`.dj-pitch-val`) in `src/dj.ts`, character by character; the deck A and deck B track titles (`.cd-track-title`, `.dj-track-title`) and the mini player title (`.mini-title`) in `src/player.ts`, word by word. Word mode keeps kerning, so the text is exactly as wide mid-roll as at rest (character mode measured 2 to 5 px wider on titles). Nothing else rolls: elapsed time and other ticking values are untouched, the stem buttons are icons with no changing text, and there is no musical key or artist readout on the site (the mini player shows only the title). The next-track peek and the other control labels are unchanged.
+- At rest every element holds plain text, so ellipsis, the mini player fit measurement and copying work as before; a roll swaps in the library's cells and puts the plain text back when it ends. Because the cells double `textContent` while rolling, code that needs a title reads it through `readText`. The track change ghost (`addGhost`) hides its title clone, since the live title now rolls itself.
+- Values that are being dragged do not roll: a change less than 300 ms after the previous one on the same element swaps instantly (and ends any roll in progress), so pitch drags stay smooth while a track load, a reset or a sync rolls. Reduced motion, hidden elements and an unloaded library all swap instantly.
+- Default timings are slightly quicker than the library's (BPM 260 ms, stagger 38 ms, bounce 0.35; titles 280 ms, stagger 70 ms). While rolling the element is marked `role="img"` with an `aria-label` of the new text, removed afterwards.
+- `ASSETS.md`: slot-text added to the dependency licenses.
 ## 0.15.45 - 2026-12-11
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-11T17:05:00-06:00" -->
 

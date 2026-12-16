@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-text-roll",
+      "date": "2026-12-15",
+      "version": "0.15.46",
+      "kind": "release",
+      "title": "Decks roll when tracks and tempo change",
+      "summary": "BPM, pitch and track names, including the mini player, now roll with slot-text when they change.",
+      "changes": [
+        "Roll the BPM and pitch readouts and the deck and mini player track titles with slot-text, with a plain swap under reduced motion and while dragging."
+      ]
+    },
+    {
       "id": "selected-works-newest-first",
       "date": "2026-12-11",
       "version": "0.15.43",
