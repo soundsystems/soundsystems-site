@@ -13,6 +13,7 @@ import {
   currentTrack,
   deckInfo,
   getPitch,
+  gridOffset,
   isPlaying,
   loadTrackOnDeck,
   playDeck,
@@ -77,7 +78,8 @@ const deckView = (d: Deck, mix: Mix) => {
     title: t?.title ?? null,
     key,
     keyNow: shiftKey(key, pitch),
-    bpm,
+    bpm: bpm === null ? null : round(bpm, 3),
+    gridOffset: t?.grid ? t.grid.offset : null,
     tempo: bpm ? round(bpm * (1 + pitch / 100)) : null,
     pitch: round(pitch),
     pitchRange: mix.pitchRange[d],
@@ -97,7 +99,7 @@ const tools: Tool[] = [
   {
     name: "list_tracks",
     description:
-      "List every track in the session with its BPM and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the number, or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
+      "List every track in the session with its exact BPM, beat grid (first downbeat in seconds) and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the number, or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
     inputSchema: { type: "object", properties: { analyze: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
     async execute(a) {
@@ -108,7 +110,8 @@ const tools: Tool[] = [
       return {
         tracks: list.map((t) => {
           const len = trackLength(t)
-          return { id: t.id, title: t.title, bpm: trackBpm(t), key: t.key ?? null, duration: len === null ? null : round(len), deck: onDeck(t.id) }
+          const bpm = trackBpm(t)
+          return { id: t.id, title: t.title, bpm: bpm === null ? null : round(bpm, 3), gridOffset: t.grid ? t.grid.offset : null, key: t.key ?? null, duration: len === null ? null : round(len), deck: onDeck(t.id) }
         })
       }
     }
@@ -181,7 +184,7 @@ const tools: Tool[] = [
   },
   {
     name: "cue",
-    description: "Move a deck's playhead to a time in seconds or to a beat number (beats counted from the track start at its BPM).",
+    description: "Move a deck's playhead to a time in seconds or to a beat number (beats counted from the track's first downbeat at its BPM, so multiples of 4 are bar starts).",
     inputSchema: {
       type: "object",
       properties: { deck: DECK, seconds: { type: "number", minimum: 0 }, beat: { type: "number", minimum: 0 } },
@@ -196,7 +199,7 @@ const tools: Tool[] = [
       const m = await dj()
       const bpm = currentBpm(d)
       if (beat !== undefined && !bpm) return { error: "deck " + d + " has no known BPM" }
-      const to = secs ?? (beat! * 60) / bpm!
+      const to = secs ?? gridOffset(d) + (beat! * 60) / bpm!
       if (!m.seekDeck(d, to)) return { error: "deck " + d + " is not loaded" }
       return { position: round(deckInfo(d).position) }
     }

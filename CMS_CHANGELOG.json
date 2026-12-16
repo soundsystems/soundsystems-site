@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "beat-grid",
+      "date": "2026-12-15",
+      "version": "0.15.49",
+      "kind": "release",
+      "title": "Decks mix on the real beat grid",
+      "summary": "Each track's exact BPM and first downbeat are analysed offline and used for sync, crossfades, cues and the pads.",
+      "changes": [
+        "Analyse exact BPM and first downbeat offline and store them on tracks.",
+        "Count beats and bars from the first downbeat in the engine, the pads, alignment and WebMCP."
+      ]
+    },
+    {
       "id": "webmcp-decks",
       "date": "2026-12-15",
       "version": "0.15.48",
