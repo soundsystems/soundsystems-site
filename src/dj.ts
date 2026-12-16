@@ -44,6 +44,24 @@ import {
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 import { holdScope, installScope } from "./scope.ts"
+
+// Stacked waveforms live with the tempo readout. On phones they take no space
+// there; while the sheet is open they sit in .dj-waves-slot, above the controls.
+// Same node the whole time (the draw loop follows it). Not a glide: it is
+// hidden on the phone page, so it just appears with the sheet.
+let refreshWave = () => {}
+const parkWaves = (where: "sheet" | "home") => {
+  const el = document.querySelector<HTMLElement>(".dj-waves")
+  if (!el) return
+  if (where === "sheet") {
+    const slot = document.querySelector(".dj-waves-slot")
+    if (slot && el.parentElement !== slot) slot.appendChild(el)
+  } else {
+    const tempo = document.querySelector(".cd-readouts .dj-tempo")
+    if (tempo && el.nextElementSibling !== tempo) tempo.before(el)
+  }
+  refreshWave()
+}
 import type { FxType } from "./sound-engine.ts"
 
 const RANGES = [33, 66] as const // pitch fader range, +/- percent
@@ -1105,6 +1123,7 @@ export const openMixer = (from?: HTMLElement | null) => {
       document.documentElement.classList.add("mixer-open")
       dlg.style.translate = ""
       dlg.classList.add("is-sheet-in")
+      parkWaves("sheet")
       xfToSheet(dlg)
       sheetLocksPage = true
       syncPageLock()
@@ -1121,6 +1140,7 @@ export const openMixer = (from?: HTMLElement | null) => {
   dlg.show() // non-modal: the page isn't inert, so the lock below holds it still
   if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y)
   document.documentElement.classList.add("mixer-open")
+  parkWaves("sheet")
   sheetLocksPage = true
   syncPageLock()
   slideSheetIn(dlg)
@@ -1167,7 +1187,11 @@ const applyWide = () => {
     dlg.close() // was the inline mixer on a wide screen
   }
   syncMixerButton()
-  if (wideMixer.matches) xfSnapHome()
+  if (wideMixer.matches) {
+    xfSnapHome()
+    parkWaves("home")
+  } else if (document.documentElement.classList.contains("mixer-open")) parkWaves("sheet")
+  else parkWaves("home")
   syncPageLock()
 }
 
@@ -1185,6 +1209,10 @@ export const installDj = () => {
   if (installed) return
   installed = true
   installScope()
+  void import("./waveform.ts").then((m) => {
+    refreshWave = m.refreshWave
+    m.installWaveform()
+  }).catch(() => {})
 
   // Pitch fader keys move in 0.1% steps (1% with PageUp/PageDown), not in
   // fader-position steps.
@@ -1472,6 +1500,7 @@ export const installDj = () => {
     dlg.style.transition = ""
     document.querySelector<HTMLElement>(".mixer-backdrop")?.style.removeProperty("opacity")
     xfSnapHome()
+    parkWaves("home")
     syncMixerButton()
     if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
     mixerOpener = null

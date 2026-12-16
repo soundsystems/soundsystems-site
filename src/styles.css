@@ -1998,7 +1998,8 @@ button.cd-hint:focus-visible {
 }
 
 /* Before the playlist answers: keep the BPM stack's space, invisible. */
-.cd-readouts.is-pending .dj-tempo {
+.cd-readouts.is-pending .dj-tempo,
+.cd-readouts.is-pending .dj-waves {
   visibility: hidden;
 }
 
@@ -3897,6 +3898,26 @@ html.has-mini footer {
   max-width: 100%;
 }
 
+/* Stacked waveforms, one lane per deck, playhead fixed in the middle.
+   Fixed box: loading, seeking and toggling never change its size.
+   On phones it takes no space in the readout (it parks in the mixer sheet). */
+.dj-waves {
+  box-sizing: border-box;
+  width: min(88vw, 26rem);
+  height: 4.5rem;
+  flex: none;
+}
+
+.dj-waves-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dj-waves-slot {
+  display: none;
+}
+
 /* Two tempo lines, one per deck, each with its tiny scope; one "bpm" unit to
    the right, centred across both lines. */
 .dj-tempo {
@@ -4001,6 +4022,37 @@ html.has-mini footer {
 @media (min-width: 64rem) {
   .dj-tempo-slot {
     display: none;
+  }
+
+  /* The stacked waveforms replace the tiny scopes. BPM and key stay. */
+  .dj-scope {
+    display: none;
+  }
+
+  .dj-tempo-row {
+    grid-template-columns: 0.6rem 2.2rem 1.4rem;
+  }
+}
+
+/* Phones: waveforms are not in the page. While the sheet is open they sit in
+   the slot above the mixer controls, at the same fixed height. */
+@media (max-width: 63.999rem) {
+  .cd-readouts > .dj-waves {
+    display: none;
+  }
+
+  .mixer-dialog[open] .dj-waves-slot {
+    display: block;
+    width: 100%;
+    height: 4.5rem;
+    flex: none;
+    margin: 0 0 0.35rem;
+  }
+
+  .dj-waves-slot > .dj-waves {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 }
 

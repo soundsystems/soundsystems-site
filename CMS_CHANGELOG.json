@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "stacked-waveforms",
+      "date": "2026-12-16",
+      "version": "0.15.65",
+      "kind": "release",
+      "title": "Stacked deck waveforms",
+      "summary": "Each deck shows a scrolling waveform colored by lows, mids and highs. The colors follow that deck's filter and stem mutes.",
+      "changes": [
+        "On a wide screen the waveforms sit with the tempo readout, above the mixer. BPM and key stay.",
+        "On a phone they appear above the mixer controls while the mixer is open. With the mixer closed, the tempo readout is unchanged.",
+        "Turning a deck's filter, or muting or soloing vocals or drums, changes that waveform. Volume and the crossfader dim it.",
+        "The waveform keeps a fixed height. With reduced motion it steps instead of scrolling."
+      ]
+    },
+    {
       "id": "deck-a-platter-tap",
       "date": "2026-12-16",
       "version": "0.15.63",

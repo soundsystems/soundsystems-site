@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.65 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T06:00:47+00:00" -->
+
+### Changes
+
+- each deck shows a scrolling waveform colored by its lows, mids and highs, and the colors follow the filter and the stems.
+
 ## 0.15.63 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:55:12+00:00" -->
 
