@@ -11,7 +11,8 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { isWorked, matchPlatter, onPlatterWork, setTransport, type Deck } from "./cd-drag.ts"
+import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
 import {
@@ -66,8 +67,19 @@ const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
 const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false, len: 0, sr: 0, probe: null })
 const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
 let upNext: Track[] = []
-let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
+let active: Deck = "a" // last touched deck: Space, the skip buttons, cue and the media keys go here
 let fetched = false
+// CDJ cue point per deck, in track seconds. A load starts at 0 (the engine
+// has no separate start cue; loadTrack always begins there).
+const cuePoint: Record<Deck, number> = { a: 0, b: 0 }
+// Holds in progress (pointer and the C key). A preview plays only while this
+// is non-zero. cueLatch: play was pressed during the hold, so release keeps
+// playing instead of parking back on the cue.
+const cueHolds: Record<Deck, number> = { a: 0, b: 0 }
+const cueLatch: Record<Deck, boolean> = { a: false, b: false }
+const cuePointers = new Map<number, Deck>()
+let cueKey: Deck | null = null
+const CUE_EPS = 0.08 // seconds: still "on the cue" after a frame of rate slew
 // True once the playlist request finished (with or without tracks).
 let playlistSettled = false
 
@@ -458,6 +470,10 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     st.probe = takeProbe(pcm, sr)
     eng.setTrackGain(d, trackGainDb(t))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
+    // The engine cues the playhead at 0. That is the cue point until it is moved.
+    cuePoint[d] = 0
+    cueHolds[d] = 0
+    cueLatch[d] = false
     pushKeyLock()
     // Loaded before the stems check: a stem tapped while the track was still
     // decoding (or before the first play) loads now instead of never.
@@ -510,7 +526,12 @@ const assign = (d: Deck, t: Track, back: "front" | "end" | "swap") => {
   const old = decks[d].track
   decks[d].track = t
   decks[d].failed = false
-  if (!old || old.id !== t.id) decks[d].started = false
+  if (!old || old.id !== t.id) {
+    decks[d].started = false
+    cuePoint[d] = 0
+    cueHolds[d] = 0
+    cueLatch[d] = false
+  }
   if (old && old.id !== t.id && old.id !== decks[other(d)].track?.id && !upNext.some((x) => x.id === old.id)) {
     const at = back === "front" ? 0 : back === "end" ? upNext.length : Math.max(0, idx)
     upNext.splice(at, 0, old)
@@ -534,6 +555,7 @@ const advance = (d: Deck, dir: 1 | -1, play: boolean) => {
   if (!upNext.length) {
     // Nothing else to play: start this one over.
     getEngine()?.seekTrack(0, d)
+    cuePoint[d] = 0
     if (play) decks[d].mode = "playing"
     applyTransport()
     syncUi()
@@ -673,6 +695,9 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].sr = src.sr
   decks[to].probe = src.probe
   eng.double(from, to)
+  cuePoint[to] = cuePoint[from]
+  cueHolds[to] = 0
+  cueLatch[to] = false
   pushKeyLock()
   // The engine copies the stems it has; ones still loading load again here.
   stem[to] = { ...stem[from], loading: false, lvl: stem[from].lvl && { ...stem[from].lvl } }
@@ -693,6 +718,7 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
     if (!trackReady(from) || !trackReady(to)) return false
     getEngine()?.double(from, to)
     matchPlatter(from, to)
+    cuePoint[to] = cuePoint[from]
     pitch[to] = Math.max(-limit, Math.min(limit, pitch[from]))
     dst.mode = src.mode === "idle" ? "paused" : src.mode
     applyTransport()
@@ -721,7 +747,189 @@ const gesture = () => {
   void getEngine()?.ctx.resume().catch(() => {})
 }
 
+// Move the playhead and the platter together. dj.seekDeck calls this too.
+export const seekPlayhead = (d: Deck, seconds: number) => {
+  const eng = getEngine()
+  if (!eng || !trackReady(d)) return false
+  const to = Math.max(0, Math.min(eng.trackDuration(d), seconds))
+  const delta = to - eng.trackTime(d)
+  if (Math.abs(delta) > 1e-4) {
+    eng.skip(d, delta)
+    nudgePlatter(d, delta * DEG_PER_SEC_AT_1X)
+  }
+  return true
+}
+
+const nearCue = (d: Deck) => {
+  const eng = getEngine()
+  const pos = eng && trackReady(d) ? eng.trackTime(d) : 0
+  return Math.abs(pos - cuePoint[d]) <= CUE_EPS
+}
+
+// Playing, but only because cue is being held. The play icon stays play so a
+// press during the hold latches playback instead of pausing.
+const auditioning = (d: Deck) => cueHolds[d] > 0 && !cueLatch[d]
+
+// Land on the cue point and stop. The platter speed is cut immediately (no
+// brake coast), then the playhead is put back for a few frames while the
+// audio rate slews down to zero.
+const parkAtCue = (d: Deck) => {
+  const st = decks[d]
+  st.mode = "paused"
+  snapPlatter(d, 0)
+  applyTransport()
+  const fix = () => {
+    if (decks[d].mode === "playing" || cueHolds[d] > 0) return
+    snapPlatter(d, 0)
+    seekPlayhead(d, cuePoint[d])
+  }
+  fix()
+  let n = 0
+  const again = () => {
+    if (n++ >= 4) return
+    requestAnimationFrame(() => {
+      fix()
+      again()
+    })
+  }
+  again()
+  syncUi()
+}
+
+const setCueHere = (d: Deck) => {
+  const eng = getEngine()
+  const pos = eng && trackReady(d) ? eng.trackTime(d) : 0
+  const dur = eng && trackReady(d) ? eng.trackDuration(d) : 0
+  cuePoint[d] = dur > 0 ? Math.max(0, Math.min(dur - 0.001, pos)) : Math.max(0, pos)
+  // The brake may still be coasting. Stop it and stay on the point just stored,
+  // so the cue light comes on and a following hold previews from here.
+  if (decks[d].mode !== "playing") {
+    const point = cuePoint[d]
+    const fix = () => {
+      if (decks[d].mode === "playing" || cueHolds[d] > 0) return
+      snapPlatter(d, 0)
+      seekPlayhead(d, point)
+    }
+    fix()
+    let n = 0
+    const again = () => {
+      if (n++ >= 4) return
+      requestAnimationFrame(() => {
+        fix()
+        again()
+      })
+    }
+    again()
+  }
+  syncUi()
+}
+
+const startPreview = (d: Deck) => {
+  const st = decks[d]
+  cueLatch[d] = false
+  st.mode = "playing"
+  applyTransport()
+  // Full speed at once. The brake wind-up would eat the whole preview.
+  const kick = () => snapPlatter(d, 200 * (1 + getPitch(d)))
+  kick()
+  if (!seekPlayhead(d, cuePoint[d])) {
+    void ensureLoaded(d).then((ok) => {
+      if (!ok || cueHolds[d] === 0) return
+      kick()
+      seekPlayhead(d, cuePoint[d])
+    })
+  }
+  syncUi()
+}
+
+const endPreview = (d: Deck) => {
+  const latched = cueLatch[d]
+  cueLatch[d] = false
+  if (latched) {
+    decks[d].mode = "playing"
+    applyTransport()
+    syncUi()
+    return
+  }
+  parkAtCue(d)
+}
+
+const releaseHold = (d: Deck) => {
+  if (cueHolds[d] <= 0) return
+  cueHolds[d]--
+  if (cueHolds[d] > 0) return
+  endPreview(d)
+}
+
+// Pointer or C key went down. Returns true when a preview hold started
+// (the matching up must call releaseHold). A press while playing parks on
+// the cue. A press while paused somewhere else stores the cue there. Neither
+// of those is a hold.
+const onCueDown = (d: Deck): boolean => {
+  const st = decks[d]
+  if (!st.track || st.loading) return false
+  active = d
+  gesture()
+  if (st.mode === "playing" && cueHolds[d] === 0) {
+    parkAtCue(d)
+    return false
+  }
+  if (cueHolds[d] === 0 && !nearCue(d)) {
+    setCueHere(d)
+    return false
+  }
+  // Count the hold before the preview paints, so the play icon stays play.
+  const starting = cueHolds[d] === 0
+  cueHolds[d]++
+  if (starting) startPreview(d)
+  else syncUi()
+  return true
+}
+
+// Keyboard activation of the button (Enter or Space): the tap actions, not a
+// hold. The C key is what previews from a keyboard.
+const onCueTap = (d: Deck) => {
+  if (cueHolds[d] > 0) return
+  const st = decks[d]
+  if (!st.track || st.loading) return
+  active = d
+  gesture()
+  if (st.mode === "playing") parkAtCue(d)
+  else if (!nearCue(d)) setCueHere(d)
+  else parkAtCue(d)
+}
+
+const paintCues = () => {
+  document.querySelectorAll<HTMLButtonElement>(".cd-cue").forEach((b) => {
+    const d: Deck = b.dataset.deck === "b" ? "b" : "a"
+    const st = decks[d]
+    const lit = !!st.track && st.mode !== "playing" && !auditioning(d) && nearCue(d)
+    const v = lit ? "true" : "false"
+    if (b.getAttribute("aria-pressed") !== v) b.setAttribute("aria-pressed", v)
+    const off = !st.track
+    if (b.disabled !== off) b.disabled = off
+  })
+}
+
+const typingTarget = (t: EventTarget | null) => {
+  if (t instanceof HTMLInputElement && t.type !== "range") return true
+  if (t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true
+  return t instanceof HTMLElement && t.isContentEditable
+}
+
 export const playDeck = (d: Deck) => {
+  // Play during a cue hold keeps the deck running after the hold ends.
+  if (cueHolds[d] > 0) {
+    cueLatch[d] = true
+    active = d
+    const st = decks[d]
+    if (st.mode !== "playing") {
+      st.mode = "playing"
+      applyTransport()
+    }
+    syncUi()
+    return
+  }
   const st = decks[d]
   if (st.loading || !st.track) return
   active = d
@@ -1084,7 +1292,9 @@ const syncUi = () => {
   document.querySelectorAll<HTMLButtonElement>(".cd-play,.deck-play").forEach((play) => {
     const d: Deck = play.dataset.deck === "b" ? "b" : "a"
     const st = decks[d]
-    const playing = st.mode === "playing"
+    // During a cue preview the deck is audible, but the button stays play so
+    // pressing it latches playback instead of pausing.
+    const playing = st.mode === "playing" && !auditioning(d)
     play.classList.toggle("is-playing", playing)
     setLabel(play, `${playing ? "Pause" : "Play"} deck ${d.toUpperCase()}`)
     play.toggleAttribute("aria-busy", st.loading)
@@ -1110,6 +1320,7 @@ const syncUi = () => {
   document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
     b.disabled = !has
   })
+  paintCues()
   syncMini()
   listeners.forEach((fn) => fn())
 }
@@ -1617,8 +1828,14 @@ export const installPlayer = () => {
   document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer,.mini-sound")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer,.cd-cue,.mini-sound")
     if (!btn) return
+    if (btn.matches(".cd-cue")) {
+      // Pointer presses are handled on pointerdown. This is the keyboard
+      // (Enter or Space on the focused button), a tap with no hold.
+      if (e.detail === 0) onCueTap(btn.dataset.deck === "b" ? "b" : "a")
+      return
+    }
     if (btn.matches(".mini-sound")) {
       miniToggle()
       return
@@ -1650,7 +1867,14 @@ export const installPlayer = () => {
     if (e.code !== "Space" && e.key !== " ") return
     if (e.defaultPrevented || e.repeat || e.isComposing) return
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-    if (spaceHasOwnMeaning(e.target) || spaceHasOwnMeaning(document.activeElement)) return
+    if (spaceHasOwnMeaning(e.target) || spaceHasOwnMeaning(document.activeElement)) {
+      // Cue is held and the button has focus: Space is still play.
+      if (cueHolds[active] > 0) {
+        e.preventDefault()
+        playDeck(active)
+      }
+      return
+    }
     const player = document.querySelector<HTMLElement>(".cd-player")
     if (player) {
       if (player.hidden || !decks[active].track) return
@@ -1664,6 +1888,64 @@ export const installPlayer = () => {
     e.preventDefault()
     onPlay()
   })
+
+  // C cues the last touched deck. Hold previews from the cue point, the same
+  // as holding the button. Free: Space plays, F toggles the effect, arrows
+  // belong to the faders and knobs.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "c" && e.key !== "C") return
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
+    if (typingTarget(e.target) || typingTarget(document.activeElement)) return
+    const player = document.querySelector<HTMLElement>(".cd-player")
+    if (!player || player.hidden || !decks[active].track) return
+    if (!onCueDown(active)) return
+    cueKey = active
+    e.preventDefault()
+  })
+  document.addEventListener("keyup", (e) => {
+    if ((e.key !== "c" && e.key !== "C") || cueKey === null) return
+    const d = cueKey
+    cueKey = null
+    releaseHold(d)
+  })
+
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return
+    const btn = (e.target as Element | null)?.closest?.<HTMLButtonElement>(".cd-cue")
+    if (!btn || btn.disabled) return
+    const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+    try {
+      btn.setPointerCapture(e.pointerId)
+    } catch {}
+    // Keep the button from taking focus, so Space during the hold still plays.
+    e.preventDefault()
+    if (!onCueDown(d)) return
+    cuePointers.set(e.pointerId, d)
+  })
+  const endPointer = (e: PointerEvent) => {
+    const d = cuePointers.get(e.pointerId)
+    if (d === undefined) return
+    cuePointers.delete(e.pointerId)
+    releaseHold(d)
+  }
+  document.addEventListener("pointerup", endPointer)
+  document.addEventListener("pointercancel", endPointer)
+  window.addEventListener("blur", () => {
+    cueKey = null
+    cuePointers.clear()
+    for (const d of DECKS) {
+      if (cueHolds[d] > 0) {
+        cueHolds[d] = 0
+        endPreview(d)
+      }
+    }
+  })
+
+  const cueFrame = () => {
+    if (!document.hidden) paintCues()
+    requestAnimationFrame(cueFrame)
+  }
+  requestAnimationFrame(cueFrame)
 
   // The controls come and go with the route (home has them, the changelog does
   // not), but the decks, the engine and the platters live at module level, so

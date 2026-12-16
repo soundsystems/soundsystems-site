@@ -20,6 +20,7 @@ import {
   gridOffset,
   currentTrack,
   doubleDeck,
+  seekPlayhead,
   getActive,
   getBrake,
   getKeyLock,
@@ -1725,14 +1726,7 @@ export const syncTo = (d: Deck) => {
 }
 
 /** Move a deck's playhead (track seconds), platter and audio together. */
-export const seekDeck = (d: Deck, seconds: number) => {
-  const eng = getEngine()
-  if (!eng || !trackReady(d)) return false
-  const delta = Math.max(0, Math.min(eng.trackDuration(d), seconds)) - eng.trackTime(d)
-  eng.skip(d, delta)
-  nudgePlatter(d, delta * DEG_PER_SEC_AT_1X)
-  return true
-}
+export const seekDeck = (d: Deck, seconds: number) => seekPlayhead(d, seconds)
 
 // Beat grid: like the slice and roll pads, beats are counted from the track's
 // first downbeat in track time (60 / BPM), bars are 4 beats.

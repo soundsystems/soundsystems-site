@@ -882,6 +882,27 @@ html {
   height: 20px;
 }
 
+/* Cue, same 44px target as prev and next. The word is the icon. Lit
+   (aria-pressed) while paused on the cue point: colour and an inset ring,
+   nothing that changes the box. */
+.cd-cue {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: lowercase;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.cd-cue[aria-pressed="true"] {
+  color: #ededed;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+
 /* Play is the primary control: a thin ring, like a platter. */
 .cd-play {
   color: #ededed;
@@ -1979,6 +2000,63 @@ html {
   pointer-events: none;
 }
 
+/* Phone sound toggle. Deck A's row is playlist, prev, cue, play, next, mixer.
+   The speaker leaves that row (it stays in the row from 64rem up, where the
+   mixer button is gone and there is room). It docks in the empty gutter to
+   the right of deck B's platter: that gutter exists at every phone width,
+   the button is out of flow so nothing else moves, and it is one tap from
+   the decks. The 404 page has no .dj, so its speaker stays in the row.
+   While the playlist is loading, .dj stays visibility:hidden (the border
+   does not flash) but this button is visibility:visible, and the panel's
+   opacity stays 1 so the button is not faded with it. The other children
+   keep the fade. */
+.cd-sound-dock {
+  display: none;
+}
+
+@media (max-width: 63.999rem) {
+  .dj {
+    position: relative;
+  }
+
+  .cd-section:has(.dj:not([hidden])) .cd-player {
+    margin-right: 0;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .cd-section:has(.dj:not([hidden])) .cd-player ~ .cd-sound {
+    display: none;
+  }
+
+  .dj:not([hidden]) > .cd-sound-dock {
+    display: inline-grid;
+    position: absolute;
+    z-index: 2;
+    top: calc(1rem + (10.5rem - 44px) / 2);
+    left: calc(50% + 5.25rem + 8px);
+    pointer-events: auto;
+  }
+
+  .dj.is-waiting {
+    opacity: 1;
+  }
+
+  .dj > :not(.cd-sound-dock) {
+    transition: opacity 0.3s ease;
+  }
+
+  .dj.is-waiting > :not(.cd-sound-dock) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .dj.is-waiting > .cd-sound-dock {
+    visibility: visible;
+  }
+}
+
 /* Wide screens, before the playlist answers: the inline mixer keeps its
    space but is invisible, and fades in with the music. */
 @media (min-width: 64rem) {
@@ -1995,6 +2073,7 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .cd-player,
   .dj,
+  .dj > :not(.cd-sound-dock),
   .mixer-dialog {
     transition: none;
   }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.15.62 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:49:20+00:00" -->
+
+- Each deck has a cue button, directly left of play. Below 64rem, deck A is playlist, prev, cue, play, next, mixer. From 64rem up the mixer button is gone, so that row is playlist, prev, cue, play, next, then the divider and the speaker. Deck B is cue, play, next. The control is 44px, a lowercase mono "cue", the same grey as prev and next. It lights (aria-pressed, and the play button's inset ring) while that deck is paused on its cue point. Colour and the ring only: the box does not change.
+
+- CDJ behavior, per deck. While the deck is playing, cue jumps to that deck's cue point and pauses. The platter speed is cut immediately, and the playhead is put back for a few frames, so the brake does not coast past the point. While paused somewhere else, cue stores the point at the current position. While paused on the point, holding cue previews from it at full speed (not the brake wind-up), and releasing returns to it and pauses. Play during the hold, the play button or Space, keeps playback going after the release. The play icon stays on play for the hold, so that press does not pause. Loading a track sets the cue to the start: `loadTrack` always begins at 0, and the engine has no separate start cue to restore. Instant doubles copy the cue point with the playhead.
+
+- On phones the speaker leaves deck A's row so cue still fits at 44px, including at 360px wide (the row is about 274px, the column about 312px). It is not inside the mixer sheet. A second `.cd-sound` is positioned in the empty gutter to the right of deck B's platter, 8px off the disc and centered on it. It is out of flow, so the row, the disc and the tools do not move, and the spot exists at every phone width this layout already fits (flush with the panel edge at 320px, room to spare above that). It stays put when the cue light changes, when sound is toggled, and when the sheet opens. The sheet covers it along with deck B while it is open. From 64rem up the original button stays in the row. The 404 page has no decks, so its speaker stays in the controls row, unchanged. Both buttons use `.cd-sound`, and `src/sound.ts` still owns the pressed state across re-renders. If the playlist comes back empty the decks hide, as before, and the speaker returns to the controls row.
+
+- C cues the last touched deck, hold included, with the same guards as the effect key: not while typing, no modifiers. Space still plays. Arrow keys stay on the faders and knobs. No new gesture on the platter. The mixer scroll lock from 0.15.60 is untouched.
+
 ## 0.15.61 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:43:57+00:00" -->
 

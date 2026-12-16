@@ -172,13 +172,15 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   )
 })
 
-// Speaker toggle under a disc. State (aria-pressed, title) is owned by
-// src/sound.ts so it survives re-renders; the markup is the same on every page.
-const SoundToggle = AppDef.fragment((h) =>
+// Speaker toggle. State (aria-pressed, title) is owned by src/sound.ts so it
+// survives re-renders; the markup is the same on every page. `dock` is the
+// phone copy that sits beside deck B (the transport row keeps the other one
+// on wide screens, and on the 404 page, which has no decks).
+const SoundToggle = AppDef.fragment((h, dock = false) =>
   h.button
     .attrs({
       type: "button",
-      class: "cd-sound",
+      class: dock ? "cd-sound cd-sound-dock" : "cd-sound",
       "aria-label": "Disc sound",
       "aria-pressed": "false",
       title: "Sound off"
@@ -210,6 +212,21 @@ const SoundToggle = AppDef.fragment((h) =>
         )
     )
 )
+
+type BtnHost = Parameters<Parameters<typeof AppDef.fragment>[0]>[0]
+
+// CDJ cue. Lit state (aria-pressed) is painted by src/player.ts.
+const cueButton = (h: BtnHost, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: deck === "b" ? "cd-btn cd-btn-sm cd-cue font-mono" : "cd-btn cd-cue font-mono",
+      "data-deck": deck,
+      "aria-label": `Cue deck ${deck.toUpperCase()}`,
+      "aria-pressed": "false",
+      title: "cue"
+    })
+    .children("cue")
 
 const icon = (h: Parameters<Parameters<typeof AppDef.fragment>[0]>[0], paths: ReadonlyArray<readonly [string, string]>) =>
   h.svg
@@ -251,6 +268,7 @@ const Player = AppDef.fragment((h) =>
       h.button
         .attrs({ type: "button", class: "cd-btn cd-prev", "data-deck": "a", "aria-label": "Previous track on deck A" })
         .children(icon(h, [["", "M6 6h2v12H6zM19 6v12l-9.5-6z"]])),
+      cueButton(h, "a"),
       h.button
         .attrs({ type: "button", class: "cd-btn cd-play", "data-deck": "a", "aria-label": "Play deck A" })
         .children(
@@ -787,6 +805,10 @@ const MixerDrawer = (h: H) =>
 // src/dj.ts (lazy) and src/cd-drag.ts (the platters).
 const DjPanel = AppDef.fragment((h) =>
   h.div.attrs({ class: "dj is-waiting", role: "group", "aria-label": "Decks" }).children(
+    // Phone mute. Out of the transport row below 64rem, hidden on wide screens
+    // where the row still has room for the sound toggle. Same .cd-sound, so
+    // src/sound.ts owns it.
+    SoundToggle(h, true),
     h.div.class("dj-disc-col").children(
       h.div
         .attrs({
@@ -808,6 +830,7 @@ const DjPanel = AppDef.fragment((h) =>
           DiscGlint(h)
         ),
       h.div.class("dj-deck-ctl").children(
+        cueButton(h, "b"),
         h.button
           .attrs({ type: "button", class: "cd-btn cd-btn-sm deck-play", "data-deck": "b", "aria-label": "Play deck B" })
           .children(
