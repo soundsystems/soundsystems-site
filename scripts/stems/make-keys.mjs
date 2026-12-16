@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Offline musical keys for the decks: detects each playlist track's key with
+// essentia (scripts/stems/key.py, several key profiles, strength-weighted
+// vote) and stores it on the track as a Camelot code (8A = A minor,
+// 8B = C major) through /api/admin. Nothing runs in the browser.
+//
+//   node scripts/stems/make-keys.mjs                 # tracks without a key, print only
+//   node scripts/stems/make-keys.mjs --upload        # ... and save them on the site
+//   node scripts/stems/make-keys.mjs --ids a1b2,c3d4 --force --upload
+//
+// Needs ffmpeg and a Python with essentia (pip install essentia); point
+// KEY_PYTHON at it if it is not python3. --upload reads the admin password
+// from ADMIN_PASSWORD; nothing is written to the repo.
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf("--" + name)
+  return i < 0 ? dflt : (process.argv[i + 1] ?? "")
+}
+const flag = (name) => process.argv.includes("--" + name)
+const SITE = arg("site", "https://sndsys.co").replace(/\/$/, "")
+const WORK = arg("work", join(tmpdir(), "sndsys-stems"))
+const IDS = arg("ids", "").split(",").filter(Boolean)
+const UPLOAD = flag("upload")
+const FORCE = flag("force")
+const PYTHON = process.env.KEY_PYTHON || "python3"
+const KEY_PY = join(dirname(fileURLToPath(import.meta.url)), "key.py")
+
+let cookie = ""
+const admin = async (action, body) => {
+  const res = await fetch(SITE + "/api/admin?a=" + action, {
+    method: body ? "POST" : "GET",
+    headers: { "content-type": "application/json", cookie },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  const set = res.headers.get("set-cookie")
+  if (set) cookie = set.split(";")[0]
+  const out = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(action + ": " + res.status + " " + (out.error ?? ""))
+  return out
+}
+
+let tracks
+if (UPLOAD) {
+  const password = process.env.ADMIN_PASSWORD
+  if (!password) throw new Error("set ADMIN_PASSWORD to upload")
+  await admin("login", { password })
+  tracks = (await admin("state")).tracks
+} else {
+  tracks = (await (await fetch(SITE + "/api/playlist")).json()).tracks
+}
+const todo = tracks.filter((t) => (IDS.length ? IDS.includes(t.id) : FORCE || !t.key))
+console.log(todo.length + " of " + tracks.length + " tracks")
+
+for (const t of todo) {
+  const dir = join(WORK, t.id)
+  mkdirSync(dir, { recursive: true })
+  const src = join(dir, "source")
+  if (!existsSync(src)) writeFileSync(src, Buffer.from(await (await fetch(t.url)).arrayBuffer()))
+  const wav = join(dir, t.id + ".wav")
+  if (!existsSync(wav)) execFileSync("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:a", "pcm_s16le", wav])
+  const r = JSON.parse(execFileSync(PYTHON, [KEY_PY, wav], { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
+  const low = r.agree < 0.67 ? "  (low agreement, worth a listen)" : ""
+  const others = r.votes.filter((v) => v.camelot !== r.camelot).map((v) => v.profile + " " + v.camelot)
+  console.log("  " + t.id + "  " + r.camelot.padStart(3) + "  " + r.key.padEnd(9) + " agree " + r.agree + " conf " + r.confidence + (others.length ? "  [" + others.join(", ") + "]" : "") + "  " + t.title + low)
+  if (UPLOAD) await admin("update", { id: t.id, key: r.camelot })
+}

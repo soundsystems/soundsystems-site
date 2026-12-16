@@ -379,6 +379,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),
                 h.span.attrs({ class: "dj-bpm", "data-deck": d }).children("--.-"),
+                h.span.attrs({ class: "dj-key", "data-deck": d }).children("--"),
                 h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
               )
             ),

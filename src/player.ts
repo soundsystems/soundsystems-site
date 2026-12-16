@@ -29,6 +29,8 @@ export type Track = {
   url: string
   art?: string | null
   bpm?: number | null
+  /** Camelot key (scripts/stems/make-keys.mjs), e.g. 8A. */
+  key?: string | null
   /** Pre-separated vocals and drums (scripts/stems), same timeline as url. */
   stems?: { vocals: string; drums: string } | null
 }
@@ -259,6 +261,7 @@ export const currentBpm = (d: Deck = active): number | null => {
   if (typeof t.bpm === "number" && t.bpm > 0) return t.bpm
   return detected.get(t.url) ?? null
 }
+export const currentKey = (d: Deck = active): string | null => decks[d].track?.key ?? null
 export const bpmIsManual = (d: Deck = active) => typeof decks[d].track?.bpm === "number"
 /** The deck's track is decoded and in the engine. */
 export const trackReady = (d: Deck = active) =>

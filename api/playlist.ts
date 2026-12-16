@@ -12,6 +12,7 @@ type Track = {
   url: string
   art?: string | null
   bpm?: number | null
+  key?: string | null
   stems?: { vocals: string; drums: string } | null
 }
 
@@ -37,6 +38,7 @@ export default async function handler(_req: IncomingMessage, res: Res) {
       url: t.url,
       art: t.art ?? null,
       bpm: typeof t.bpm === "number" ? t.bpm : null,
+      key: typeof t.key === "string" && /^(?:[1-9]|1[0-2])[AB]$/.test(t.key) ? t.key : null,
       stems:
         t.stems && typeof t.stems.vocals === "string" && typeof t.stems.drums === "string"
           ? { vocals: t.stems.vocals, drums: t.stems.drums }

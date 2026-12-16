@@ -16,6 +16,7 @@ import {
   BRAKE_DEFAULT,
   brakeSeconds,
   currentBpm,
+  currentKey,
   currentTrack,
   doubleDeck,
   getActive,
@@ -473,6 +474,11 @@ const sync = (force = false) => {
       if (bpmEl) {
         const text = dbpm ? (dbpm * (1 + p)).toFixed(1) : "--.-"
         if (readText(bpmEl) !== text) setText(bpmEl, text)
+      }
+      const keyEl = document.querySelector<HTMLElement>(`.dj-key[data-deck="${d}"]`)
+      if (keyEl) {
+        const text = currentKey(d) ?? "--"
+        if (readText(keyEl) !== text) setText(keyEl, text)
       }
     }
     const tempo = document.querySelector<HTMLElement>(".dj-tempo")

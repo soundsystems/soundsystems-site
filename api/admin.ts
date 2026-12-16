@@ -1,7 +1,8 @@
 // Mini CMS API for /admin. One function, dispatched by ?a=<action>:
 //   login, logout, state (GET), upload (Vercel Blob client-upload token),
 //   add, update, reorder, delete. Stems (vocals and drums, made offline by
-//   scripts/stems) are attached with update { id, stems }.
+//   scripts/stems) are attached with update { id, stems }, the Camelot key
+//   (scripts/stems/make-keys.mjs) with update { id, key }.
 // Everything except login is checked against a signed, HttpOnly session cookie.
 // Files and playlist.json live in Vercel Blob; the browser uploads audio
 // straight to Blob (the function body limit is only 4.5MB).
@@ -28,6 +29,8 @@ type Track = {
   art?: string | null
   artPathname?: string | null
   bpm?: number | null
+  /** Camelot key, e.g. 8A (A minor) or 8B (C major). */
+  key?: string | null
   stems?: Stems | null
   addedAt: number
 }
@@ -38,6 +41,7 @@ const MAX_AUDIO = 15 * MB
 const MAX_ART = 2 * MB
 const MAX_STEM = 8 * MB
 const MAX_TRACKS = 50
+const CAMELOT = /^(?:[1-9]|1[0-2])[AB]$/
 const SESSION_SECONDS = 12 * 60 * 60
 const COOKIE = "ss_admin"
 const PLAYLIST = "playlist.json"
@@ -241,6 +245,7 @@ const publicView = (t: Track) => ({
   url: t.url,
   art: t.art ?? null,
   bpm: t.bpm ?? null,
+  key: t.key ?? null,
   stems: t.stems ?? null,
   size: t.size,
   type: t.type,
@@ -402,6 +407,15 @@ export default async function handler(req: Req, res: Res) {
           const n = Math.round(Number(v) * 100) / 100
           if (!Number.isFinite(n) || n < 40 || n > 250) throw new HttpError(400, "bpm must be 40 to 250")
           t.bpm = n
+        }
+      }
+      if ("key" in body) {
+        const v = body.key
+        if (v === null || v === "") t.key = null
+        else {
+          const k = String(v).trim().toUpperCase()
+          if (!CAMELOT.test(k)) throw new HttpError(400, "key must be a Camelot code, 1A to 12B")
+          t.key = k
         }
       }
       if ("stems" in body) {
