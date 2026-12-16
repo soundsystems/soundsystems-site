@@ -948,10 +948,17 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
     // Touch says "tap", mouse/trackpad says "click". Both are in the
     // prerendered HTML; CSS (pointer/hover media query) shows one of them, so
     // the wording is right from the first paint without JS or a user agent.
-    h.p.class("cd-hint font-mono").attr("aria-hidden", "true").children(
-      h.span.class("hint-touch").children(flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"),
-      h.span.class("hint-pointer").children(flipped ? "Click to Flip for Side A" : "Click to Flip for Side B")
-    ),
+    // Once deck A has a track, a tap on the disc does not flip (src/cd-drag.ts).
+    // This line still does, including from the keyboard. The visible words
+    // are the accessible name.
+    h.button
+      .attrs({ type: "button" })
+      .class("cd-hint font-mono")
+      .on("click", AppMessage.Flipped())
+      .children(
+        h.span.class("hint-touch").children(flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"),
+        h.span.class("hint-pointer").children(flipped ? "Click to Flip for Side A" : "Click to Flip for Side B")
+      ),
     DiscControls(h, true),
     DjPanel(h)
   )

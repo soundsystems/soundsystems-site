@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.63 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:55:12+00:00" -->
+
+- Deck A platter tap. The services disc is both the flip button and the scratch surface. `cd-drag.ts` treats a press that moves less than 8px as a tap and lets the click through, so a tap, or a scratch that never cleared that distance, flipped the services side mid-mix. Once `decks.a.track` is set (the playlist has put a track on the deck, or a later load), that pointer tap is swallowed the same way a finished drag already was. Pointer handling is otherwise the same: pointerdown still grabs the platter, which is hold-to-pause, and a drag still scratches and flings. Enter or Space on the focused disc still flips (a click with no pointer), which matches the disc's existing accessible name. With no track on deck A, a tap still flips.
+- The line under the disc is now the button that flips it. The words are unchanged ("Tap to Flip for Side A/B" and "Click to Flip for Side A/B"), and the pointer media query still shows one of them. It is a real button, so it is in the tab order and its accessible name is that visible line. The focus ring is an outline, so the line does not move, and it is left out of the press animation so it does not scale or flash. The button's box, alignment and spacing match the line it replaced (text-align start, no padding). Checked in headless Chrome at 390px with touch and 1440px with a mouse against main: same width, height, centering and gaps. A tap or click on the disc with a track on deck A does not flip and the page height stays put, a scratch and a hold do not flip (while a track is playing the disc stops for the hold and starts again on release), a tap with no track flips, and the line flips from pointer, Enter and Space. Reduced motion still skips the flip transition.
+
 ## 0.15.62 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:49:20+00:00" -->
 

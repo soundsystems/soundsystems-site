@@ -6,7 +6,10 @@
 // (.cd-spin or .dj-spin). The decks are independent: each platter drives only
 // its own deck, and both can be dragged at once (multi-touch).
 // A press that moves less than DRAG_THRESHOLD px is a tap and falls through
-// to the element's click handler (the services CD flips).
+// to the element's click handler (the services CD flips), unless the tap
+// guard says to keep it. Deck A sets that once it has a track, so a tap or a
+// scratch that never clears the threshold does not flip the disc mid-mix.
+// The hint under the disc is a separate button and still flips.
 
 export type Deck = "a" | "b"
 
@@ -66,6 +69,9 @@ const platters: Record<Deck, Platter> = { a: mkPlatter(), b: mkPlatter() }
 const DECKS: readonly Deck[] = ["a", "b"]
 
 let suppressClick = false
+// A pointer press that never became a drag. Consumed by the next click so
+// that tap does not activate the platter. Keyboard clicks never set it.
+let swallowPointerTap = false
 let raf = 0
 let loopOn = false
 let lastFrame = 0
@@ -349,6 +355,14 @@ export const onPlatterTouch = (fn: TouchListener) => {
   touchListeners.add(fn)
 }
 
+// When this returns true, a sub-threshold press on that platter does not
+// activate it (deck A: no services flip while a track is on the deck).
+type TapGuard = (deck: Deck) => boolean
+let tapGuard: TapGuard | null = null
+export const setPlatterTapGuard = (guard: TapGuard | null) => {
+  tapGuard = guard
+}
+
 const step = (deck: Deck, now: number, dt: number) => {
   const p = platters[deck]
   let driven = p.dragging
@@ -481,11 +495,17 @@ const onMove = (e: PointerEvent) => {
 const onUp = (e: PointerEvent) => {
   const p = byPointer(e.pointerId)
   if (!p) return
+  const scene = p.scene
+  const moved = p.moved
   p.dragging = false
   workListeners.forEach((fn) => fn())
   p.pointerId = null
-  p.scene?.classList.remove("is-spinning")
-  if (p.moved) {
+  scene?.classList.remove("is-spinning")
+  // A real drag already suppresses the click. A press that stayed under the
+  // threshold is a tap: swallow it only when the guard asks (a track is on
+  // deck A). Anything else still falls through to the click handler.
+  swallowPointerTap = !moved && !!scene && tapGuard?.(deckOf(scene)) === true
+  if (moved) {
     suppressClick = true
     if (e.type !== "pointercancel" && !reducedMotion()) {
       const first = p.samples[0]
@@ -502,10 +522,12 @@ const onUp = (e: PointerEvent) => {
 }
 
 const onClick = (e: MouseEvent) => {
-  if (!suppressClick) return
+  const swallow = swallowPointerTap
+  swallowPointerTap = false
+  if (!suppressClick && !swallow) return
   const target = (e.target as Element | null)?.closest?.(SCENE_SELECTOR)
   if (!target) return
-  suppressClick = false
+  if (suppressClick) suppressClick = false
   e.preventDefault()
   e.stopImmediatePropagation()
 }

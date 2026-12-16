@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-a-platter-tap",
+      "date": "2026-12-16",
+      "version": "0.15.63",
+      "kind": "release",
+      "title": "Services disc stays put with a track on deck A",
+      "summary": "Once a track is on deck A, a tap on the disc leaves the services sides where they are. The line under the disc still flips it, and a tap still flips it when deck A is empty.",
+      "changes": [
+        "Leave the services side where it is when someone taps or briefly scratches deck A's disc while a track is on it.",
+        "Keep scratching and hold-to-pause on that disc.",
+        "Flip from the line under the disc, or by tapping the disc when deck A has no track."
+      ]
+    },
+    {
       "id": "deck-cue",
       "date": "2026-12-16",
       "version": "0.15.62",

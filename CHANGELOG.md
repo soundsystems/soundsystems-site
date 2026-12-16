@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.63 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:55:12+00:00" -->
+
+### Fixes
+
+- with a track on **deck A**, tapping the disc leaves the services side where it is. the line under the disc still turns it over.
+
 ## 0.15.62 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:49:20+00:00" -->
 

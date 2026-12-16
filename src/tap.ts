@@ -4,7 +4,9 @@
 // removes itself, never by :focus or :hover, so nothing stays lit on touch.
 // Real on/off state (aria-pressed) is styled separately and persists.
 
-const SELECTOR = "button:not(.cd-scene),.dj-knob"
+// The services hint is a button so it can flip the disc, and it has to keep
+// looking like the line of text it was: no press scale, no fill flash.
+const SELECTOR = "button:not(.cd-scene):not(.cd-hint),.dj-knob"
 const FALLBACK_MS = 400
 
 const play = (el: HTMLElement) => {
