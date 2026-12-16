@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.61 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:43:57+00:00" -->
+
+### Fixes
+
+- the **jump buttons** and **instant doubles** stay readable while they wait.
+
 ## 0.15.60 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:17:17+00:00" -->
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.61 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:43:57+00:00" -->
+
+- Jump buttons (`.dj-skip-back`, `.dj-skip-fwd`) and instant doubles (`.dj-double`), while disabled. They shared `.dj-tool:disabled` at opacity 0.3 on `#9a9a9a`, which composites to about `#2e2e2e` on black, about 1.5:1, so the 1.8px strokes looked broken. Those four buttons now use a solid `#747474` at full opacity, about 4.5:1, dimmer than the enabled `#9a9a9a` (about 7.5:1). Same icons, size and hit area. Phone and desktop share the rule. Play, sync and the other deck controls stay at opacity 0.3.
+
 ## 0.15.60 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:17:17+00:00" -->
 
