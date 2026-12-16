@@ -22,6 +22,7 @@ import {
   doubleDeck,
   getActive,
   getBrake,
+  getKeyLock,
   getPitch,
   getSlip,
   isPlaying,
@@ -30,6 +31,7 @@ import {
   playDeck,
   setActive,
   setBrake,
+  setKeyLock,
   setSlip,
   setPitch,
   stemSolo,
@@ -524,7 +526,8 @@ const sync = (force = false) => {
     })
     document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
       const d: Deck = b.dataset.deck === "b" ? "b" : "a"
-      b.setAttribute("aria-pressed", getSlip(d) ? "true" : "false")
+      const on = b.classList.contains("dj-keylock") ? getKeyLock(d) : getSlip(d)
+      b.setAttribute("aria-pressed", on ? "true" : "false")
     })
     syncStems()
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
@@ -1207,6 +1210,12 @@ export const installDj = () => {
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
     if (btn.classList.contains("dj-play")) return playDeck(getActive())
+    if (btn.classList.contains("dj-keylock")) {
+      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+      setKeyLock(d, !getKeyLock(d))
+      sync()
+      return
+    }
     if (btn.classList.contains("dj-slip")) {
       const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
       setSlip(d, !getSlip(d))

@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "key-lock",
+      "date": "2026-12-15",
+      "version": "0.15.50",
+      "kind": "release",
+      "title": "Key lock on the decks",
+      "summary": "Each deck has a key lock, on by default, so tempo changes keep the track's key.",
+      "changes": [
+        "Add a zero-latency WSOLA time stretch to the deck engine, stem synced.",
+        "Add a key lock toggle per deck in the mixer and set_key_lock in WebMCP."
+      ]
+    },
+    {
       "id": "beat-grid",
       "date": "2026-12-15",
       "version": "0.15.49",

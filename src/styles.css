@@ -3086,6 +3086,12 @@ button:focus:not(:focus-visible),
   outline-offset: 1px;
 }
 
+/* In a mixer channel: key lock (under the pitch fader) and slip, side by side. */
+.mixer-pills {
+  display: flex;
+  gap: 0.25rem;
+}
+
 /* On the page (phones): one under each side of the crossfader, with the
    deck's stem toggles beside it. */
 .dj-slip-row {
