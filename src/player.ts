@@ -12,6 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isWorked, matchPlatter, onPlatterWork, setTransport, type Deck } from "./cd-drag.ts"
+import { loadRoll, readText, setTitle } from "./roll.ts"
 import {
   getEngine,
   isSoundOn,
@@ -703,7 +704,7 @@ const rowTitle = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > 
 // decoded, so it can be shown.
 const writeRow = (row: HTMLElement, text: string, src: string, showArt: boolean) => {
   const label = rowTitle(row)
-  if (label && label.textContent !== text) label.textContent = text
+  if (label && readText(label) !== text) setTitle(label, text)
   const art = rowArt(row)
   if (art) {
     if ((art.getAttribute("src") ?? "") !== src) {
@@ -736,6 +737,10 @@ const addGhost = (row: HTMLElement, st: RowFade) => {
     c.removeAttribute("id")
     content.appendChild(c)
   }
+  // The live title rolls on its own; the snapshot keeps the room it takes.
+  content.querySelectorAll<HTMLElement>(".cd-track-title,.dj-track-title,.mini-title").forEach((t) => {
+    t.style.visibility = "hidden"
+  })
   ghost.appendChild(content)
   // Older ghosts still fading move inside the new one, so the snapshot is the
   // composite on screen and they all fade out together with it.
@@ -787,7 +792,7 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
     // Same track: only the label can change ("loading x" -> "x", or a failure
     // note). Instant, as before.
     const label = rowTitle(row)
-    if (label && label.textContent !== text) label.textContent = text
+    if (label && readText(label) !== text) setTitle(label, text)
     const art = rowArt(row)
     if (art && !st.waiting && artOk.get(src) !== false && (art.getAttribute("src") ?? "") === src) art.hidden = !src
     return
@@ -1062,7 +1067,7 @@ export const mixChanged = () => {
 const miniFade: RowFade = { shownId: null, targetId: null, waiting: false, skelWaiting: false, gen: 0, ghosts: [], artAnim: null }
 const miniWrite = (home: HTMLElement, text: string, src: string, showArt: boolean) => {
   const title = home.querySelector<HTMLElement>(":scope > .mini-title")
-  if (title && title.textContent !== text) title.textContent = text
+  if (title && readText(title) !== text) setTitle(title, text)
   const art = home.querySelector<HTMLImageElement>(".mini-art")
   if (art) {
     if ((art.getAttribute("src") ?? "") !== src) {
@@ -1129,7 +1134,7 @@ const fitMini = (mini: HTMLElement) => {
   const title = mini.querySelector<HTMLElement>(".mini-title")
   const sound = mini.querySelector<HTMLElement>(".mini-sound")
   if (!home || !title || !sound) return
-  const text = title.textContent ?? ""
+  const text = readText(title)
   if (!miniMeasure.isConnected) {
     miniMeasure.setAttribute("aria-hidden", "true")
     miniMeasure.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;pointer-events:none"
@@ -1413,6 +1418,8 @@ const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(SPACE_OWN_MEANING) !== null
 
 export const installPlayer = () => {
+  // Text rolls load after first paint, so the first change already has them.
+  window.setTimeout(() => void loadRoll(), 2000)
   setKeepRunning(anyPlaying)
   installMediaSession()
   document.addEventListener("visibilitychange", driveHidden)

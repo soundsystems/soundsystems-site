@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.15.45",
+  "version": "0.15.46",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",
@@ -20,7 +20,8 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",
     "@vercel/speed-insights": "^2.1.1",
-    "effect": "^4.2.1"
+    "effect": "^4.2.1",
+    "slot-text": "0.3.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
