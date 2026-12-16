@@ -1585,6 +1585,18 @@ html {
   cursor: default;
 }
 
+/* Jump and instant double, while they wait (no track, or the deck not ready).
+   Opacity 0.3 on the enabled gray (#9a9a9a) was about 1.5:1 on black, so the
+   strokes looked broken. A solid #747474 is about 4.5:1: dimmer than the
+   enabled #9a9a9a (about 7.5:1), still readable, same size and icon.
+   Other disabled deck controls stay at 0.3. */
+.dj-skip-back:disabled,
+.dj-skip-fwd:disabled,
+.dj-double:disabled {
+  opacity: 1;
+  color: #747474;
+}
+
 .dj-icon {
   width: 20px;
   height: 20px;

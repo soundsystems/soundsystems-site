@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-buttons-wait",
+      "date": "2026-12-16",
+      "version": "0.15.61",
+      "kind": "release",
+      "title": "Jump buttons and instant doubles stay readable while they wait",
+      "summary": "Beat jump and instant double stay visibly inactive until a deck is ready, so they look like they are waiting.",
+      "changes": [
+        "Keep the jump buttons and instant doubles readable while no track is loaded or the deck is not ready.",
+        "Leave the enabled buttons and the other deck controls unchanged."
+      ]
+    },
+    {
       "id": "phone-stems",
       "date": "2026-12-15",
       "version": "0.15.59",
