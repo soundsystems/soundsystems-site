@@ -152,6 +152,23 @@ const applyStems = (d: Deck) => {
   const dr = s.d === "solo" ? 1 : solo || s.d === "mute" ? 0 : 1
   eng.setStemGains(d, { m, v: v - m, d: dr - m })
 }
+// A stem decoded at another rate than its track (a decoder fell back to the
+// audio context's rate) is resampled onto the track's timeline.
+const resample = (a: Int16Array, from: number, to: number) => {
+  if (from === to) return a
+  const n = Math.round((a.length * to) / from)
+  const out = new Int16Array(n)
+  const k = from / to
+  const last = a.length - 1
+  for (let i = 0; i < n; i++) {
+    const x = i * k
+    const j = Math.floor(x)
+    const f = x - j
+    const y0 = a[Math.min(j, last)]!
+    out[i] = y0 + (a[Math.min(j + 1, last)]! - y0) * f
+  }
+  return out
+}
 const fitTo = (a: Int16Array, n: number) => {
   if (a.length === n) return a
   const out = new Int16Array(n)
@@ -170,11 +187,18 @@ const loadStems = async (d: Deck) => {
   try {
     const [v, dr] = await Promise.all(
       [t.stems.vocals, t.stems.drums].map(async (u) => {
-        const r = await fetch(u)
-        if (!r.ok) throw new Error(String(r.status))
-        const out = await decode(await r.arrayBuffer(), eng.ctx)
-        if (out.sr !== st.sr) throw new Error("rate")
-        return out.pcm
+        // one retry: a flaky phone connection or a decoder hiccup shouldn't
+        // leave the stem buttons dead
+        for (let tries = 0; ; tries++) {
+          try {
+            const r = await fetch(u)
+            if (!r.ok) throw new Error(String(r.status))
+            const out = await decode(await r.arrayBuffer(), eng.ctx)
+            return resample(out.pcm, out.sr, st.sr)
+          } catch (e) {
+            if (tries > 0) throw e
+          }
+        }
       })
     )
     if (seq !== st.seq || stem[d] !== s) return
@@ -1181,6 +1205,7 @@ const miniWrite = (home: HTMLElement, text: string, src: string, showArt: boolea
 // .mini (same 280 ms curve as the crossfade while full).
 let miniFit = -1
 let miniFitText = ""
+let miniFitKey = ""
 const miniMeasure = document.createElement("span")
 let miniMaxCache = 0
 const miniMaxPx = () => {
@@ -1194,6 +1219,7 @@ const miniMaxPx = () => {
 }
 window.addEventListener("resize", () => {
   miniMaxCache = 0
+  miniFitKey = ""
 })
 // Web fonts can arrive after the first fit: measure again once they are in.
 document.fonts?.ready.then(() => {
@@ -1230,6 +1256,10 @@ const fitMini = (mini: HTMLElement) => {
   const sound = mini.querySelector<HTMLElement>(".mini-sound")
   if (!home || !title || !sound) return
   const text = readText(title)
+  // (no innerWidth here: reading it flushes layout; resize clears the key)
+  const key = text + "|" + mini.dataset.mini
+  if (miniFit > 0 && key === miniFitKey) return
+  miniFitKey = key
   if (!miniMeasure.isConnected) {
     miniMeasure.setAttribute("aria-hidden", "true")
     miniMeasure.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;pointer-events:none"
@@ -1433,8 +1463,10 @@ const syncMini = () => {
   if (!mini) return
   const home = isHome()
   if (home) {
+    // The observer keeps miniRowOut current; measuring here on every sync
+    // forced a layout per frame while a fader moved.
     miniWatch()
-    miniRecalc()
+    if (!miniIo) miniRecalc()
   } else miniRowOut = false
   const has = !!(decks.a.track || decks.b.track)
   const playing = anyPlaying()

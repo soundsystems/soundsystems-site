@@ -52,7 +52,7 @@ class Deck extends AudioWorkletProcessor {
         go: 0,
         // key lock: wanted (kl), blend into the stretched signal (kw), two
         // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
-        kl: false, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false,
+        kl: false, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
         // slice pads: queued slice (sq, -1 none), seconds per beat (sb), last slice cell seen (sc),
         // playing a slice (sa) with the timeline head (sh) running on to the bar end (se)
         sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
@@ -90,9 +90,16 @@ class Deck extends AudioWorkletProcessor {
         one.sa = false
         one.pr = false
       } else if (d.stems) {
-        if (!one || d.stems.v.length !== one.len || d.stems.d.length !== one.len) return
-        one.sv = d.stems.v
-        one.sd = d.stems.d
+        if (!one || !one.buf) return
+        // same length as the track (a decoder can pad or trim a few samples)
+        const fit = (a) => {
+          if (a.length === one.len) return a
+          const o = new Int16Array(one.len)
+          o.set(a.subarray(0, one.len))
+          return o
+        }
+        one.sv = fit(d.stems.v)
+        one.sd = fit(d.stems.d)
       } else if (d.stemGain) {
         if (!one || !one.sv) return
         one.tm = d.stemGain.m
@@ -231,42 +238,54 @@ class Deck extends AudioWorkletProcessor {
   // what you hear stays on the playhead (and so on the beat grid), and the
   // stems ride along because every read goes through at().
   klSeek(v, cand, ref) {
+    // Search +/-12 ms around the candidate for the spot that best continues
+    // the reference grain: normalised cross-correlation over a 12 ms window
+    // taken every 2nd sample. Both stretches are read into flat arrays once
+    // (no per-tap at() calls), the energy is a running sum, and the coarse
+    // pass steps 3 samples before a fine pass, so a hop costs ~40k
+    // multiply-adds instead of ~200k function calls: no audio-thread spike.
     const S = Math.round(v.sr * 0.012)
-    const W = Math.round(v.sr * 0.012)
+    const m = Math.min(256, Math.round(v.sr * 0.006))
     const base = Math.round(cand)
     const ri = Math.floor(ref)
-    const rs = this.kr || (this.kr = new Float32Array(1024))
-    const m = Math.min(512, W >> 1)
+    const span = 2 * S + 2 * m + 2
+    if (!this.kr || this.kr.length < m) this.kr = new Float32Array(m)
+    if (!this.kc || this.kc.length < span) this.kc = new Float32Array(span)
+    const rs = this.kr
+    const cs = this.kc
     for (let j = 0; j < m; j++) rs[j] = this.at(v, ri + 2 * j)
-    const score = (dl) => {
+    const o = base - S
+    for (let j = 0; j < span; j++) cs[j] = this.at(v, o + j)
+    const score = (k) => {
       let c = 0
       let e = 1e-9
       for (let j = 0; j < m; j++) {
-        const x = this.at(v, base + dl + 2 * j)
+        const x = cs[k + 2 * j]
         c += x * rs[j]
         e += x * x
       }
       return c / Math.sqrt(e)
     }
-    let best = 0
+    let best = S
     let bs = -Infinity
-    for (let dl = -S; dl <= S; dl += 3) {
-      const sc = score(dl)
+    for (let k = 0; k <= 2 * S; k += 3) {
+      const sc = score(k)
       if (sc > bs) {
         bs = sc
-        best = dl
+        best = k
       }
     }
-    for (let dl = best - 2; dl <= best + 2; dl++) {
-      if (dl === best) continue
-      const sc = score(dl)
+    const c0 = best
+    for (let k = Math.max(0, c0 - 2); k <= Math.min(2 * S, c0 + 2); k++) {
+      if (k === c0) continue
+      const sc = score(k)
       if (sc > bs) {
         bs = sc
-        best = dl
+        best = k
       }
     }
     // keep the reference grain's fraction, so a steady tone lines up exactly
-    return base + best + (ref - ri)
+    return o + best + (ref - ri)
   }
   klNext(v, p, r, step) {
     const N = 2 * Math.round(v.sr * 0.06)
@@ -282,7 +301,17 @@ class Deck extends AudioWorkletProcessor {
     if (v.ga[g] >= H) {
       const o = 1 - g
       const lead = v.ga[g] - H
-      v.gp[o] = this.klSeek(v, p + (r - 1) * H, v.gp[g]) + lead
+      const cand = p + (r - 1) * H
+      // Near 1x (the fader back at 0, or crossing it) grains start right on
+      // the playhead, no search: two hops later the stretch is sample for
+      // sample the plain signal, so handing back to it has nothing to cancel.
+      if (Math.abs(r - 1) < 0.002) {
+        v.gp[o] = cand
+        v.ka++
+      } else {
+        v.gp[o] = this.klSeek(v, cand, v.gp[g]) + lead
+        v.ka = 0
+      }
       v.ga[o] = lead
       v.gn = o
     }
@@ -434,7 +463,15 @@ class Deck extends AudioWorkletProcessor {
       } else if (!v.rolling) {
         v.bg = v.sa ? v.sh : p
       }
-      let s = this.cubic(v, p)
+      // Key lock while the deck cruises off its own speed; scratches, brakes,
+      // rolls and slices keep the plain needle sound (blended, no clicks).
+      // Back at 1x it lets go only once its grains sit on the playhead.
+      const klOk = v.kl && !v.loop && !v.rolling && !v.bl && !v.sa && r > 0.45 && r < 2
+      const kwant = klOk && (Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
+      v.kw += (kwant - v.kw) * kk
+      if (kwant === 1 && v.kw > 0.9995) v.kw = 1
+      let s = 0
+      if (v.kw < 1 || v.sn > 0 || v.tn > 0) s = this.cubic(v, p)
       if (v.sn > 0) {
         v.sp += adv
         const w2 = v.sn / 128
@@ -447,13 +484,12 @@ class Deck extends AudioWorkletProcessor {
         s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
         v.tn--
       }
-      // Key lock while the deck cruises off its own speed; scratches, brakes,
-      // rolls and slices keep the plain needle sound (blended, no clicks).
-      const kwant = v.kl && !v.loop && !v.rolling && !v.bl && !v.sa && r > 0.5 && r < 2 && Math.abs(r - 1) > 5e-4 ? 1 : 0
-      v.kw += (kwant - v.kw) * kk
       if (kwant === 0 && v.kw < 1e-3) {
         v.kw = 0
         v.gon = false
+        v.ka = 0
+      } else if (v.kw === 1) {
+        s = this.klNext(v, p, r, step)
       } else {
         s += (this.klNext(v, p, r, step) - s) * v.kw
       }
@@ -499,6 +535,23 @@ registerProcessor("deck", Deck)
 `
 
 const SYNTH_SR = 22050
+
+// Soft clip table for the master limiter. The shaper sees the signal at half
+// level (x in -1..1 stands for -2..2), so the curve holds 6 dB over full scale.
+const LIM_KNEE = 0.75 // linear below this (-2.5 dBFS)
+const LIM_CEIL = 0.944 // never above this (-0.5 dBFS)
+const softClipCurve = () => {
+  const n = 8193
+  const c = new Float32Array(n)
+  const span = LIM_CEIL - LIM_KNEE
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * 2
+    const a = Math.abs(x)
+    const y = a <= LIM_KNEE ? a : LIM_KNEE + span * Math.tanh((a - LIM_KNEE) / span)
+    c[i] = x < 0 ? -y : y
+  }
+  return c
+}
 const LOOP_SECONDS = 360 / DEG_PER_SEC_AT_1X // 1.8
 
 // A formant "vowel": sum of three resonators driven by a glottal pulse train.
@@ -952,13 +1005,22 @@ export const createEngine = async (
   }
 
   // Output: straight to the speakers, or (iOS background) through a media
-  // stream that a hidden <audio> element plays. Recording taps master too
+  // stream that a hidden <audio> element plays. Recording taps the limiter too
   // (after the compressor and master gain), so what you hear is what you get.
   const direct = ctx.createGain()
-  comp.connect(master).connect(direct).connect(ctx.destination)
+  // Safety limiter: a static soft clip after the master gain, so the speakers
+  // and recordings never go over full scale. Exactly linear up to -2.5 dBFS,
+  // then a tanh knee that tops out at -0.5 dBFS (handles up to +6 dBFS in).
+  // No look-ahead and no oversampling: zero latency, a table lookup per sample.
+  const limIn = ctx.createGain()
+  limIn.gain.value = 0.5
+  const limiter = ctx.createWaveShaper()
+  limiter.curve = softClipCurve()
+  limiter.oversample = "none"
+  comp.connect(master).connect(limIn).connect(limiter).connect(direct).connect(ctx.destination)
   const bgGain = ctx.createGain()
   bgGain.gain.value = 0
-  if (opts.bgDest) master.connect(bgGain).connect(opts.bgDest)
+  if (opts.bgDest) limiter.connect(bgGain).connect(opts.bgDest)
   let bgDriven = false
   let tapDest: MediaStreamAudioDestinationNode | null = null
   let tapUsers = 0
@@ -1012,7 +1074,7 @@ export const createEngine = async (
     tapMaster() {
       if (!tapDest) {
         tapDest = ctx.createMediaStreamDestination()
-        master.connect(tapDest)
+        limiter.connect(tapDest)
       }
       tapUsers++
       return tapDest.stream
@@ -1021,7 +1083,7 @@ export const createEngine = async (
       if (tapUsers > 0) tapUsers--
       if (tapUsers === 0 && tapDest) {
         try {
-          master.disconnect(tapDest)
+          limiter.disconnect(tapDest)
         } catch {}
         tapDest = null
       }
@@ -1287,6 +1349,7 @@ export const createEngine = async (
       scratch.disconnect()
       track.disconnect()
       master.disconnect()
+      limiter.disconnect()
       tapDest = null
       tapUsers = 0
     }
