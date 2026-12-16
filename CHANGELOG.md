@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.51 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-16T00:20:00-06:00" -->
+
+### Changes
+
+- the deck tools are clearer for agents.
+
 ## 0.15.50 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:30:00-06:00" -->
 

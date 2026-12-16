@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "agent-deck-tools",
+      "date": "2026-12-15",
+      "version": "0.15.51",
+      "kind": "release",
+      "title": "Clearer deck tools for agents",
+      "summary": "WebMCP deck tools now spell out relative key compatibility, show a pending crossfade right away, and expose beat position.",
+      "changes": [
+        "Clarify that relative Camelot keys (A↔B on the same number) are compatible.",
+        "Mark a scheduled crossfade as pending during wind-up and the bar wait, and keep lastCrossfade.",
+        "Expose each deck's beat grid position in get_state."
+      ]
+    },
+    {
       "id": "key-lock",
       "date": "2026-12-15",
       "version": "0.15.50",
