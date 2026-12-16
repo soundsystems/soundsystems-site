@@ -110,6 +110,13 @@ const syncModes = () => {
     })
     const on = fx.querySelector<HTMLElement>(".dj-fx-on")
     on?.toggleAttribute("inert", padMode !== "fx")
+    const fd = fx.querySelector<HTMLElement>(".dj-fx-deck")
+    if (fd) {
+      fd.dataset.deck = fxDeck
+      const name = (d: FxDeck) => (d === "both" ? "A and B" : d.toUpperCase())
+      const label = "Effect on deck" + (fxDeck === "both" ? "s " : " ") + name(fxDeck) + ". Tap for " + name(nextFxDeck(fxDeck))
+      if (fd.getAttribute("aria-label") !== label) fd.setAttribute("aria-label", label)
+    }
     const chip = fx.querySelector<HTMLElement>(".dj-mode")
     if (chip) {
       const next = MODES[(MODES.indexOf(padMode) + 1) % MODES.length]
@@ -210,6 +217,9 @@ export const fxSeconds = () => {
 // The filter FX keeps its cutoff still on the first (shortest) step; the rest
 // make it wobble in time with the step.
 const filterWobbles = () => fxType === "filter" && fxBeat > 0
+// Which decks the FX are on: the fx deck chip (a+b, a, b) and set_fx deck.
+export type FxDeck = "a" | "b" | "both"
+let fxDeck: FxDeck = "both"
 const applyFx = () =>
   getEngine()?.setFx({
     type: fxType,
@@ -222,8 +232,15 @@ const applyFx = () =>
       b: (BEATS[fxBeat].v * 60) / (currentBpm("b") || 120)
     },
     pos: fxPos / 100,
-    wobble: filterWobbles()
+    wobble: filterWobbles(),
+    decks: { a: fxDeck !== "b", b: fxDeck !== "a" }
   })
+export const getFxDeck = () => fxDeck
+const nextFxDeck = (d: FxDeck): FxDeck => (d === "both" ? "a" : d === "a" ? "b" : "both")
+export const setFxDeck = (d: FxDeck) => {
+  fxDeck = d
+  applyFx()
+}
 const applyMixer = () => {
   const e = getEngine()
   if (!e) return
@@ -1203,9 +1220,13 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec"
     )
     if (!btn) return
+    if (btn.classList.contains("dj-fx-deck")) {
+      setFxDeck(nextFxDeck(fxDeck))
+      return sync()
+    }
     if (btn.classList.contains("dj-mode")) {
       padMode = MODES[(MODES.indexOf(padMode) + 1) % MODES.length]
       return sync()
@@ -1508,7 +1529,8 @@ let fxSecOverride: number | null = null
 let fxDepth = 0.5
 
 /** Master reverb / flanger for agents. mix 0..1, seconds = flanger LFO period or reverb decay. */
-export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?: number; amount?: number }) => {
+export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?: number; amount?: number; deck?: FxDeck }) => {
+  if (opts.deck) fxDeck = opts.deck
   if (opts.type === 'off') {
     fxWet = 0
     fxSecOverride = null
@@ -1530,7 +1552,8 @@ export const fxState = () => ({
   type: fxWet > 0 && fxOn ? fxType : 'off',
   mix: fxOn ? fxWet / 100 : 0,
   seconds: Math.round((fxSecOverride ?? fxSeconds()) * 1000) / 1000,
-  amount: fxDepth
+  amount: fxDepth,
+  deck: fxDeck
 })
 
 
@@ -1553,7 +1576,8 @@ export const seekDeck = (d: Deck, seconds: number) => {
 
 // Beat grid: like the slice and roll pads, beats are counted from the track's
 // first downbeat in track time (60 / BPM), bars are 4 beats.
-const gridBeats = (d: Deck) => (getEngine()!.trackTime(d) - gridOffset(d)) / beatSeconds(d)
+// Timeline time, so a roll does not move the grid under a pending crossfade.
+const gridBeats = (d: Deck) => (getEngine()!.timelineTime(d) - gridOffset(d)) / beatSeconds(d)
 const beatPhase = (d: Deck) => {
   const t = gridBeats(d)
   return t - Math.floor(t)
@@ -1564,6 +1588,18 @@ export const beatInfo = (d: Deck) => {
   const beats = gridBeats(d)
   return { beats: Math.round(beats * 1000) / 1000, phase: Math.round((beats - Math.floor(beats)) * 1000) / 1000, bar: Math.round((((beats % 4) + 4) % 4) * 1000) / 1000 }
 }
+/** Wall-clock seconds until deck d reaches its next bar line whose bar count
+ * is a multiple of every (1 = next bar, 4 = next 4-bar phrase). 0 when it is
+ * not playing, null without a beat grid. */
+export const secondsToBar = (d: Deck, every = 1) => {
+  if (!getEngine() || !trackReady(d) || !currentBpm(d)) return null
+  if (!isPlaying(d)) return 0
+  const span = 4 * every
+  const b = gridBeats(d)
+  return ((Math.ceil(b / span + 0.005) * span - b) * beatSeconds(d)) / (1 + getPitch(d))
+}
+/** Wall-clock seconds of one beat on deck d at its current pitch. */
+export const beatWallSeconds = (d: Deck) => beatSeconds(d) / (1 + getPitch(d))
 /** Nudge deck d so its beat lines up with the other deck's, and its downbeat
  * with the other deck's when both have an analysed grid (bars line up too).
  * Returns the shift in beats. */
@@ -1588,8 +1624,11 @@ let xfLast: (XfadeResult & { to: Deck; bars: number }) | null = null
 /** Crossfade to deck "to" over a whole number of bars of the outgoing deck,
  * starting on its next bar line. The incoming deck is started (if paused) and
  * beat aligned first. With release, the incoming deck's pitch then glides back
- * to 0 over the same time (its own tempo and key). Resolves when done. */
-export const autoCrossfade = (to: Deck, bars: number, release = false) =>
+ * to 0 over the same time (its own tempo and key). end stops the fader short
+ * (e.g. 0.5 to hold both decks up). every > 1 starts it on the next line of
+ * that many bars instead (a stopped target is started just before, so it
+ * comes in from its cue point). Resolves when done. */
+export const autoCrossfade = (to: Deck, bars: number, release = false, end?: number, every = 1) =>
   new Promise<XfadeResult>((resolve) => {
     stopXfade()
     const from = other(to)
@@ -1606,8 +1645,10 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
     }
     const run = { to, bars, phase: "pending" as "pending" | "running", timer: 0, done: finish }
     xfRun = run
+    let cue0: number | null = null
     const startIn = () => {
       if (isPlaying(to)) return 0
+      if (every > 1) cue0 = eng.trackTime(to)
       playDeck(to)
       return brakeSeconds(getBrake(to)) / 2 + 0.15 // wind up, then align
     }
@@ -1616,14 +1657,15 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
       alignBeat(to)
       const rate = 1 + getPitch(from)
       const bar = 4 * beatSeconds(from)
-      const t = eng.trackTime(from) - gridOffset(from)
+      const t = eng.timelineTime(from) - gridOffset(from)
       const wait = ((Math.ceil(t / bar + 0.02) * bar - t) / rate) * 1000
       const seconds = (bars * bar) / rate
       const x0 = xf
-      const x1 = to === "b" ? 1 : 0
+      const x1 = end ?? (to === "b" ? 1 : 0)
       let t0 = 0
       window.setTimeout(() => {
         if (xfRun !== run) return
+        if (cue0 !== null) seekDeck(to, cue0) // phrase start: in from the cue point
         alignBeat(to) // once more on the bar line: catches drift from the wind up
         run.phase = "running"
         t0 = performance.now()
@@ -1649,6 +1691,12 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
         }, 30)
       }, wait)
     }
-    window.setTimeout(begin, startIn() * 1000)
+    const go = () => window.setTimeout(begin, startIn() * 1000)
+    if (every <= 1) return go()
+    const lead = isPlaying(to) ? 0 : brakeSeconds(getBrake(to)) / 2 + 0.15
+    const beat = beatWallSeconds(from)
+    let pre = (secondsToBar(from, every) ?? 0) - lead - beat
+    if (pre < 0) pre += every * 4 * beat
+    window.setTimeout(() => xfRun === run && go(), pre * 1000)
   })
 

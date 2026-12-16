@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.15.56 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:40:00-06:00" -->
+
+- WebMCP `set_stems` {deck, vocals, drums, other}: each 0 to 1 (or on/off); omitted ones keep their level. "other" is the track minus the vocal and drum stems, so drums only is vocals 0 and other 0. It goes through the same stem path as the buttons (`player.ts` `setStemLevels`; the engine plays mix * other + vocals * (v - other) + drums * (d - other), glided on the audio thread, so changes are click free). The buttons follow: a stem at 0 shows muted, a lone stem with other at 0 shows solo; a tap goes back to plain modes. The first call loads the stems and waits for them. `get_state` per deck: `stems` {available, ready, loading, vocals, drums, other}.
+- `set_echo` {deck, mix, beats, feedback}: a per-deck echo sent after the channel fader and returned after the crossfader, so the repeats ring on when that deck is cut (a real echo out instead of master reverb on both decks). The repeats are high-passed at 250 Hz so they carry no kick or bass. Delay time is in beats at the deck's current tempo. `get_state` per deck: `echo`.
+- Timing for agents, so moves land on the grid instead of on agent latency: `onBar` (true for the next bar, or 2, 4, 8 or 16 for the next line of that many bars) on `set_stems`, `set_filter`, `set_volume`, `set_crossfader`, `set_fx`, `set_echo`, `set_roll`, `loop_bars` and `pause`. `beats` on `set_stems`, `set_filter` and `set_volume` glides there over that many beats (a filter sweep or a stem fade) and returns right away.
+- `crossfade`: `position` stops the fader short (0.5 brings the target in under the playing deck and holds both), `bars` 0 is a cut, and `onBar` 2 to 16 starts it on a phrase line. A stopped target is started just before the line and comes in from its cue point (measured: target on beat 0.07 as the outgoing deck crossed beat 16).
+- FX assign: the effect (reverb, flanger, filter, and the in-deck trans and roll) can sit on deck a, deck b or both. Engine: each deck's post-crossfader signal goes into the FX bus or, when not assigned, around it through its own copy of the speed low-pass, switched with 10 ms gain glides (no clicks; at wet 0 both paths are the plain dry signal). UI: a chip in the free slot after the effect types cycles a+b (default), a, b; all three labels are in the DOM so its width never changes. It is a button with an aria-label naming the current and next setting, works with Enter and Space, has no motion, and was checked at 320, 360, 375, 390 and 430 px wide and on desktop (no element moves while cycling). WebMCP: `set_fx` `deck` ("a", "b" or "both"), `get_state.fx.deck`.
+- The beat grid reads the timeline during a roll (the hidden playhead it rejoins on release), so a roll on the outgoing deck no longer shifts a pending crossfade or an onBar wait off the bar. Before, a cut scheduled under a 1-beat roll landed a beat off.
+- Auto-mix skill (outside the repo) uses these for bass swaps, stem swaps, drums bridges, echo outs, loop or roll outs and cuts on the one.
+
 ## 0.15.55 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:20:00-06:00" -->
 

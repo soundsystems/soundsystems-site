@@ -131,28 +131,33 @@ export const setKeyLock = (d: Deck, on: boolean) => {
 
 export type StemKind = "v" | "d"
 export type StemMode = "on" | "mute" | "solo"
-type StemState = { id: string | null; v: StemMode; d: StemMode; ready: boolean; loading: boolean }
-const freshStem = (id: string | null = null): StemState => ({ id, v: "on", d: "on", ready: false, loading: false })
+// lvl: levels set by an agent (set_stems), 0..1 each for vocals, drums and
+// "other"; null means the tap/solo modes decide.
+export type StemLevels = { v: number; d: number; o: number }
+type StemState = { id: string | null; v: StemMode; d: StemMode; ready: boolean; loading: boolean; lvl: StemLevels | null }
+const freshStem = (id: string | null = null): StemState => ({ id, v: "on", d: "on", ready: false, loading: false, lvl: null })
 const stem: Record<Deck, StemState> = { a: freshStem(), b: freshStem() }
 const stemFor = (d: Deck) => {
   const id = decks[d].track?.id ?? null
   if (stem[d].id !== id) stem[d] = freshStem(id)
   return stem[d]
 }
-const stemsWanted = (s: StemState) => s.v !== "on" || s.d !== "on"
+const stemsWanted = (s: StemState) => s.v !== "on" || s.d !== "on" || !!s.lvl
+const levelsOf = (s: StemState): StemLevels => {
+  if (s.lvl) return s.lvl
+  const solo = s.v === "solo" || s.d === "solo"
+  return { o: solo ? 0 : 1, v: s.v === "solo" ? 1 : solo || s.v === "mute" ? 0 : 1, d: s.d === "solo" ? 1 : solo || s.d === "mute" ? 0 : 1 }
+}
 export const stemView = (d: Deck) => {
   const s = stemFor(d)
-  return { has: !!decks[d].track?.stems, v: s.v, d: s.d, loading: s.loading || (stemsWanted(s) && !s.ready) }
+  return { has: !!decks[d].track?.stems, v: s.v, d: s.d, ready: s.ready, loading: s.loading || (stemsWanted(s) && !s.ready), levels: levelsOf(s) }
 }
 const applyStems = (d: Deck) => {
   const s = stem[d]
   const eng = getEngine()
   if (!eng || !s.ready) return
-  const solo = s.v === "solo" || s.d === "solo"
-  const m = solo ? 0 : 1
-  const v = s.v === "solo" ? 1 : solo || s.v === "mute" ? 0 : 1
-  const dr = s.d === "solo" ? 1 : solo || s.d === "mute" ? 0 : 1
-  eng.setStemGains(d, { m, v: v - m, d: dr - m })
+  const l = levelsOf(s)
+  eng.setStemGains(d, { m: l.o, v: l.v - l.o, d: l.d - l.o })
 }
 // A stem decoded at another rate than its track (a decoder fell back to the
 // audio context's rate) is resampled onto the track's timeline.
@@ -224,11 +229,28 @@ const setStem = (d: Deck, k: StemKind, mode: StemMode) => {
   const s = stemFor(d)
   if (!decks[d].track?.stems) return
   s[k] = mode
+  s.lvl = null
   const o: StemKind = k === "v" ? "d" : "v"
   if (mode === "solo" && s[o] === "solo") s[o] = "on"
   if (s.ready) applyStems(d)
   else if (stemsWanted(s)) void loadStems(d)
   syncUi()
+}
+/** Agent stem levels (0..1; omitted ones keep their level). Loads the stems
+ * if needed; the buttons show mute or solo to match. False without stems. */
+export const setStemLevels = (d: Deck, l: Partial<StemLevels>) => {
+  const s = stemFor(d)
+  if (!decks[d].track?.stems) return false
+  const c = (x: number | undefined, f: number) => (x === undefined ? f : Math.max(0, Math.min(1, x)))
+  const cur = levelsOf(s)
+  const n = { v: c(l.v, cur.v), d: c(l.d, cur.d), o: c(l.o, cur.o) }
+  s.lvl = n
+  s.v = n.o === 0 && n.v > 0 && n.d === 0 ? "solo" : n.v === 0 ? "mute" : "on"
+  s.d = n.o === 0 && n.d > 0 && n.v === 0 ? "solo" : n.d === 0 ? "mute" : "on"
+  if (s.ready) applyStems(d)
+  else void loadStems(d)
+  syncUi()
+  return true
 }
 /** Tap: mute or unmute (a soloed stem goes back to normal). */
 export const stemTap = (d: Deck, k: StemKind) => {
@@ -639,7 +661,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].sr = src.sr
   eng.double(from, to)
   pushKeyLock()
-  stem[to] = { ...stem[from] }
+  stem[to] = { ...stem[from], lvl: stem[from].lvl && { ...stem[from].lvl } }
   matchPlatter(from, to)
   applyTransport()
   syncUi()

@@ -3,6 +3,22 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "stems-and-echo-for-agents",
+      "date": "2026-12-15",
+      "version": "0.15.56",
+      "kind": "release",
+      "title": "Stems, echo and FX assign",
+      "summary": "WebMCP agents can set vocal, drum and other stem levels, echo out a deck, and time moves to the bar or phrase. A chip puts the effect on deck a, deck b or both.",
+      "changes": [
+        "Add set_stems with vocal, drum and other levels and stem state in get_state.",
+        "Add set_echo, a per-deck echo whose repeats ring on after a cut.",
+        "Add onBar timing and beat glides to the mixer tools.",
+        "Add an FX assign chip (a+b, a, b) and set_fx deck.",
+        "Let crossfade hold a blend, cut, or start on a phrase line.",
+        "Keep the beat grid steady while a deck rolls."
+      ]
+    },
+    {
       "id": "auto-gain",
       "date": "2026-12-15",
       "version": "0.15.55",

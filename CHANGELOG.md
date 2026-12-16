@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.56 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:40:00-06:00" -->
+
+### Changes
+
+- agents can mix with **stems** and echo, timed to the bar, and the effect can go on one deck or both.
+
 ## 0.15.55 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:20:00-06:00" -->
 
