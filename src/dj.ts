@@ -1368,13 +1368,17 @@ export const mixState = () => ({
   filter: { a: chanFilter.a / 100, b: chanFilter.b / 100 },
   pitchRange: { a: range("a"), b: range("b") },
   linked,
-  crossfading: xfRun ? { to: xfRun.to, bars: xfRun.bars } : null
+  // pending = waiting for wind-up / next bar; running = the fader is moving
+  crossfading: xfRun ? { to: xfRun.to, bars: xfRun.bars, phase: xfRun.phase } : null,
+  lastCrossfade: xfLast
 })
 
 const stopXfade = () => {
   if (!xfRun) return
   window.clearInterval(xfRun.timer)
-  xfRun.done({ ok: false, error: "interrupted" })
+  const r = { ok: false as const, error: "interrupted" }
+  xfLast = { ...r, to: xfRun.to, bars: xfRun.bars }
+  xfRun.done(r)
   xfRun = null
 }
 
@@ -1433,6 +1437,12 @@ const beatPhase = (d: Deck) => {
   const t = gridBeats(d)
   return t - Math.floor(t)
 }
+/** Beats from the first downbeat, and the fraction within the current beat (0..1). */
+export const beatInfo = (d: Deck) => {
+  if (!getEngine() || !trackReady(d) || !currentBpm(d)) return null
+  const beats = gridBeats(d)
+  return { beats: Math.round(beats * 1000) / 1000, phase: Math.round((beats - Math.floor(beats)) * 1000) / 1000, bar: Math.round((((beats % 4) + 4) % 4) * 1000) / 1000 }
+}
 /** Nudge deck d so its beat lines up with the other deck's, and its downbeat
  * with the other deck's when both have an analysed grid (bars line up too).
  * Returns the shift in beats. */
@@ -1451,7 +1461,8 @@ export const alignBeat = (d: Deck) => {
 }
 
 type XfadeResult = { ok: true; startedAt: number; seconds: number; beatOffset: number; released: boolean } | { ok: false; error: string }
-let xfRun: { to: Deck; bars: number; timer: number; done: (r: XfadeResult) => void } | null = null
+let xfRun: { to: Deck; bars: number; phase: "pending" | "running"; timer: number; done: (r: XfadeResult) => void } | null = null
+let xfLast: (XfadeResult & { to: Deck; bars: number }) | null = null
 
 /** Crossfade to deck "to" over a whole number of bars of the outgoing deck,
  * starting on its next bar line. The incoming deck is started (if paused) and
@@ -1465,12 +1476,22 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
     if (!eng || !trackReady(from) || !trackReady(to)) return resolve({ ok: false, error: "both decks need a loaded track" })
     if (!currentBpm(from) || !currentBpm(to)) return resolve({ ok: false, error: "both decks need a known BPM" })
     if (!isPlaying(from)) return resolve({ ok: false, error: `deck ${from} is not playing` })
+    // Mark the fade pending right away so get_state shows it during wind-up
+    // and the wait for the next bar line (not only once the fader moves).
+    const finish = (r: XfadeResult) => {
+      if (xfRun === run) xfRun = null
+      xfLast = { ...r, to, bars }
+      resolve(r)
+    }
+    const run = { to, bars, phase: "pending" as "pending" | "running", timer: 0, done: finish }
+    xfRun = run
     const startIn = () => {
       if (isPlaying(to)) return 0
       playDeck(to)
       return brakeSeconds(getBrake(to)) / 2 + 0.15 // wind up, then align
     }
     const begin = () => {
+      if (xfRun !== run) return
       alignBeat(to)
       const rate = 1 + getPitch(from)
       const bar = 4 * beatSeconds(from)
@@ -1480,11 +1501,10 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
       const x0 = xf
       const x1 = to === "b" ? 1 : 0
       let t0 = 0
-      const run = { to, bars, timer: 0, done: resolve }
-      xfRun = run
       window.setTimeout(() => {
         if (xfRun !== run) return
         alignBeat(to) // once more on the bar line: catches drift from the wind up
+        run.phase = "running"
         t0 = performance.now()
         run.timer = window.setInterval(() => {
           const k = Math.min(1, (performance.now() - t0) / (seconds * 1000))
@@ -1495,10 +1515,7 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
           let off = beatPhase(from) - beatPhase(to)
           off = Math.round((off - Math.round(off)) * 1000) / 1000
           const p0 = getPitch(to) * 100
-          if (!release || p0 === 0) {
-            xfRun = null
-            return resolve({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: false })
-          }
+          if (!release || p0 === 0) return finish({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: false })
           const t1 = performance.now()
           run.timer = window.setInterval(() => {
             const j = Math.min(1, (performance.now() - t1) / (seconds * 1000))
@@ -1506,8 +1523,7 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
             sync()
             if (j < 1) return
             window.clearInterval(run.timer)
-            xfRun = null
-            resolve({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: true })
+            finish({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: true })
           }, 60)
         }, 30)
       }, wait)

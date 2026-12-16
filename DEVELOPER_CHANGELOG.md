@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.51 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-16T00:20:00-06:00" -->
+
+- From the first Grok WebMCP agent run of "mix smoothly downstream starting from the highest bpm" on prod: the mix itself passed (feelnothing 5A → constantine 6A → bummer 5A, keys held mid-blend, flam 1 to 7 ms), but three tool gaps were real.
+- `list_tracks` description now says compatible keys share the Camelot number (same key or the relative major/minor A↔B), or differ by one with the same letter. The old wording ("share the number") was easy to read as same letter only.
+- `crossfade`: `get_state.crossfading` is set as `pending` as soon as the fade is scheduled (during wind-up and the wait for the next bar), then `running` while the fader moves. Before, it stayed null until the bar line, so a `wait: false` caller could think the schedule had failed. `lastCrossfade` keeps the most recent result (including `beatOffset`) so a `wait: false` caller can still read the offset after the fade.
+- `get_state` per deck now includes `beat` (`beats` from the first downbeat, `phase` within the beat, `bar` within the bar) so an agent can check alignment without waiting on `crossfade`.
+
 ## 0.15.50 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:30:00-06:00" -->
 

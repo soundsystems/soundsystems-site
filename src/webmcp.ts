@@ -68,13 +68,14 @@ const shiftKey = (key: string | null, pct: number) => {
 }
 const round = (v: number, n = 2) => Math.round(v * 10 ** n) / 10 ** n
 
-type Mix = ReturnType<typeof import("./dj.ts")["mixState"]>
+type Mix = ReturnType<typeof import("./dj.ts")["mixState"]> & { beat?: { a: ReturnType<typeof import("./dj.ts")["beatInfo"]>; b: ReturnType<typeof import("./dj.ts")["beatInfo"]> } }
 const deckView = (d: Deck, mix: Mix) => {
   const t = currentTrack(d)
   const bpm = currentBpm(d)
   const pitch = getPitch(d) * 100
   const info = deckInfo(d)
   const key = currentKey(d)
+  const beat = mix.beat?.[d] ?? null
   return {
     trackId: t?.id ?? null,
     title: t?.title ?? null,
@@ -89,20 +90,24 @@ const deckView = (d: Deck, mix: Mix) => {
     state: info.state,
     position: round(info.position),
     duration: info.duration === null ? null : round(info.duration),
+    beat,
     volume: mix.volume[d],
     filter: mix.filter[d]
   }
 }
 const state = async () => {
-  const m = (await dj()).mixState()
-  return { a: deckView("a", m), b: deckView("b", m), crossfader: round(m.crossfader, 3), crossfading: m.crossfading, pitchLinked: m.linked }
+  const m = await dj()
+  const mix = m.mixState()
+  const beat = { a: m.beatInfo("a"), b: m.beatInfo("b") }
+  const view = { ...mix, beat }
+  return { a: deckView("a", view), b: deckView("b", view), crossfader: round(mix.crossfader, 3), crossfading: mix.crossfading, lastCrossfade: mix.lastCrossfade, pitchLinked: mix.linked }
 }
 
 const tools: Tool[] = [
   {
     name: "list_tracks",
     description:
-      "List every track in the session with its exact BPM, beat grid (first downbeat in seconds) and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the number, or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
+      "List every track in the session with its exact BPM, beat grid (first downbeat in seconds) and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the Camelot number (same key, or the relative major/minor A↔B), or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
     inputSchema: { type: "object", properties: { analyze: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
     async execute(a) {
@@ -122,7 +127,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, volume, filter) and the crossfader (0 = deck a, 1 = deck b).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state
