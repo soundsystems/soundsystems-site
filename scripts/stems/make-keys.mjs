@@ -3,8 +3,9 @@
 // essentia (scripts/stems/analyze.py) and stores, through /api/admin, its key
 // as a Camelot code (8A = A minor, 8B = C major) and its beat grid (exact BPM
 // and first downbeat in seconds), and its loudness for the decks' auto gain
-// (EBU R128 integrated loudness and true peak, with ffmpeg). Nothing runs in
-// the browser.
+// (EBU R128 integrated loudness and true peak, with ffmpeg), and its sections
+// on the beat grid (sections.py: intro, main, hook, break, drop, outro, with
+// energy and drums/vocals from the stems). Nothing runs in the browser.
 //
 //   node scripts/stems/make-keys.mjs                 # tracks without a key or grid, print only
 //   node scripts/stems/make-keys.mjs --upload        # ... and save them on the site
@@ -31,6 +32,7 @@ const UPLOAD = flag("upload")
 const FORCE = flag("force")
 const PYTHON = process.env.KEY_PYTHON || "python3"
 const ANALYZE_PY = join(dirname(fileURLToPath(import.meta.url)), "analyze.py")
+const SECTIONS_PY = join(dirname(fileURLToPath(import.meta.url)), "sections.py")
 
 let cookie = ""
 const admin = async (action, body) => {
@@ -55,7 +57,7 @@ if (UPLOAD) {
 } else {
   tracks = (await (await fetch(SITE + "/api/playlist")).json()).tracks
 }
-const todo = tracks.filter((t) => (IDS.length ? IDS.includes(t.id) : FORCE || !t.key || !t.grid || !t.loudness))
+const todo = tracks.filter((t) => (IDS.length ? IDS.includes(t.id) : FORCE || !t.key || !t.grid || !t.loudness || !t.sections))
 console.log(todo.length + " of " + tracks.length + " tracks")
 
 // Loudness of what the decks play (both channels folded to mono, on both
@@ -86,6 +88,23 @@ for (const t of todo) {
     console.log("        grid " + g.bpm + " BPM, downbeat at " + g.offset + "s, conf " + g.conf + (g.conf < 0.7 ? " (loose, worth a check)" : "") + ", downbeat margin " + g.downbeat)
     update.key = r.camelot
     update.grid = { bpm: g.bpm, offset: g.offset, conf: g.conf }
+  }
+  // Sections on the beat grid (sections.py), with the stems when the track has them.
+  const grid = update.grid ?? t.grid
+  if (grid && (IDS.length || FORCE || !t.sections)) {
+    const wav = join(dir, t.id + ".wav")
+    if (!existsSync(wav)) execFileSync("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:a", "pcm_s16le", wav])
+    const args = [SECTIONS_PY, wav, "--bpm", String(grid.bpm), "--offset", String(grid.offset)]
+    if (t.stems?.vocals && t.stems?.drums) {
+      for (const [k, u] of [["--vocals", t.stems.vocals], ["--drums", t.stems.drums]]) {
+        const f = join(dir, k.slice(2) + ".audio")
+        if (!existsSync(f)) writeFileSync(f, Buffer.from(await (await fetch(u)).arrayBuffer()))
+        args.push(k, f)
+      }
+    }
+    const s = JSON.parse(execFileSync(PYTHON, args, { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
+    update.sections = s.sections
+    console.log("        sections " + s.sections.map((x) => x.start + "-" + x.end + " " + x.label + " " + x.energy + (x.drums === false ? " nodrums" : "") + (x.vocals ? " voc" : "")).join(" | "))
   }
   const l = measureLoudness(src)
   console.log("  " + t.id + "  loudness " + l.lufs + " LUFS, true peak " + l.peak + " dBTP  " + t.title)

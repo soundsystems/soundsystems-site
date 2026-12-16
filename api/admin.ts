@@ -35,9 +35,13 @@ type Track = {
   grid?: Grid | null
   /** Integrated loudness (EBU R128) and true peak of the mono fold the decks play (make-keys.mjs). */
   loudness?: Loudness | null
+  /** Sections on the beat grid (make-keys.mjs, sections.py). */
+  sections?: Section[] | null
   stems?: Stems | null
   addedAt: number
 }
+type Section = { start: number; end: number; label: string; db: number; energy: number; drums?: boolean; vocals?: boolean }
+const SECTION_LABELS = new Set(["intro", "main", "hook", "verse", "break", "drop", "outro"])
 type Loudness = { lufs: number; peak: number }
 type Stems = { vocals: string; drums: string }
 type Grid = { bpm: number; offset: number; conf: number }
@@ -254,6 +258,7 @@ const publicView = (t: Track) => ({
   key: t.key ?? null,
   grid: t.grid ?? null,
   loudness: t.loudness ?? null,
+  sections: t.sections ?? null,
   stems: t.stems ?? null,
   size: t.size,
   type: t.type,
@@ -448,6 +453,30 @@ export default async function handler(req: Req, res: Res) {
           if (!Number.isFinite(lufs) || lufs < -60 || lufs > 0) throw new HttpError(400, "loudness lufs must be -60 to 0")
           if (!Number.isFinite(peak) || peak < -60 || peak > 6) throw new HttpError(400, "loudness peak must be -60 to 6 dBTP")
           t.loudness = { lufs: Math.round(lufs * 10) / 10, peak: Math.round(peak * 10) / 10 }
+        }
+      }
+      if ("sections" in body) {
+        const v = body.sections as Partial<Section>[] | null
+        if (v === null) t.sections = null
+        else {
+          if (!Array.isArray(v) || v.length > 64) throw new HttpError(400, "sections must be a list of up to 64")
+          let prev = 0
+          t.sections = v.map((s) => {
+            const start = Number(s?.start)
+            const end = Number(s?.end)
+            const label = String(s?.label ?? "")
+            const db = Number(s?.db)
+            const energy = Number(s?.energy)
+            if (!Number.isInteger(start) || !Number.isInteger(end) || start < prev || end <= start || end > 2000) throw new HttpError(400, "section bars must be whole, in order, start < end")
+            if (!SECTION_LABELS.has(label)) throw new HttpError(400, "section label must be intro, main, hook, verse, break, drop or outro")
+            if (!Number.isFinite(db) || db < -80 || db > 12) throw new HttpError(400, "section db must be -80 to 12")
+            if (!Number.isFinite(energy) || energy < 0 || energy > 1) throw new HttpError(400, "section energy must be 0 to 1")
+            prev = end
+            const out: Section = { start, end, label, db: Math.round(db * 10) / 10, energy: Math.round(energy * 100) / 100 }
+            if (typeof s?.drums === "boolean") out.drums = s.drums
+            if (typeof s?.vocals === "boolean") out.vocals = s.vocals
+            return out
+          })
         }
       }
       if ("stems" in body) {
