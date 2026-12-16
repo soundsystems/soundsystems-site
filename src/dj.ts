@@ -214,7 +214,8 @@ const applyFx = () =>
   getEngine()?.setFx({
     type: fxType,
     wet: fxOn ? fxWet / 100 : 0,
-    seconds: fxSeconds(),
+    seconds: fxSecOverride ?? fxSeconds(),
+    depth: fxDepth,
     // trans and roll run in each deck, on that deck's own beat grid (track time)
     steps: {
       a: (BEATS[fxBeat].v * 60) / (currentBpm("a") || 120),
@@ -292,6 +293,7 @@ const KNOBS: Record<string, Knob> = {
     get: () => fxBeat,
     set: (v) => {
       fxBeat = Math.round(v)
+      fxSecOverride = null
       applyFx()
     },
     show: () => (fxType === "filter" && fxBeat === 0 ? "still" : BEATS[fxBeat].label),
@@ -525,10 +527,12 @@ const sync = (force = false) => {
       b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
     })
     document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
+      if (b.classList.contains("dj-rec")) return
       const d: Deck = b.dataset.deck === "b" ? "b" : "a"
       const on = b.classList.contains("dj-keylock") ? getKeyLock(d) : getSlip(d)
       b.setAttribute("aria-pressed", on ? "true" : "false")
     })
+    syncRec()
     syncStems()
     const link = root.querySelector<HTMLButtonElement>(".dj-link")
     if (link) {
@@ -1189,7 +1193,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec"
     )
     if (!btn) return
     if (btn.classList.contains("dj-mode")) {
@@ -1210,6 +1214,14 @@ export const installDj = () => {
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
     if (btn.classList.contains("dj-play")) return playDeck(getActive())
+    if (btn.classList.contains("dj-rec")) {
+      void import("./record.ts").then(async (m) => {
+        if (m.recState().recording) await m.stopRecording()
+        else await m.startRecording()
+        sync()
+      }).catch(() => {})
+      return
+    }
     if (btn.classList.contains("dj-keylock")) {
       const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
       setKeyLock(d, !getKeyLock(d))
@@ -1353,9 +1365,36 @@ export const installDj = () => {
     sync()
   })
   installStems()
+  installRec()
   applyMixer()
   sync(true)
   syncXfade()
+}
+
+const fmtRec = (s: number) => {
+  const m = Math.floor(s / 60)
+  const sec = Math.floor(s % 60)
+  return m + ":" + (sec < 10 ? "0" : "") + sec
+}
+let recWired = false
+const syncRec = () => {
+  void import("./record.ts").then((m) => {
+    const st = m.recState()
+    document.querySelectorAll<HTMLButtonElement>(".dj-rec").forEach((b) => {
+      b.setAttribute("aria-pressed", st.recording ? "true" : "false")
+      b.setAttribute("aria-label", st.recording ? "Stop recording and download" : "Record the mix")
+      b.title = st.recording ? "stop rec" : "rec"
+    })
+    document.querySelectorAll<HTMLElement>(".dj-rec-time").forEach((el) => {
+      el.hidden = !st.recording
+      if (st.recording) el.textContent = fmtRec(st.elapsed)
+    })
+  }).catch(() => {})
+}
+const installRec = () => {
+  if (recWired) return
+  recWired = true
+  void import("./record.ts").then((m) => m.onRecChange(() => syncRec())).catch(() => {})
 }
 
 // ---- agent controls (src/webmcp.ts) --------------------------------------
@@ -1406,12 +1445,84 @@ export const setFilterLevel = (d: Deck, k: number) => {
   sync()
 }
 
-/** Pitch in percent, clamped to the deck's fader range (follows the link). */
+/** Pitch in percent. Widens the deck to the +/-66 range when the value needs it,
+ * so a screw down to -44% is reachable without changing the default fine range. */
 export const setPitchPercent = (d: Deck, pct: number) => {
+  if (Math.abs(pct) > range(d) && range(d) < 66) rangeIx[d] = 1
+  if (linked && Math.abs(pct) > range(other(d)) && range(other(d)) < 66) rangeIx[other(d)] = 1
   setDeckPct(d, clampPct(d, pct))
   sync(true)
   return getPitch(d) * 100
 }
+
+/** Set the pitch fader range for a deck to 33 or 66. */
+export const setPitchRange = (d: Deck, pct: 33 | 66) => {
+  rangeIx[d] = pct === 66 ? 1 : 0
+  setPitch(d, clampPct(d, getPitch(d) * 100) / 100)
+  sync(true)
+  return range(d)
+}
+
+/** Jump a deck by N beats on its grid (negative = back). */
+export const jumpBeats = (d: Deck, beats: number) => {
+  const eng = getEngine()
+  if (!eng || !trackReady(d) || !currentBpm(d)) return false
+  const secs = beats * beatSeconds(d)
+  eng.skip(d, secs)
+  nudgePlatter(d, secs * DEG_PER_SEC_AT_1X)
+  return true
+}
+
+/** Hold or release a roll on a deck (beats: 1/32 .. 4). */
+export const setRoll = (d: Deck, on: boolean, beats = 1) => {
+  if (!on) {
+    getEngine()?.roll(d, false, 0)
+    return { on: false }
+  }
+  const i = ROLL_BEATS.findIndex((b) => Math.abs(b - beats) < 1e-9)
+  const pad = i >= 0 ? i : 5
+  getEngine()?.roll(d, true, ROLL_BEATS[pad] * beatSeconds(d))
+  return { on: true, beats: ROLL_BEATS[pad] }
+}
+
+/** Loop N bars of the current bar, heard times times, then continue forward. */
+export const loopBars = (d: Deck, bars: number, times: number, on = true) => {
+  const eng = getEngine()
+  if (!eng || !trackReady(d) || !currentBpm(d)) return { ok: false as const, error: 'deck ' + d + ' is not loaded or has no BPM' }
+  const beat = beatSeconds(d)
+  eng.loopBars(d, on, bars * 4 * beat, 4 * beat, times)
+  return { ok: true as const, bars, times, on }
+}
+
+let fxSecOverride: number | null = null
+let fxDepth = 0.5
+
+/** Master reverb / flanger for agents. mix 0..1, seconds = flanger LFO period or reverb decay. */
+export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?: number; amount?: number }) => {
+  if (opts.type === 'off') {
+    fxWet = 0
+    fxSecOverride = null
+    applyFx()
+    sync()
+    return fxState()
+  }
+  if (opts.type) fxType = opts.type
+  if (typeof opts.mix === 'number') fxWet = Math.round(Math.max(0, Math.min(1, opts.mix)) * 100)
+  if (typeof opts.seconds === 'number') fxSecOverride = opts.seconds
+  if (typeof opts.amount === 'number') fxDepth = Math.max(0, Math.min(1, opts.amount))
+  fxOn = true
+  applyFx()
+  sync()
+  return fxState()
+}
+
+export const fxState = () => ({
+  type: fxWet > 0 && fxOn ? fxType : 'off',
+  mix: fxOn ? fxWet / 100 : 0,
+  seconds: Math.round((fxSecOverride ?? fxSeconds()) * 1000) / 1000,
+  amount: fxDepth
+})
+
 
 /** Tempo match deck d to the other deck, like the sync button aimed at it. */
 export const syncTo = (d: Deck) => {

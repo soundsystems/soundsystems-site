@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.52 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T20:30:00-06:00" -->
+
+### Changes
+
+- the mixer can **record** a mix and download it.
+- the decks can **screw**: pitch reaches -44%, the same track can sit on both decks, and agents can cut, loop bars and add reverb or flanger.
+
 ## 0.15.51 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-16T00:20:00-06:00" -->
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.15.52 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T20:30:00-06:00" -->
+
+- Record a mix: a rec pill in the mixer tools row taps the master output (after the crossfader, FX and master gain) into MediaRecorder, loaded on first use. Stop downloads the file (webm/opus, or mp4 on Safari). The time readout has a fixed width so starting a take does not shift the tools.
+- WebMCP: start_recording, stop_recording, and get_state.recording / recordingElapsed.
+- Screw range: set_pitch past the current fader range widens that deck to +/-66 (the existing 33/66 button, two digits either way, no layout shift). set_pitch_range sets 33 or 66. -44% is reachable; the default stays +/-33 for fine control.
+- Same track on both decks: load_track on the other deck instant-doubles instead of refusing.
+- get_state.beatOffset is deck b beat position minus deck a, in beats, so a 1/4 or 1/2 beat chop offset can be checked. sync on the same track snaps the playheads together, so nudge after sync.
+- Chop tools: nudge (and jump_beats), set_roll, loop_bars (counted bar loop that exits forward, not slip), set_fx (reverb/flanger, mix, seconds for rate or decay, flanger amount), set_brake.
+- Key lock WSOLA grains lengthened from 60 ms to 120 ms. On Left Alone, key lock held pitch at 0.0 semitones at 0.67x and 0.56x. Pre-onset smear fell from 0.72 to 0.69 at 0.67x and from 0.74 to 0.69 at 0.56x versus the 60 ms grain, and normal rates (0.9x, 1.11x) stayed held.
+
 ## 0.15.51 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-16T00:20:00-06:00" -->
 

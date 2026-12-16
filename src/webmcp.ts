@@ -14,6 +14,8 @@ import {
   deckInfo,
   getKeyLock,
   getPitch,
+  getBrake,
+  setBrake,
   gridOffset,
   isPlaying,
   loadTrackOnDeck,
@@ -100,7 +102,10 @@ const state = async () => {
   const mix = m.mixState()
   const beat = { a: m.beatInfo("a"), b: m.beatInfo("b") }
   const view = { ...mix, beat }
-  return { a: deckView("a", view), b: deckView("b", view), crossfader: round(mix.crossfader, 3), crossfading: mix.crossfading, lastCrossfade: mix.lastCrossfade, pitchLinked: mix.linked }
+  const rec = await import("./record.ts")
+  const rs = rec.recState()
+  const beatOffset = view.beat.a && view.beat.b ? round(view.beat.b.beats - view.beat.a.beats, 3) : null
+  return { a: deckView("a", view), b: deckView("b", view), crossfader: round(mix.crossfader, 3), crossfading: mix.crossfading, lastCrossfade: mix.lastCrossfade, pitchLinked: mix.linked, beatOffset, fx: m.fxState(), recording: rs.recording, recordingElapsed: rs.recording ? Math.round(rs.elapsed * 10) / 10 : 0 }
 }
 
 const tools: Tool[] = [
@@ -134,7 +139,7 @@ const tools: Tool[] = [
   },
   {
     name: "load_track",
-    description: "Load a track onto a deck by its id and wait until it is ready. A playing deck keeps playing the new track from its start; a stopped deck is cued at the start.",
+    description: "Load a track onto a deck by its id and wait until it is ready. A playing deck keeps playing the new track from its start; a stopped deck is cued at the start. If the other deck already has that track, this deck becomes an instant double of it (same track, playhead, pitch and transport), so both decks can play the same track for offset chops.",
     inputSchema: { type: "object", properties: { deck: DECK, trackId: { type: "string" } }, required: ["deck", "trackId"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
@@ -169,7 +174,7 @@ const tools: Tool[] = [
   },
   {
     name: "set_pitch",
-    description: "Set a deck's pitch fader in percent (changes the tempo; the key moves with it only when the deck's key lock is off). Clamped to the deck's range.",
+    description: "Set a deck's pitch fader in percent (changes the tempo; the key moves with it only when the deck's key lock is off). The default range is +/-33. A value past that widens the deck to +/-66, so -44 is reachable. Returns the pitch that was set.",
     inputSchema: { type: "object", properties: { deck: DECK, percent: { type: "number", minimum: -66, maximum: 66 } }, required: ["deck", "percent"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
@@ -275,6 +280,120 @@ const tools: Tool[] = [
         return early ?? { ok: true, scheduled: true }
       }
       return run
+    }
+  },
+  {
+    name: "set_pitch_range",
+    description: "Set a deck's pitch fader range to +/-33 (fine, the default) or +/-66 (wide, reaches a screw of -33 to -44). The range button shows the same choice. No layout change.",
+    inputSchema: { type: "object", properties: { deck: DECK, range: { type: "number", enum: [33, 66] } }, required: ["deck", "range"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      if (a.range !== 33 && a.range !== 66) throw new Bad("range must be 33 or 66")
+      const m = await dj()
+      return { pitchRange: m.setPitchRange(d, a.range) }
+    }
+  },
+  {
+    name: "nudge",
+    description: "Shift a deck by a number of beats on its beat grid, fractions allowed (negative goes back). Use 0.25 or 0.5 to put one deck ahead of its double for chopped cuts, while both keep the same tempo. get_state.beatOffset is deck b's beat position minus deck a's, in beats.",
+    inputSchema: { type: "object", properties: { deck: DECK, beats: { type: "number", minimum: -64, maximum: 64 } }, required: ["deck", "beats"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const beats = num(a, "beats", -64, 64)!
+      const m = await dj()
+      if (!m.jumpBeats(d, beats)) return { error: "deck " + d + " is not loaded or has no BPM" }
+      const s = await state()
+      return { position: s[d].position, beat: s[d].beat, beatOffset: s.beatOffset }
+    }
+  },
+  {
+    name: "jump_beats",
+    description: "Jump a deck by a number of beats on its beat grid (negative jumps back). Use 0.25 or 0.5 to offset one deck from its double for chopped cuts.",
+    inputSchema: { type: "object", properties: { deck: DECK, beats: { type: "number", minimum: -64, maximum: 64 } }, required: ["deck", "beats"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const beats = num(a, "beats", -64, 64)!
+      const m = await dj()
+      if (!m.jumpBeats(d, beats)) return { error: "deck " + d + " is not loaded or has no BPM" }
+      return { position: (await state())[d].position, beat: (await state())[d].beat }
+    }
+  },
+  {
+    name: "set_roll",
+    description: "Hold or release a roll (slip loop) on a deck. beats is the loop size: 0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2 or 4. On release the deck rejoins the timeline. Use rarely, as an accent.",
+    inputSchema: { type: "object", properties: { deck: DECK, on: { type: "boolean" }, beats: { type: "number" } }, required: ["deck", "on"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      if (typeof a.on !== "boolean") throw new Bad("on must be true or false")
+      const beats = a.beats === undefined ? 1 : num(a, "beats", 0.03125, 4)!
+      return (await dj()).setRoll(d, a.on, beats)
+    }
+  },
+  {
+    name: "loop_bars",
+    description: "Clean bar loop on a deck: from the current bar, repeat bars bars (1 to 8) so that region is heard times times (2 to 8, default 2), then continue forward into what follows. Not a slip roll: the song does not skip ahead on exit. Pass on false to leave a loop early.",
+    inputSchema: { type: "object", properties: { deck: DECK, bars: { type: "integer", minimum: 1, maximum: 8 }, times: { type: "integer", minimum: 2, maximum: 8 }, on: { type: "boolean" } }, required: ["deck"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const on = a.on !== false
+      const bars = a.bars === undefined ? 1 : num(a, "bars", 1, 8)!
+      const times = a.times === undefined ? 2 : num(a, "times", 2, 8)!
+      if (!Number.isInteger(bars) || !Number.isInteger(times)) throw new Bad("bars and times must be whole numbers")
+      return (await dj()).loopBars(d, bars, times, on)
+    }
+  },
+  {
+    name: "set_fx",
+    description: "Master effect after the crossfader. type reverb or flanger, or off. mix is dry/wet 0 to 1. seconds is the flanger LFO period (rate = 1/seconds) or the reverb decay. amount is the flanger modulation depth 0 to 1 (0.5 is the default). Omit a field to leave it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["reverb", "flanger", "off"] },
+        mix: { type: "number", minimum: 0, maximum: 1 },
+        seconds: { type: "number", minimum: 0.0625, maximum: 64 },
+        amount: { type: "number", minimum: 0, maximum: 1 }
+      },
+      additionalProperties: false
+    },
+    async execute(a) {
+      const m = await dj()
+      const opts: { type?: "reverb" | "flanger" | "off"; mix?: number; seconds?: number; amount?: number } = {}
+      if (a.type !== undefined) {
+        if (a.type !== "reverb" && a.type !== "flanger" && a.type !== "off") throw new Bad("type must be reverb, flanger or off")
+        opts.type = a.type
+      }
+      if (a.mix !== undefined) opts.mix = num(a, "mix", 0, 1)!
+      if (a.seconds !== undefined) opts.seconds = num(a, "seconds", 0.0625, 64)!
+      if (a.amount !== undefined) opts.amount = num(a, "amount", 0, 1)!
+      return m.setFxAgent(opts)
+    }
+  },
+  {
+    name: "set_brake",
+    description: "Set how long a deck takes to wind down when paused, from 0 (instant) to 1 (about 3.5 s). This is the brake, not a backspin.",
+    inputSchema: { type: "object", properties: { deck: DECK, value: { type: "number", minimum: 0, maximum: 1 } }, required: ["deck", "value"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      setBrake(d, num(a, "value", 0, 1)!)
+      return { brake: getBrake(d) }
+    }
+  },
+  {
+    name: "start_recording",
+    description: "Start recording the master mix (what you hear: both decks, crossfader, filters and FX). Returns the mime type. Call stop_recording to finish and download the file.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async execute() {
+      const rec = await import("./record.ts")
+      return rec.startRecording()
+    }
+  },
+  {
+    name: "stop_recording",
+    description: "Stop the mix recording, download it, and return its mime type, byte size, duration in seconds, file name and an object URL.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async execute() {
+      const rec = await import("./record.ts")
+      return rec.stopRecording()
     }
   }
 ]

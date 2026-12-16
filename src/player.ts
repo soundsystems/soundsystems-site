@@ -546,7 +546,16 @@ export const analyzeTrack = async (t: Track) => {
 /** Put a track on a deck and wait until it is decoded. A playing deck keeps
  * playing the new track; otherwise it is cued at the start. */
 export const loadTrackOnDeck = async (id: string, d: Deck): Promise<string | null> => {
-  if (decks[other(d)].track?.id === id) return `that track is on deck ${other(d)}`
+  if (decks[other(d)].track?.id === id) {
+    // Same track on both decks (instant doubles) for offset chops.
+    if (!trackReady(other(d))) {
+      gesture()
+      await ensureLoaded(other(d))
+    }
+    if (!trackReady(other(d))) return "the track could not be loaded"
+    doubleDeck(other(d), d)
+    return null
+  }
   if (decks[d].track?.id !== id) {
     if (!upNext.some((x) => x.id === id)) return "no such track"
     loadToDeck(id, d)

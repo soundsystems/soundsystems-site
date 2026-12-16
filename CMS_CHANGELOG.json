@@ -3,6 +3,20 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "record-mix-and-screw-tools",
+      "date": "2026-12-15",
+      "version": "0.15.52",
+      "kind": "release",
+      "title": "Record a mix, and screw tools",
+      "summary": "The mixer can record and download a mix. Pitch reaches -44%, the same track can load on both decks, and WebMCP can jump, loop bars, roll and set reverb or flanger.",
+      "changes": [
+        "Add a rec pill that records the master mix and downloads it.",
+        "Let set_pitch widen the deck to +/-66 so -44% is reachable.",
+        "Allow the same track on both decks as instant doubles.",
+        "Add jump_beats, loop_bars, set_roll, set_fx, set_brake, start_recording and stop_recording."
+      ]
+    },
+    {
       "id": "agent-deck-tools",
       "date": "2026-12-15",
       "version": "0.15.51",

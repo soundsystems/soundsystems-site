@@ -45,6 +45,8 @@ class Deck extends AudioWorkletProcessor {
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
         // roll pads: hold-to-roll (pr), loop length in track seconds (pl), re-snap the loop start (rs)
         pr: false, pl: 0.25, rs: false,
+        // counted bar loop: on (bl), start (bls), length (bll), wraps left (bln)
+        bl: false, bls: 0, bll: 0, bln: 0,
         // beat grid: first downbeat in track seconds (go); beats, bars, rolls,
         // slices and the trans gate count from here
         go: 0,
@@ -104,6 +106,22 @@ class Deck extends AudioWorkletProcessor {
         one.pr = !!d.roll.on
         if (d.roll.len > 0) one.pl = Math.max(0.002, d.roll.len)
         one.rs = true
+        if (one.pr) one.bl = false
+      } else if (d.barLoop) {
+        if (!one || !one.len) return
+        if (!d.barLoop.on) {
+          one.bl = false
+        } else {
+          const bar = Math.max(0.05, d.barLoop.bar || 2) * one.sr
+          const go = one.go * one.sr
+          let ls = Math.floor((one.pos - go) / bar) * bar + go
+          if (ls < 0) ls = Math.max(0, go)
+          one.bls = ls
+          one.bll = Math.max(bar, (d.barLoop.len || 0) * one.sr)
+          one.bln = Math.max(0, (d.barLoop.times | 0) - 1)
+          one.bl = one.bln > 0
+          one.pr = false
+        }
       } else if (d.slice) {
         if (!one || !one.len) return
         one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
@@ -119,6 +137,7 @@ class Deck extends AudioWorkletProcessor {
             v.ended = false
             v.sq = -1
             v.sa = false
+            v.bl = false
           }
         }
       } else if (d.skip !== undefined) {
@@ -128,6 +147,7 @@ class Deck extends AudioWorkletProcessor {
           one.ended = false
           one.sq = -1
           one.sa = false
+          one.bl = false
         }
       } else if (d.fx) {
         for (let i = 0; i < this.nv; i++) {
@@ -203,9 +223,9 @@ class Deck extends AudioWorkletProcessor {
     return ((c3 * f + c2) * f + c1) * f + y1
   }
   // Key lock (master tempo): WSOLA time stretch straight from the buffer. Two
-  // Hann grains, 60 ms long, overlap by half; each reads at the track's own
+  // Hann grains, 120 ms long, overlap by half; each reads at the track's own
   // speed (so its own pitch) while the playhead moves at the deck's rate, and
-  // every 30 ms a new grain starts where the playhead will be at its middle,
+  // every 60 ms a new grain starts where the playhead will be at its middle,
   // nudged (up to 12 ms) to the spot that best continues the grain before it.
   // Reading the buffer directly needs no look-ahead, so there is no latency:
   // what you hear stays on the playhead (and so on the beat grid), and the
@@ -249,7 +269,7 @@ class Deck extends AudioWorkletProcessor {
     return base + best + (ref - ri)
   }
   klNext(v, p, r, step) {
-    const N = 2 * Math.round(v.sr * 0.03)
+    const N = 2 * Math.round(v.sr * 0.06)
     const H = N / 2
     if (!v.gon) {
       v.gon = true
@@ -348,6 +368,18 @@ class Deck extends AudioWorkletProcessor {
           v.tn = fade
           p = le - ((v.ls - p) % ll)
         }
+      } else if (v.bl) {
+        const le = v.bls + v.bll
+        if (p >= le) {
+          if (v.bln > 0) {
+            v.tp = p
+            v.tn = fade
+            p = v.bls + ((p - le) % v.bll)
+            v.bln--
+          } else {
+            v.bl = false
+          }
+        }
       } else if (v.loop) {
         if (p >= len) p -= len
         else if (p < 0) p += len
@@ -417,7 +449,7 @@ class Deck extends AudioWorkletProcessor {
       }
       // Key lock while the deck cruises off its own speed; scratches, brakes,
       // rolls and slices keep the plain needle sound (blended, no clicks).
-      const kwant = v.kl && !v.loop && !v.rolling && !v.sa && r > 0.5 && r < 2 && Math.abs(r - 1) > 5e-4 ? 1 : 0
+      const kwant = v.kl && !v.loop && !v.rolling && !v.bl && !v.sa && r > 0.5 && r < 2 && Math.abs(r - 1) > 5e-4 ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 0 && v.kw < 1e-3) {
         v.kw = 0
@@ -660,6 +692,8 @@ export type Engine = {
     pos: number
     /** filter: sweep the cutoff with a beat-synced LFO (period = seconds). */
     wobble: boolean
+    /** flanger modulation depth, 0..1 (0.5 is the default sweep). */
+    depth?: number
   }): void
   /** Key lock (master tempo) per deck: tempo changes keep the track's pitch. */
   setKeyLock(deck: DeckId, on: boolean): void
@@ -667,6 +701,9 @@ export type Engine = {
    * grid; the deck rejoins the running timeline (slip) on release. Call again
    * while held to change the size. */
   roll(deck: DeckId, on: boolean, seconds: number): void
+  /** Counted bar loop: repeat the bar-aligned region of seconds so it is
+   * heard times times, then continue forward out of the loop (not slip). */
+  loopBars(deck: DeckId, on: boolean, seconds: number, barSeconds: number, times: number): void
   /** Slice pad: at the next slice line (an eighth of a bar of 4 beats) jump to
    * slice `index` (0..7) of the current bar; the deck rejoins the timeline at
    * the end of the bar. beatSeconds = 60 / BPM in track time. */
@@ -684,6 +721,10 @@ export type Engine = {
   /** iOS background: send the output through a media element instead of
    * straight to the speakers (only when a stream destination was given). */
   setBackgroundRoute(on: boolean): void
+  /** Tap the master mix (post crossfader, FX and master gain) as a MediaStream
+   * for recording. Calling again returns the same stream; releaseTap disconnects it. */
+  tapMaster(): MediaStream
+  releaseTap(): void
   /** Crossfader, 0 = all A, 0.5 = both decks open, 1 = all B. */
   setXfade(x: number): void
   xfadeGains(): { a: number; b: number }
@@ -911,13 +952,16 @@ export const createEngine = async (
   }
 
   // Output: straight to the speakers, or (iOS background) through a media
-  // stream that a hidden <audio> element plays.
+  // stream that a hidden <audio> element plays. Recording taps master too
+  // (after the compressor and master gain), so what you hear is what you get.
   const direct = ctx.createGain()
   comp.connect(master).connect(direct).connect(ctx.destination)
   const bgGain = ctx.createGain()
   bgGain.gain.value = 0
   if (opts.bgDest) master.connect(bgGain).connect(opts.bgDest)
   let bgDriven = false
+  let tapDest: MediaStreamAudioDestinationNode | null = null
+  let tapUsers = 0
 
   // Synthesize one turn of record and hand it to the scratch deck.
   const loop = makeLoop()
@@ -964,6 +1008,23 @@ export const createEngine = async (
     ctx,
     setEnabled(on) {
       master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.04)
+    },
+    tapMaster() {
+      if (!tapDest) {
+        tapDest = ctx.createMediaStreamDestination()
+        master.connect(tapDest)
+      }
+      tapUsers++
+      return tapDest.stream
+    },
+    releaseTap() {
+      if (tapUsers > 0) tapUsers--
+      if (tapUsers === 0 && tapDest) {
+        try {
+          master.disconnect(tapDest)
+        } catch {}
+        tapDest = null
+      }
     },
     frame({ omega, held, driven, dt }, deck = "a") {
       if (bgDriven) {
@@ -1093,6 +1154,10 @@ export const createEngine = async (
       if (!loaded[deck]) return
       track.port.postMessage({ roll: { on, len: seconds }, voice: deck === "b" ? 1 : 0 })
     },
+    loopBars(deck, on, seconds, barSeconds, times) {
+      if (!loaded[deck]) return
+      track.port.postMessage({ barLoop: { on, len: seconds, bar: barSeconds, times }, voice: deck === "b" ? 1 : 0 })
+    },
     slice(deck, index, beatSeconds) {
       if (!loaded[deck]) return
       track.port.postMessage({ slice: { index, beat: beatSeconds }, voice: deck === "b" ? 1 : 0 })
@@ -1119,7 +1184,7 @@ export const createEngine = async (
       lp.Q.setTargetAtTime(k < 0 ? q : 0, t, 0.03)
       hp.Q.setTargetAtTime(k > 0 ? q : 0, t, 0.03)
     },
-    setFx({ type, wet, seconds, steps, pos, wobble }) {
+    setFx({ type, wet, seconds, steps, pos, wobble, depth }) {
       const t = ctx.currentTime
       const w = Math.max(0, Math.min(1, wet))
       const sec = Math.max(FX_LFO_MIN_PERIOD, Math.min(FX_LFO_MAX_PERIOD, seconds))
@@ -1147,6 +1212,7 @@ export const createEngine = async (
       ramp(fltWet.gain, type === "filter" ? wetG : 0)
       if (type === "reverb" || revRt === 0) setReverbTime(Math.max(FX_REVERB_MIN_RT60, Math.min(FX_REVERB_MAX_RT60, sec)))
       lfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
+      if (typeof depth === "number") lfoDepth.gain.setTargetAtTime(0.0044 * Math.max(0, Math.min(1, depth)), t, 0.03)
       if (type === "filter") {
         const p = Math.max(-1, Math.min(1, pos))
         const m = Math.abs(p)
@@ -1221,6 +1287,8 @@ export const createEngine = async (
       scratch.disconnect()
       track.disconnect()
       master.disconnect()
+      tapDest = null
+      tapUsers = 0
     }
   }
   return engine
