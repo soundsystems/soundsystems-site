@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "control-selection",
+      "date": "2026-12-16",
+      "version": "0.15.64",
+      "kind": "release",
+      "title": "Holds stay on the controls",
+      "summary": "Holding or dragging a deck or mixer control no longer selects text, so a roll, a fader and cue keep the gesture.",
+      "changes": [
+        "Stop text selection and the phone long-press menu on deck and mixer controls, including the cue buttons and the tempo readout in the mixer sheet.",
+        "Leave the contact email, footer links, track titles and the flip line under the disc selectable."
+      ]
+    },
+    {
       "id": "deck-a-platter-tap",
       "date": "2026-12-16",
       "version": "0.15.63",

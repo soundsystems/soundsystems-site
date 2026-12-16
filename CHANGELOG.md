@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.64 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T06:06:00+00:00" -->
+
+### Fixes
+
+- holding a deck or mixer control no longer selects text.
+
 ## 0.15.63 - 2026-12-16
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:55:12+00:00" -->
 

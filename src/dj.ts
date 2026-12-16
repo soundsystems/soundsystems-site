@@ -1186,6 +1186,22 @@ export const installDj = () => {
   installed = true
   installScope()
 
+  // Same surfaces as the selection rule in styles.css. selectstart and the
+  // long-press context menu are what iOS uses to begin a selection. Text
+  // fields are skipped. touchmove is not listened to, so the sheet's page
+  // lock (0.15.60) still decides which drags the page may take.
+  const blockSelection = (e: Event) => {
+    const t = e.target
+    if (!(t instanceof Element)) return
+    if (t.closest("textarea, select, [contenteditable=''], [contenteditable='true']")) return
+    const field = t.closest("input")
+    if (field instanceof HTMLInputElement && field.type !== "range") return
+    if (!t.closest(".dj, .dj-tempo, .cd-controls, .cd-scene")) return
+    e.preventDefault()
+  }
+  document.addEventListener("selectstart", blockSelection)
+  document.addEventListener("contextmenu", blockSelection)
+
   // Pitch fader keys move in 0.1% steps (1% with PageUp/PageDown), not in
   // fader-position steps.
   document.addEventListener("keydown", (e) => {
