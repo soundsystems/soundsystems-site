@@ -13,6 +13,7 @@
 
 import { isWorked, matchPlatter, onPlatterWork, setTransport, type Deck } from "./cd-drag.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
+import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
 import {
   getEngine,
   isSoundOn,
@@ -54,13 +55,15 @@ type DeckState = {
   /** Decoded length and rate of the loaded track (stems are fitted to it). */
   len: number
   sr: number
+  /** A few windows of the track, to line the stems up with it. */
+  probe: StemProbe | null
 }
 
 const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
 
 const DECKS = ["a", "b"] as const
 const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
-const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false, len: 0, sr: 0 })
+const mk = (): DeckState => ({ track: null, loadedId: null, mode: "idle", loading: false, failed: false, seq: 0, started: false, len: 0, sr: 0, probe: null })
 const decks: Record<Deck, DeckState> = { a: mk(), b: mk() }
 let upNext: Track[] = []
 let active: Deck = "a" // last touched deck: Space, the skip buttons and the media keys go here
@@ -179,12 +182,6 @@ const resample = (a: Int16Array, from: number, to: number) => {
   }
   return out
 }
-const fitTo = (a: Int16Array, n: number) => {
-  if (a.length === n) return a
-  const out = new Int16Array(n)
-  out.set(a.subarray(0, n))
-  return out
-}
 const loadStems = async (d: Deck) => {
   const st = decks[d]
   const t = st.track
@@ -195,24 +192,33 @@ const loadStems = async (d: Deck) => {
   s.loading = true
   syncUi()
   try {
-    const [v, dr] = await Promise.all(
-      [t.stems.vocals, t.stems.drums].map(async (u) => {
-        // one retry: a flaky phone connection or a decoder hiccup shouldn't
-        // leave the stem buttons dead
-        for (let tries = 0; ; tries++) {
-          try {
-            const r = await fetch(u)
-            if (!r.ok) throw new Error(String(r.status))
-            const out = await decode(await r.arrayBuffer(), eng.ctx)
-            return resample(out.pcm, out.sr, st.sr)
-          } catch (e) {
-            if (tries > 0) throw e
-          }
+    // Both download at once, but decode one after the other: two decodes at
+    // a time is where phones fall over (memory, or a decoder that bails).
+    const files = [t.stems.vocals, t.stems.drums].map(async (u) => {
+      const r = await fetch(u)
+      if (!r.ok) throw new Error(String(r.status))
+      return r.arrayBuffer()
+    })
+    for (const f of files) f.catch(() => {})
+    const pcm: Int16Array[] = []
+    for (const [i, f] of files.entries()) {
+      // one retry: a flaky phone connection or a decoder hiccup shouldn't
+      // leave the stem buttons dead
+      for (let tries = 0; ; tries++) {
+        try {
+          const data = tries ? await (await fetch(i ? t.stems.drums : t.stems.vocals)).arrayBuffer() : await f
+          const out = await decode(data, eng.ctx)
+          pcm.push(resample(out.pcm, out.sr, st.sr))
+          break
+        } catch (e) {
+          if (tries > 0) throw e
         }
-      })
-    )
+      }
+    }
+    const [v, dr] = pcm as [Int16Array, Int16Array]
     if (seq !== st.seq || stem[d] !== s) return
-    eng.loadStems(d, fitTo(v, st.len), fitTo(dr, st.len))
+    const lag = stemLag(st.probe, v, dr, st.sr)
+    eng.loadStems(d, fitStem(v, st.len, lag), fitStem(dr, st.len, lag))
     s.ready = true
     applyStems(d)
   } catch {
@@ -449,12 +455,15 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     if (seq !== st.seq) return false
     st.len = pcm.length
     st.sr = sr
+    st.probe = takeProbe(pcm, sr)
     eng.setTrackGain(d, trackGainDb(t))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     pushKeyLock()
+    // Loaded before the stems check: a stem tapped while the track was still
+    // decoding (or before the first play) loads now instead of never.
+    st.loadedId = t.id
     stemsReloaded(d)
     eng.onTrackEnded(onEnded)
-    st.loadedId = t.id
     // Cued: a loaded deck that isn't playing stands still (an unloaded one
     // keeps the slow idle spin, which would otherwise creep the playhead).
     if (st.mode === "idle") {
@@ -662,9 +671,12 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   pitch[to] = pitch[from]
   decks[to].len = src.len
   decks[to].sr = src.sr
+  decks[to].probe = src.probe
   eng.double(from, to)
   pushKeyLock()
-  stem[to] = { ...stem[from], lvl: stem[from].lvl && { ...stem[from].lvl } }
+  // The engine copies the stems it has; ones still loading load again here.
+  stem[to] = { ...stem[from], loading: false, lvl: stem[from].lvl && { ...stem[from].lvl } }
+  if (!stem[to].ready && stemsWanted(stem[to])) void loadStems(to)
   matchPlatter(from, to)
   applyTransport()
   syncUi()
