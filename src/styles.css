@@ -2910,6 +2910,22 @@ button:focus:not(:focus-visible),
     opacity: 1;
     transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
+
+  /* The page behind the sheet does not scroll. is-scroll-locked stays on
+     through the slide closed (dj.ts). Nothing here changes overflow or
+     position, so the scrollbar and the scroll offset stay put. */
+  html.is-scroll-locked,
+  html.is-scroll-locked body {
+    overscroll-behavior: none;
+  }
+
+  html.is-scroll-locked .mixer-backdrop {
+    touch-action: none;
+  }
+
+  html.is-scroll-locked .mixer {
+    overscroll-behavior: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) and (max-width: 63.999rem) {

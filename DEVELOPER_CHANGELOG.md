@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.60 - 2026-12-16
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T05:17:17+00:00" -->
+
+- Phone mixer sheet. It opens with `dialog.show()` (non-modal), so the document scrolled underneath: a drag on the dimmed page, a wheel, a scrolling key, or a drag on the sheet once it had nowhere left to scroll, including the iOS rubber-band chaining into the page. `overflow: hidden` on the document would drop the scroll offset and, where a scrollbar takes space, widen the page. `position: fixed` on the body would become the containing block for the fixed sheet, the backdrop and the floating crossfader, so they would jump by the scroll offset. Neither is used. While the dialog is open, and while it slides closed, touch, wheel and scrolling keys are cancelled unless the sheet's own scroller can take them. Faders, knobs, the pull-to-close handle and the pads are left alone, since they already use `touch-action: none` and a cancelled touch would swallow the gesture. `overscroll-behavior: none` is set on the root and the sheet for that time. The scroll position is never moved and the scrollbar stays, so nothing shifts. The lock comes off when the dialog closes, or when the layout becomes the inline mixer. The playlist dialog is a modal (`showModal()`, plus `overflow: hidden` on `html`), a different mechanism. Open, it already keeps the page still, so it was left as it is.
+
 ## 0.15.59 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:00:00-06:00" -->
 

@@ -711,9 +711,9 @@ const syncXfade = () => {
 
 // ---- mixer drawer ---------------------------------------------------------
 // On phones the mixer is a non-modal bottom sheet (the decks and the
-// crossfader on the page stay usable while it is open). On wide screens
-// (>= 64rem) the same element is shown inline between the decks, always open,
-// and the mixer button is hidden.
+// crossfader on the page stay usable while it is open). The page behind it
+// does not scroll. On wide screens (>= 64rem) the same element is shown
+// inline between the decks, always open, and the mixer button is hidden.
 const wideMixer = window.matchMedia("(min-width: 64rem)")
 let mixerOpener: HTMLElement | null = null
 
@@ -961,6 +961,139 @@ const xfSnapHome = () => {
   tpT.find()?.classList.remove("is-tp-dock")
 }
 
+// ---- keep the page still while the phone sheet is open -------------------
+// show() does not make the dialog modal, so the document scrolls underneath:
+// a drag on the dimmed page, a wheel, a scrolling key, or a drag on the sheet
+// once it has nowhere left to scroll. That includes the iOS rubber-band, which
+// then chains into the page. Two common locks are wrong here. overflow:hidden
+// on the document drops the scroll offset and, where a scrollbar takes space,
+// widens the page. position:fixed on the body becomes the containing block for
+// the fixed sheet, the backdrop and the floating crossfader, so they jump by
+// the scroll offset. Neither is used. The document is left where it is, and
+// the gestures that would move it are cancelled. The sheet's own scroller
+// still moves when its content overflows. Faders, knobs and the crossfader
+// are left alone: they already use touch-action: none, and a cancelled touch
+// would freeze a native range. The lock stays up through the slide closed
+// and comes off when the dialog actually closes, or when the layout becomes
+// the inline mixer.
+let sheetLocksPage = false
+let pageLocked = false
+let lockX = 0
+let lockY = 0
+let touchY = 0
+
+const SCROLL_KEYS = new Set([" ", "Spacebar", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
+
+const canTakeScroll = (el: HTMLElement, deltaY: number) => {
+  if (deltaY === 0) return false
+  const max = el.scrollHeight - el.clientHeight
+  if (max <= 1) return false
+  if (deltaY > 0) return el.scrollTop < max - 0.5
+  return el.scrollTop > 0.5
+}
+
+// A touch on these is their own gesture (a fader, a knob, the pull-to-close
+// handle, a pad hold). They already set touch-action: none, so the page does
+// not scroll from them, and cancelling the touch would swallow the gesture.
+const touchOwned = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .mixer-grab, .dj-pad, .dj-pads")
+
+const wheelOwned = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob")
+
+const onLockTouchStart = (e: TouchEvent) => {
+  touchY = e.touches[0]?.clientY ?? 0
+}
+
+const onLockTouchMove = (e: TouchEvent) => {
+  if (!pageLocked || e.touches.length !== 1) return
+  const y = e.touches[0]?.clientY ?? touchY
+  const deltaY = touchY - y
+  touchY = y
+  if (touchOwned(e.target)) return
+  const scroller = e.target instanceof Element ? e.target.closest<HTMLElement>(".mixer") : null
+  if (scroller && canTakeScroll(scroller, deltaY)) return
+  if (e.cancelable) e.preventDefault()
+}
+
+const onLockWheel = (e: WheelEvent) => {
+  if (!pageLocked || e.ctrlKey || e.metaKey) return
+  if (wheelOwned(e.target)) return
+  const scroller = e.target instanceof Element ? e.target.closest<HTMLElement>(".mixer") : null
+  if (scroller && canTakeScroll(scroller, e.deltaY)) return
+  e.preventDefault()
+}
+
+// How far a scrolling key should move the sheet. The page never takes it.
+const keyStep = (key: string, el: HTMLElement) => {
+  const page = Math.max(48, el.clientHeight - 24)
+  if (key === "ArrowDown") return 48
+  if (key === "ArrowUp") return -48
+  if (key === "PageDown") return page
+  if (key === "PageUp") return -page
+  if (key === "End") return el.scrollHeight
+  if (key === "Home") return -el.scrollHeight
+  return 0
+}
+
+const onLockKey = (e: KeyboardEvent) => {
+  if (!pageLocked || e.metaKey || e.ctrlKey || e.altKey || !SCROLL_KEYS.has(e.key)) return
+  const t = e.target
+  // Native fields use these keys themselves.
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return
+  if (t instanceof HTMLElement && t.isContentEditable) return
+  // Space plays or pauses, or activates a button. It should not scroll the sheet.
+  if (e.key === " " || e.key === "Spacebar") {
+    if (t instanceof Element && t.closest("button, a[href], summary, [role='button']")) return
+    e.preventDefault()
+    return
+  }
+  // Knobs handle their own arrows.
+  if (t instanceof Element && t.closest(".dj-knob")) return
+  const scroller = t instanceof Element ? t.closest<HTMLElement>(".mixer") : null
+  const step = scroller ? keyStep(e.key, scroller) : 0
+  if (scroller && step && canTakeScroll(scroller, step)) scroller.scrollTop += step
+  e.preventDefault()
+}
+
+// Anything that still moves the document (a fling, a focus scroll) goes back.
+const onLockScroll = () => {
+  if (!pageLocked) return
+  if (window.scrollX !== lockX || window.scrollY !== lockY) window.scrollTo(lockX, lockY)
+}
+
+const engagePageLock = () => {
+  if (pageLocked) return
+  pageLocked = true
+  lockX = window.scrollX
+  lockY = window.scrollY
+  document.documentElement.classList.add("is-scroll-locked")
+  // touchstart is non-passive so the following touchmove stays cancelable on iOS.
+  document.addEventListener("touchstart", onLockTouchStart, { passive: false, capture: true })
+  document.addEventListener("touchmove", onLockTouchMove, { passive: false, capture: true })
+  document.addEventListener("wheel", onLockWheel, { passive: false, capture: true })
+  document.addEventListener("keydown", onLockKey)
+  window.addEventListener("scroll", onLockScroll)
+  window.scrollTo(lockX, lockY)
+}
+
+const releasePageLock = () => {
+  if (!pageLocked) return
+  pageLocked = false
+  document.documentElement.classList.remove("is-scroll-locked")
+  document.removeEventListener("touchstart", onLockTouchStart, true)
+  document.removeEventListener("touchmove", onLockTouchMove, true)
+  document.removeEventListener("wheel", onLockWheel, true)
+  document.removeEventListener("keydown", onLockKey)
+  window.removeEventListener("scroll", onLockScroll)
+}
+
+const syncPageLock = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  if (sheetLocksPage && dlg?.open && !wideMixer.matches) engagePageLock()
+  else releasePageLock()
+}
+
 export const openMixer = (from?: HTMLElement | null) => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
   if (!dlg || wideMixer.matches) return
@@ -972,14 +1105,23 @@ export const openMixer = (from?: HTMLElement | null) => {
       dlg.style.translate = ""
       dlg.classList.add("is-sheet-in")
       xfToSheet(dlg)
+      sheetLocksPage = true
+      syncPageLock()
     }
     return
   }
   mixerOpener = from ?? (document.activeElement as HTMLElement | null)
   sync(true)
   dlg.classList.remove("is-sheet-in")
-  dlg.show() // non-modal: the page isn't inert
+  // show() focuses the dialog and can scroll it into view. Put the page back
+  // before the lock remembers the position.
+  const x = window.scrollX
+  const y = window.scrollY
+  dlg.show() // non-modal: the page isn't inert, so the lock below holds it still
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y)
   document.documentElement.classList.add("mixer-open")
+  sheetLocksPage = true
+  syncPageLock()
   slideSheetIn(dlg)
   dlg.querySelector<HTMLElement>(".mixer")?.focus({ preventScroll: true })
 }
@@ -1025,6 +1167,7 @@ const applyWide = () => {
   }
   syncMixerButton()
   if (wideMixer.matches) xfSnapHome()
+  syncPageLock()
 }
 
 // ---- FX on/off: tap latches, hold (> 250 ms) is momentary ------------------
@@ -1331,6 +1474,9 @@ export const installDj = () => {
     syncMixerButton()
     if (mixerOpener?.isConnected && !wideMixer.matches) mixerOpener.focus({ preventScroll: true })
     mixerOpener = null
+    // After focus, so a scroll-into-view on the opener is put back first.
+    sheetLocksPage = false
+    syncPageLock()
   })
   wideMixer.addEventListener("change", applyWide)
   applyWide()
