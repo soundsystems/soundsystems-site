@@ -3,6 +3,22 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "smoother-decks",
+      "date": "2026-12-15",
+      "version": "0.15.53",
+      "kind": "release",
+      "title": "Smoother decks",
+      "summary": "Pitch moves without crackles or stutter, stems load more reliably, and a master limiter keeps mixes from clipping.",
+      "changes": [
+        "Make pitch changes a quick glide that no longer adds surface noise.",
+        "Make the key lock search cheap so the audio thread never spikes.",
+        "Hand key lock back to the plain signal at 0% with nothing to cancel.",
+        "Stop forced layouts on fader drags.",
+        "Resample and retry stems instead of dropping them.",
+        "Add a zero-latency soft clip limiter on the master and the recorder."
+      ]
+    },
+    {
       "id": "record-mix-and-screw-tools",
       "date": "2026-12-15",
       "version": "0.15.52",

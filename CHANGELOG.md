@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.53 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:10:00-06:00" -->
+
+### Changes
+
+- the decks are smoother: pitch moves without crackles or stutter, stems load more reliably, and the master never clips.
+
 ## 0.15.52 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T20:30:00-06:00" -->
 

@@ -17,6 +17,9 @@ const SAMPLE_WINDOW = 100 // ms of recent movement used for release velocity
 const IDLE_VELOCITY = 360 / 50 // deg/s
 // How fast the velocity eases back to the idle speed after a fling.
 const RETURN_RATE = 1.1 // 1/s
+// A pitch change while the deck cruises: the motor follows the fader within
+// about 60 ms, and it is not "worked" (no surface noise, no slip divert).
+const PITCH_GLIDE_RATE = 17 // 1/s
 
 type Sample = { t: number; a: number }
 // Optional transport override (the player): the speed the platter eases
@@ -32,6 +35,7 @@ type Platter = {
   transport: Transport | null
   dragging: boolean
   worked: boolean
+  glide: boolean
   moved: boolean
   pointerId: number | null
   scene: HTMLElement | null
@@ -48,6 +52,7 @@ const mkPlatter = (): Platter => ({
   transport: null,
   dragging: false,
   worked: false,
+  glide: false,
   moved: false,
   pointerId: null,
   scene: null,
@@ -269,7 +274,12 @@ const skipStep = (now: number) => {
 }
 
 export const setTransport = (t: Transport | null, deck: Deck = "a") => {
-  platters[deck].transport = t
+  const p = platters[deck]
+  const prev = p.transport
+  if (t && prev && t.velocity > 0 && prev.velocity > 0) {
+    if (t.velocity !== prev.velocity && !p.dragging && Math.abs(p.velocity - prev.velocity) < 4) p.glide = true
+  } else p.glide = false
+  p.transport = t
 }
 
 const idleVelocity = (p: Platter) => {
@@ -341,15 +351,18 @@ const step = (deck: Deck, now: number, dt: number) => {
     } else {
       const target = idleVelocity(p)
       const diff = target - p.velocity
-      let dv = diff * (1 - Math.exp(-(p.transport?.rate ?? RETURN_RATE) * dt))
+      let dv = diff * (1 - Math.exp(-(p.glide ? PITCH_GLIDE_RATE : (p.transport?.rate ?? RETURN_RATE)) * dt))
       if (p.transport?.decel) {
         const lin = Math.sign(diff) * Math.min(Math.abs(diff), p.transport.decel * dt)
         if (Math.abs(lin) > Math.abs(dv)) dv = lin
       }
       p.velocity += dv
-      if (Math.abs(p.velocity - target) < 0.05) p.velocity = target
+      if (Math.abs(p.velocity - target) < 0.05) {
+        p.velocity = target
+        p.glide = false
+      }
       if (!reducedMotion()) p.angle += p.velocity * dt
-      driven = Math.abs(p.velocity - target) > 4
+      driven = !p.glide && Math.abs(p.velocity - target) > 4
       if (p.worked !== driven) {
         p.worked = driven
         workListeners.forEach((fn) => fn())
@@ -420,6 +433,7 @@ const onDown = (e: PointerEvent) => {
   p.scene = target
   p.pointerId = e.pointerId
   p.dragging = true
+  p.glide = false
   workListeners.forEach((fn) => fn())
   p.moved = false
   suppressClick = false

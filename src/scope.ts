@@ -22,12 +22,40 @@ const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-
 
 const canvases = (): HTMLCanvasElement[] => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-scope")]
 
+// Laid-out size and colour per canvas, kept current by a ResizeObserver:
+// reading clientWidth or computed style in the drawing frame would force a
+// layout every frame (costly on phones while a fader moves).
+type Box = { w: number; h: number; color: string }
+const boxes = new WeakMap<HTMLCanvasElement, Box>()
+let ro: ResizeObserver | null = null
+const boxOf = (c: HTMLCanvasElement): Box => {
+  let b = boxes.get(c)
+  if (!b || !ro) {
+    b = { w: c.clientWidth, h: c.clientHeight, color: b?.color || getComputedStyle(c).color || "#8a8a8a" }
+    boxes.set(c, b)
+    if (typeof ResizeObserver === "function") {
+      ro ||= new ResizeObserver((entries) => {
+        for (const e of entries) {
+          const box = boxes.get(e.target as HTMLCanvasElement)
+          const s = e.contentBoxSize?.[0]
+          if (!box) continue
+          box.w = s ? s.inlineSize : e.contentRect.width
+          box.h = s ? s.blockSize : e.contentRect.height
+        }
+      })
+      ro.observe(c)
+    }
+  }
+  return b
+}
+
 const fit = (c: HTMLCanvasElement) => {
   const dpr = Math.min(window.devicePixelRatio || 1, 3)
   // The scopes are bigger while the readout is docked in the mixer sheet, so
   // follow the canvas's laid-out size (the default size before layout).
-  const w = Math.round((c.clientWidth || CSS_W) * dpr)
-  const h = Math.round((c.clientHeight || CSS_H) * dpr)
+  const b = boxOf(c)
+  const w = Math.round((b.w || CSS_W) * dpr)
+  const h = Math.round((b.h || CSS_H) * dpr)
   if (c.width !== w || c.height !== h) {
     c.width = w
     c.height = h
@@ -43,7 +71,7 @@ const drawLine = (c: HTMLCanvasElement, data: Uint8Array | null) => {
   const h = c.height
   ctx.clearRect(0, 0, w, h)
   ctx.lineWidth = Math.max(1, dpr)
-  ctx.strokeStyle = getComputedStyle(c).color || "#8a8a8a"
+  ctx.strokeStyle = boxOf(c).color
   ctx.lineJoin = "round"
   ctx.beginPath()
   const mid = h / 2

@@ -644,6 +644,16 @@ const toggleRange = (d: Deck) => {
   setPitch(d, clampPct(d, getPitch(d) * 100) / 100)
 }
 
+// A fader drag fires input faster than frames: redraw the readouts once a frame.
+let syncRaf = 0
+const syncSoon = () => {
+  if (syncRaf) return
+  syncRaf = requestAnimationFrame(() => {
+    syncRaf = 0
+    sync()
+  })
+}
+
 const onPitchInput = (input: HTMLInputElement) => {
   const d: Deck = input.dataset.deck === "b" ? "b" : "a"
   let x = Number(input.value)
@@ -651,8 +661,8 @@ const onPitchInput = (input: HTMLInputElement) => {
   const pct = posToPct(d, x)
   if (pct === 0 && input.value !== "0") input.value = "0"
   setDeckPct(d, pct)
-  setTarget(d)
-  sync()
+  if (getActive() !== d) setActive(d)
+  syncSoon()
 }
 
 const onVolInput = (input: HTMLInputElement) => {
