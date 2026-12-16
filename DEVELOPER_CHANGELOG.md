@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.58 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
+
+- Section cues per track, for agents. `scripts/stems/sections.py` finds them offline on the track's beat grid: every 2 bars gets its loudness and, from the vocal and drum stems, whether drums and vocals are there. A block is quiet (more than 16 dB under the track's loud level, the 90th percentile of 2-bar loudness), drumless (drums more than 13 dB under their loud level) or full. Runs of one kind are sections; a lone full block between others is folded in, a lone drumless or quiet block is kept as a short break. Labels: intro (the start until the drums and the main level are in), break (quiet or drumless), drop (full again after a break), hook (a full section clearly louder than the rest, only when there is contrast), main, outro (the tail once it drops away for good). Each section has start and end bar (end exclusive), label, dB from the loud level, energy 0 to 1, and drums/vocals present.
+- Stored like keys, grids and loudness: `make-keys.mjs` now also computes sections (tracks that lack them are included) and saves them with `update { id, sections }` through /api/admin, which validates them; /api/playlist serves them. New uploads get sections the same way keys do, the next time make-keys runs. All 8 tracks were analysed and saved.
+- WebMCP: `list_tracks` returns `sections` compactly as [startBar, endBar, label, energy, flags], flags d/D drums in/out and v/V vocals in/out. `get_state` per deck adds `sections`: the current bar, the section it is in, and the next section with `inBars` until it. No UI change.
+
 ## 0.15.57 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

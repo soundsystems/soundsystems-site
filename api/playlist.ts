@@ -15,6 +15,7 @@ type Track = {
   key?: string | null
   grid?: { bpm: number; offset: number; conf?: number } | null
   loudness?: { lufs: number; peak: number } | null
+  sections?: unknown[] | null
   stems?: { vocals: string; drums: string } | null
 }
 
@@ -48,6 +49,7 @@ export default async function handler(_req: IncomingMessage, res: Res) {
         t.loudness && Number.isFinite(t.loudness.lufs) && Number.isFinite(t.loudness.peak)
           ? { lufs: t.loudness.lufs, peak: t.loudness.peak }
           : null,
+      sections: Array.isArray(t.sections) ? t.sections : null,
       key: typeof t.key === "string" && /^(?:[1-9]|1[0-2])[AB]$/.test(t.key) ? t.key : null,
       stems:
         t.stems && typeof t.stems.vocals === "string" && typeof t.stems.drums === "string"

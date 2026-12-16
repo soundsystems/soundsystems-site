@@ -128,6 +128,27 @@ const shiftKey = (key: string | null, pct: number) => {
 }
 const round = (v: number, n = 2) => Math.round(v * 10 ** n) / 10 ** n
 
+type Section = NonNullable<NonNullable<ReturnType<typeof currentTrack>>["sections"]>[number]
+const sectionsOf = (t: ReturnType<typeof currentTrack>) => (Array.isArray(t?.sections) && t.sections.length ? t.sections : null)
+// Compact for list_tracks: [startBar, endBar, label, energy, flags] with flags
+// d/D drums in/out and v/V vocals in/out (left out when unknown).
+const compactSections = (list: Section[]) =>
+  list.map((s) => [s.start, s.end, s.label, s.energy, (s.drums === undefined ? "" : s.drums ? "d" : "D") + (s.vocals === undefined ? "" : s.vocals ? "v" : "V")])
+const sectionView = (d: Deck, beat: { beats: number } | null) => {
+  const list = sectionsOf(currentTrack(d))
+  if (!list) return null
+  const bar = beat ? beat.beats / 4 : 0
+  let i = list.findIndex((s) => bar < s.end)
+  if (i < 0) i = list.length - 1
+  const cur = list[i]
+  const next = list[i + 1] ?? null
+  return {
+    bar: round(Math.max(0, bar), 2),
+    section: { ...cur },
+    next: next ? { ...next, inBars: round(Math.max(0, next.start - bar), 2) } : null
+  }
+}
+
 type Mix = ReturnType<typeof import("./dj.ts")["mixState"]> & { beat?: { a: ReturnType<typeof import("./dj.ts")["beatInfo"]>; b: ReturnType<typeof import("./dj.ts")["beatInfo"]> } }
 const deckView = (d: Deck, mix: Mix) => {
   const t = currentTrack(d)
@@ -155,7 +176,8 @@ const deckView = (d: Deck, mix: Mix) => {
     filter: mix.filter[d],
     gainDb: deckGainDb(d),
     stems: stemsOut(d),
-    echo: { ...echo[d] }
+    echo: { ...echo[d] },
+    sections: sectionView(d, beat)
   }
 }
 const state = async () => {
@@ -173,7 +195,7 @@ const tools: Tool[] = [
   {
     name: "list_tracks",
     description:
-      "List every track in the session with its exact BPM, beat grid (first downbeat in seconds) and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the Camelot number (same key, or the relative major/minor A↔B), or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
+      "List every track in the session with its exact BPM, beat grid (first downbeat in seconds) and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the Camelot number (same key, or the relative major/minor A↔B), or differ by one with the same letter). Also sections: [startBar, endBar, label, energy 0-1, flags] on the beat grid; labels intro, main, hook, break (quiet or drumless), drop (back after a break), outro; flags d/D = drums in/out, v/V = vocals in/out. Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
     inputSchema: { type: "object", properties: { analyze: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
     async execute(a) {
@@ -185,7 +207,7 @@ const tools: Tool[] = [
         tracks: list.map((t) => {
           const len = trackLength(t)
           const bpm = trackBpm(t)
-          return { id: t.id, title: t.title, bpm: bpm === null ? null : round(bpm, 3), gridOffset: t.grid ? t.grid.offset : null, key: t.key ?? null, duration: len === null ? null : round(len), deck: onDeck(t.id) }
+          return { id: t.id, title: t.title, bpm: bpm === null ? null : round(bpm, 3), gridOffset: t.grid ? t.grid.offset : null, key: t.key ?? null, duration: len === null ? null : round(len), deck: onDeck(t.id), sections: sectionsOf(t) ? compactSections(sectionsOf(t)!) : null }
         })
       }
     }
@@ -193,7 +215,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems, sections: the current bar, the section it is in and the next section with bars until it), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state

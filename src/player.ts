@@ -35,9 +35,12 @@ export type Track = {
   grid?: { bpm: number; offset: number; conf?: number } | null
   /** Integrated loudness (LUFS) and true peak (dBTP) of what the deck plays (scripts/stems/make-keys.mjs). */
   loudness?: { lufs: number; peak: number } | null
+  /** Sections on the beat grid (scripts/stems/sections.py): bars [start, end), label, dB from the track's loud level, energy 0..1, drums/vocals present. */
+  sections?: Section[] | null
   /** Pre-separated vocals and drums (scripts/stems), same timeline as url. */
   stems?: { vocals: string; drums: string } | null
 }
+export type Section = { start: number; end: number; label: string; db: number; energy: number; drums?: boolean; vocals?: boolean }
 type Mode = "idle" | "playing" | "paused"
 type DeckState = {
   track: Track | null

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.58 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
+
+### Changes
+
+- agents can see each track's **sections**: intro, breaks, drops and outro.
+
 ## 0.15.57 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "section-cues",
+      "date": "2026-12-15",
+      "version": "0.15.58",
+      "kind": "release",
+      "title": "Section cues for agents",
+      "summary": "Each track has sections on its beat grid (intro, main, break, drop, outro), and WebMCP agents can read them.",
+      "changes": [
+        "Analyse sections offline on the beat grid with the stems.",
+        "Store sections through /api/admin and serve them in /api/playlist.",
+        "Show sections in list_tracks and the current and next section in get_state."
+      ]
+    },
+    {
       "id": "hq-recordings",
       "date": "2026-12-15",
       "version": "0.15.57",
