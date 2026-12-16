@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.54 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
+
+- Phone mixer sheet: the docked tempo readout (a/b BPM, key and each deck's scope line) is 120px wide between the knob columns, but its rows asked for about 142px (fixed 3.75rem scopes), so the scope lines ran out of the box into the right-hand knobs, the top one touching the knob ring and the bottom one stopping short of it. Docked rows are now capped to the slot (less 0.5rem), and the scope takes what is left, up to 3.75rem (about 30px at 320 to 430px wide). Checked at 320, 360, 390 and 430px: both lines end the same distance before the knobs. Wide screens and the readout on the page are unchanged, with no layout shift.
+
 ## 0.15.53 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:10:00-06:00" -->
 

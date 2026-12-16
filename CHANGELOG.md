@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.54 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
+
+### Changes
+
+- the tempo readout fits the phone mixer cleanly.
+
 ## 0.15.53 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:10:00-06:00" -->
 

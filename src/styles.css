@@ -3744,12 +3744,18 @@ html.has-mini footer {
   row-gap: 0.3rem;
 }
 
+/* Docked between the knob columns: the scope takes what is left of the row
+   (up to 3.75rem, with a little air either side), so the line never runs
+   into the knobs. */
 .dj-tempo.is-tp-dock .dj-tempo-row {
   grid-column: 1;
+  grid-template-columns: 0.6rem 2.2rem 1.4rem minmax(0, 3.75rem);
+  width: calc(100% - 0.5rem);
+  max-width: 9.75rem;
 }
 
 .dj-tempo.is-tp-dock .dj-scope {
-  width: 3.75rem;
+  width: 100%;
   height: 1.25rem;
 }
 
