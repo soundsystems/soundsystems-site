@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.59 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:00:00-06:00" -->
+
+### Fixes
+
+- **stems** work properly on phones.
+
 ## 0.15.58 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
 

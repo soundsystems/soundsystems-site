@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.59 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T23:00:00-06:00" -->
+
+- Stems on phones (iOS). A stem tapped before the first play, or while a new track was still decoding, never loaded: `loadDeck` ran the stems check before marking the track loaded, so `loadStems` bailed and the button sat dim on mute with the full mix still playing, and the next tap just turned it back on. The track is now marked loaded first, so a pending stem loads as soon as the track is in. Slow phone decodes made this the common case on iOS.
+- Stems line up with the mix to the sample. The engine plays mix - vocals - drums to mute, so a decoder that starts the stems a few samples off the mix (MP3 priming, resampling) leaves a phasey double instead of a mute. `src/stem-align.ts` keeps three 1.5 s windows of the track at load (at 30, 50 and 70%), cross-correlates vocals + drums against them when the stems arrive (a coarse pass at 1/4 rate over +/-100 ms, then every sample) and shifts the stems by the lag the windows agree on (0 when they don't). About 35 ms per load; on all 8 tracks it recovers test shifts from 7 to 2100 samples exactly.
+- Stem files download together but decode one at a time, so a phone isn't running two decodes at once; the retry refetches.
+- Instant doubles no longer copy a deck's in-flight stem load (which left the copy stuck loading); stems still loading load again on the double.
+
 ## 0.15.58 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
 

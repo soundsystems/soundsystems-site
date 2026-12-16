@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "phone-stems",
+      "date": "2026-12-15",
+      "version": "0.15.59",
+      "kind": "release",
+      "title": "Stems on phones",
+      "summary": "Stem buttons respond on phones, and muting a stem no longer leaves a phasey double.",
+      "changes": [
+        "Load a stem tapped before play or while a track is still decoding.",
+        "Line the stems up with the mix to the sample when they load.",
+        "Decode the two stem files one at a time."
+      ]
+    },
+    {
       "id": "section-cues",
       "date": "2026-12-15",
       "version": "0.15.58",
