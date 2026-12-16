@@ -5,6 +5,7 @@
 // functions the controls use (player.ts, dj.ts), so the UI follows along.
 
 import type { Deck } from "./cd-drag.ts"
+import { getEngine } from "./sound.ts"
 import {
   deckGainDb,
   allTracks,
@@ -23,6 +24,8 @@ import {
   playDeck,
   playlistReady,
   setKeyLock,
+  setStemLevels,
+  stemView,
   trackBpm,
   trackLength
 } from "./player.ts"
@@ -56,6 +59,60 @@ const DECK = { type: "string", enum: ["a", "b"], description: "Deck a (top recor
 const deckOnly = { type: "object", properties: { deck: DECK }, required: ["deck"], additionalProperties: false }
 
 const dj = () => import("./dj.ts").then((m) => (m.installDj(), m))
+
+// Timing shared by the mixer tools: onBar waits for a deck's next bar line
+// (or N-bar phrase line), beats glides a value there over that many beats.
+const ON_BAR = { description: "Wait for the deck's next bar line before acting: true, or 2, 4, 8 or 16 for the next line of that many bars." }
+const BEATS = { type: "number", minimum: 0, maximum: 64, description: "Glide to the new value over this many beats instead of at once." }
+const onBarArg = (a: Args) => {
+  const v = a.onBar
+  if (v === undefined || v === false) return 0
+  if (v === true) return 1
+  if (v === 2 || v === 4 || v === 8 || v === 16) return v
+  throw new Bad("onBar must be true, 2, 4, 8 or 16")
+}
+const waitBar = async (d: Deck, every: number) => {
+  if (!every) return
+  const m = await dj()
+  const sleep = (sec: number) => new Promise((r) => setTimeout(r, sec * 1000))
+  const s = m.secondsToBar(d, every)
+  if (s) await sleep(s)
+  // the timer can fire a little early against the audio clock: top up
+  const left = m.secondsToBar(d, 1)
+  if (left !== null && left < 0.12) await sleep(left + 0.005)
+}
+const echo: Record<Deck, { mix: number; beats: number; feedback: number }> = { a: { mix: 0, beats: 0.75, feedback: 0.5 }, b: { mix: 0, beats: 0.75, feedback: 0.5 } }
+const ramps = new Map<string, number>()
+/** Glide from..to over ms (30 ms steps), replacing any glide on the same key. */
+const glide = (key: string, from: number, to: number, ms: number, set: (v: number) => void) => {
+  window.clearInterval(ramps.get(key))
+  ramps.delete(key)
+  if (ms <= 0 || from === to) return set(to)
+  const t0 = performance.now()
+  const id = window.setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / ms)
+    set(from + (to - from) * k)
+    if (k < 1) return
+    window.clearInterval(id)
+    ramps.delete(key)
+  }, 30)
+  ramps.set(key, id)
+}
+const glideMs = async (d: Deck, a: Args) => {
+  const beats = num(a, "beats", 0, 64, true)
+  return beats ? beats * (await dj()).beatWallSeconds(d) * 1000 : 0
+}
+const level = (a: Args, key: string) => {
+  const v = a[key]
+  if (v === undefined) return undefined
+  if (v === true || v === "on") return 1
+  if (v === false || v === "off") return 0
+  return num(a, key, 0, 1)
+}
+const stemsOut = (d: Deck) => {
+  const v = stemView(d)
+  return { available: v.has, ready: v.ready, loading: v.loading, vocals: round(v.levels.v), drums: round(v.levels.d), other: round(v.levels.o) }
+}
 
 const waitPlaylist = async () => {
   for (let i = 0; i < 100 && !playlistReady(); i++) await new Promise((r) => setTimeout(r, 100))
@@ -96,7 +153,9 @@ const deckView = (d: Deck, mix: Mix) => {
     beat,
     volume: mix.volume[d],
     filter: mix.filter[d],
-    gainDb: deckGainDb(d)
+    gainDb: deckGainDb(d),
+    stems: stemsOut(d),
+    echo: { ...echo[d] }
   }
 }
 const state = async () => {
@@ -134,7 +193,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state
@@ -166,10 +225,11 @@ const tools: Tool[] = [
   },
   {
     name: "pause",
-    description: "Stop a deck (with the turntable wind down).",
-    inputSchema: deckOnly,
+    description: "Stop a deck (with the turntable wind down; set_brake sets how long).",
+    inputSchema: { type: "object", properties: { deck: DECK, onBar: ON_BAR }, required: ["deck"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
+      await waitBar(d, onBarArg(a))
       if (isPlaying(d)) playDeck(d)
       return { ok: true }
     }
@@ -233,31 +293,79 @@ const tools: Tool[] = [
     }
   },
   {
-    name: "set_volume",
-    description: "Set a deck's channel fader, 0 (silent) to 1 (full).",
-    inputSchema: { type: "object", properties: { deck: DECK, level: { type: "number", minimum: 0, maximum: 1 } }, required: ["deck", "level"], additionalProperties: false },
+    name: "set_stems",
+    description:
+      "Set a deck's stem levels, each 0 to 1 (or on/off): vocals, drums, and other (everything else: bass, keys, melody). Omitted ones stay. Changes are click free. The first call loads the stems (a second or two); get_state shows deck.stems.available and the levels. Drums only: vocals 0, other 0. Instrumental: vocals 0.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        deck: DECK,
+        vocals: { type: ["number", "boolean"], minimum: 0, maximum: 1 },
+        drums: { type: ["number", "boolean"], minimum: 0, maximum: 1 },
+        other: { type: ["number", "boolean"], minimum: 0, maximum: 1 },
+        beats: BEATS,
+        onBar: ON_BAR
+      },
+      required: ["deck"],
+      additionalProperties: false
+    },
     async execute(a) {
       const d = deckArg(a)
-      ;(await dj()).setVolumeLevel(d, num(a, "level", 0, 1)!)
-      return { ok: true }
+      const want = { v: level(a, "vocals"), d: level(a, "drums"), o: level(a, "other") }
+      if (!currentTrack(d)) return { error: "deck " + d + " has no track" }
+      if (!stemView(d).has) return { error: "this track has no stems" }
+      const every = onBarArg(a)
+      const ms = await glideMs(d, a)
+      const from = stemView(d).levels
+      setStemLevels(d, {})
+      for (let i = 0; i < 150 && !stemView(d).ready; i++) await new Promise((r) => setTimeout(r, 100))
+      if (!stemView(d).ready) return { error: "stems failed to load", stems: stemsOut(d) }
+      await waitBar(d, every)
+      const to = { v: want.v ?? from.v, d: want.d ?? from.d, o: want.o ?? from.o }
+      glide("stem-" + d, 0, 1, ms, (k) => setStemLevels(d, { v: from.v + (to.v - from.v) * k, d: from.d + (to.d - from.d) * k, o: from.o + (to.o - from.o) * k }))
+      return { ok: true, seconds: round(ms / 1000), stems: stemsOut(d) }
+    }
+  },
+  {
+    name: "set_volume",
+    description: "Set a deck's channel fader, 0 (silent) to 1 (full).",
+    inputSchema: { type: "object", properties: { deck: DECK, level: { type: "number", minimum: 0, maximum: 1 }, beats: BEATS, onBar: ON_BAR }, required: ["deck", "level"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const to = num(a, "level", 0, 1)!
+      const every = onBarArg(a)
+      const m = await dj()
+      const ms = await glideMs(d, a)
+      await waitBar(d, every)
+      glide("vol-" + d, m.mixState().volume[d], to, ms, (v) => m.setVolumeLevel(d, v))
+      return { ok: true, seconds: round(ms / 1000) }
     }
   },
   {
     name: "set_filter",
-    description: "Set a deck's filter knob: -1 low-pass (cuts highs), 0 off, 1 high-pass (cuts lows). The decks have no 3-band EQ; use this to thin out a track in a blend.",
-    inputSchema: { type: "object", properties: { deck: DECK, value: { type: "number", minimum: -1, maximum: 1 } }, required: ["deck", "value"], additionalProperties: false },
+    description: "Set a deck's filter knob: -1 low-pass (cuts highs), 0 off, 1 high-pass (cuts lows). The decks have no 3-band EQ; a high-pass around 0.5 to 0.7 takes the bass out for a bass swap. Use beats for a sweep.",
+    inputSchema: { type: "object", properties: { deck: DECK, value: { type: "number", minimum: -1, maximum: 1 }, beats: BEATS, onBar: ON_BAR }, required: ["deck", "value"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
-      ;(await dj()).setFilterLevel(d, num(a, "value", -1, 1)!)
-      return { ok: true }
+      const to = num(a, "value", -1, 1)!
+      const every = onBarArg(a)
+      const m = await dj()
+      const ms = await glideMs(d, a)
+      await waitBar(d, every)
+      glide("flt-" + d, m.mixState().filter[d], to, ms, (v) => m.setFilterLevel(d, v))
+      return { ok: true, seconds: round(ms / 1000) }
     }
   },
   {
     name: "set_crossfader",
-    description: "Move the crossfader at once: 0 is only deck a, 0.5 both, 1 only deck b.",
-    inputSchema: { type: "object", properties: { position: { type: "number", minimum: 0, maximum: 1 } }, required: ["position"], additionalProperties: false },
+    description: "Move the crossfader at once: 0 is only deck a, 0.5 both, 1 only deck b. onBar times the cut to the bar line of the deck heard most now.",
+    inputSchema: { type: "object", properties: { position: { type: "number", minimum: 0, maximum: 1 }, onBar: ON_BAR }, required: ["position"], additionalProperties: false },
     async execute(a) {
-      ;(await dj()).setCrossfader(num(a, "position", 0, 1)!)
+      const x = num(a, "position", 0, 1)!
+      const every = onBarArg(a)
+      const m = await dj()
+      await waitBar(m.mixState().crossfader <= 0.5 ? "a" : "b", every)
+      m.setCrossfader(x)
       return { ok: true }
     }
   },
@@ -267,16 +375,24 @@ const tools: Tool[] = [
       "Blend to a deck over a number of bars (4 beats each) of the deck that is playing now. Starts the target deck if it is stopped, lines its beat up with the playing deck, and starts the fade on the next bar line. Sync the target first so the tempos match. With release, the target's pitch then glides back to 0 over the same time, so it ends at its own tempo and key. With wait false it returns as soon as the fade is scheduled.",
     inputSchema: {
       type: "object",
-      properties: { to: DECK, bars: { type: "integer", minimum: 1, maximum: 64 }, release: { type: "boolean" }, wait: { type: "boolean" } },
+      properties: {
+        to: DECK,
+        bars: { type: "integer", minimum: 0, maximum: 64, description: "0 cuts on the line." },
+        release: { type: "boolean" },
+        wait: { type: "boolean" },
+        position: { type: "number", minimum: 0, maximum: 1, description: "Where the fader stops (default all the way to the target). 0.5 brings the target in under the playing deck and holds both." },
+        onBar: { description: "Start on the next line of 2, 4, 8 or 16 bars (a phrase) instead of the next bar. A stopped target then comes in from its cue point on that line." }
+      },
       required: ["to", "bars"],
       additionalProperties: false
     },
     async execute(a) {
       const to = deckArg(a, "to")
-      const bars = num(a, "bars", 1, 64)!
+      const bars = num(a, "bars", 0, 64)!
       if (!Number.isInteger(bars)) throw new Bad("bars must be a whole number")
       const m = await dj()
-      const run = m.autoCrossfade(to, bars, a.release === true)
+      const every = onBarArg(a)
+      const run = m.autoCrossfade(to, bars, a.release === true, num(a, "position", 0, 1, true), every)
       if (a.wait === false) {
         const early = await Promise.race([run, new Promise((r) => setTimeout(() => r(null), 50))])
         return early ?? { ok: true, scheduled: true }
@@ -323,43 +439,53 @@ const tools: Tool[] = [
   {
     name: "set_roll",
     description: "Hold or release a roll (slip loop) on a deck. beats is the loop size: 0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2 or 4. On release the deck rejoins the timeline. Use rarely, as an accent.",
-    inputSchema: { type: "object", properties: { deck: DECK, on: { type: "boolean" }, beats: { type: "number" } }, required: ["deck", "on"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { deck: DECK, on: { type: "boolean" }, beats: { type: "number" }, onBar: ON_BAR }, required: ["deck", "on"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
       if (typeof a.on !== "boolean") throw new Bad("on must be true or false")
       const beats = a.beats === undefined ? 1 : num(a, "beats", 0.03125, 4)!
+      const every = onBarArg(a)
+      await waitBar(d, every)
       return (await dj()).setRoll(d, a.on, beats)
     }
   },
   {
     name: "loop_bars",
     description: "Clean bar loop on a deck: from the current bar, repeat bars bars (1 to 8) so that region is heard times times (2 to 8, default 2), then continue forward into what follows. Not a slip roll: the song does not skip ahead on exit. Pass on false to leave a loop early.",
-    inputSchema: { type: "object", properties: { deck: DECK, bars: { type: "integer", minimum: 1, maximum: 8 }, times: { type: "integer", minimum: 2, maximum: 8 }, on: { type: "boolean" } }, required: ["deck"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { deck: DECK, bars: { type: "integer", minimum: 1, maximum: 8 }, times: { type: "integer", minimum: 2, maximum: 8 }, on: { type: "boolean" }, onBar: ON_BAR }, required: ["deck"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
       const on = a.on !== false
       const bars = a.bars === undefined ? 1 : num(a, "bars", 1, 8)!
       const times = a.times === undefined ? 2 : num(a, "times", 2, 8)!
       if (!Number.isInteger(bars) || !Number.isInteger(times)) throw new Bad("bars and times must be whole numbers")
+      await waitBar(d, onBarArg(a))
       return (await dj()).loopBars(d, bars, times, on)
     }
   },
   {
     name: "set_fx",
-    description: "Master effect after the crossfader. type reverb or flanger, or off. mix is dry/wet 0 to 1. seconds is the flanger LFO period (rate = 1/seconds) or the reverb decay. amount is the flanger modulation depth 0 to 1 (0.5 is the default). Omit a field to leave it.",
+    description: "Effect after the crossfader, on both decks or one (deck). type reverb or flanger, or off. mix is dry/wet 0 to 1. seconds is the flanger LFO period (rate = 1/seconds) or the reverb decay. amount is the flanger modulation depth 0 to 1 (0.5 is the default). Omit a field to leave it.",
     inputSchema: {
       type: "object",
       properties: {
         type: { type: "string", enum: ["reverb", "flanger", "off"] },
         mix: { type: "number", minimum: 0, maximum: 1 },
         seconds: { type: "number", minimum: 0.0625, maximum: 64 },
-        amount: { type: "number", minimum: 0, maximum: 1 }
+        amount: { type: "number", minimum: 0, maximum: 1 },
+        deck: { type: "string", enum: ["a", "b", "both"], description: "Which decks the effect is on (default both). Stays until changed." },
+        onBar: ON_BAR
       },
       additionalProperties: false
     },
     async execute(a) {
       const m = await dj()
-      const opts: { type?: "reverb" | "flanger" | "off"; mix?: number; seconds?: number; amount?: number } = {}
+      const every = onBarArg(a)
+      const opts: { type?: "reverb" | "flanger" | "off"; mix?: number; seconds?: number; amount?: number; deck?: "a" | "b" | "both" } = {}
+      if (a.deck !== undefined) {
+        if (a.deck !== "a" && a.deck !== "b" && a.deck !== "both") throw new Bad('deck must be "a", "b" or "both"')
+        opts.deck = a.deck
+      }
       if (a.type !== undefined) {
         if (a.type !== "reverb" && a.type !== "flanger" && a.type !== "off") throw new Bad("type must be reverb, flanger or off")
         opts.type = a.type
@@ -367,7 +493,33 @@ const tools: Tool[] = [
       if (a.mix !== undefined) opts.mix = num(a, "mix", 0, 1)!
       if (a.seconds !== undefined) opts.seconds = num(a, "seconds", 0.0625, 64)!
       if (a.amount !== undefined) opts.amount = num(a, "amount", 0, 1)!
+      await waitBar(m.mixState().crossfader <= 0.5 ? "a" : "b", every)
       return m.setFxAgent(opts)
+    }
+  },
+  {
+    name: "set_echo",
+    description:
+      "Echo on one deck, sent after its channel fader and heard after the crossfader, so the repeats ring on when you cut that deck (echo out). mix 0 (off) to 1, beats is the delay time (0.5 or 0.75 suit most tracks), feedback 0 to 0.9 is how long it repeats. The repeats carry no bass.",
+    inputSchema: {
+      type: "object",
+      properties: { deck: DECK, mix: { type: "number", minimum: 0, maximum: 1 }, beats: { type: "number", minimum: 0.125, maximum: 4 }, feedback: { type: "number", minimum: 0, maximum: 0.9 }, onBar: ON_BAR },
+      required: ["deck", "mix"],
+      additionalProperties: false
+    },
+    async execute(a) {
+      const d = deckArg(a)
+      const e = echo[d]
+      e.mix = num(a, "mix", 0, 1)!
+      if (a.beats !== undefined) e.beats = num(a, "beats", 0.125, 4)!
+      if (a.feedback !== undefined) e.feedback = num(a, "feedback", 0, 0.9)!
+      const every = onBarArg(a)
+      const m = await dj()
+      await waitBar(d, every)
+      const eng = getEngine()
+      if (!eng) return { error: "sound is off" }
+      eng.setEcho(d, { send: e.mix, seconds: e.beats * m.beatWallSeconds(d), feedback: e.feedback })
+      return { echo: { ...e } }
     }
   },
   {

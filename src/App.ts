@@ -608,7 +608,20 @@ const MixerDrawer = (h: H) =>
                         title: type
                       })
                       .children(short)
-                  )
+                  ),
+                  h.button
+                    .attrs({
+                      type: "button",
+                      class: "dj-fx-deck font-mono",
+                      "data-deck": "both",
+                      "aria-label": "Effect on decks A and B. Tap for A",
+                      title: "fx deck: a+b, a, b"
+                    })
+                    .children(
+                      h.span.class("dj-fx-deck-both").children("a+b"),
+                      h.span.class("dj-fx-deck-a").children("a"),
+                      h.span.class("dj-fx-deck-b").children("b")
+                    )
                 ),
               h.div.class("mixer-fx-row").children(
                 Knob(h, "wet", "Effect dry/wet", "0%"),

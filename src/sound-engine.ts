@@ -160,7 +160,7 @@ class Deck extends AudioWorkletProcessor {
         for (let i = 0; i < this.nv; i++) {
           const v = this.v[i]
           v.fk = d.fx.kind
-          v.fon = !!d.fx.on
+          v.fon = !!d.fx.on && (!d.fx.voices || !!d.fx.voices[i])
           v.fd = Math.max(0, Math.min(1, d.fx.depth))
           v.fl = Math.max(0.002, d.fx.steps[i] || d.fx.steps[0] || 0.5)
         }
@@ -526,7 +526,7 @@ class Deck extends AudioWorkletProcessor {
       this.render(v, vi, target, L, R)
     }
     if (any && ++this.blocks % 8 === 0) {
-      this.port.postMessage({ t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)) })
+      this.port.postMessage({ t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)), r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : 0)) })
     }
     return true
   }
@@ -725,6 +725,9 @@ export type Engine = {
   loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array): void
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
   setStemGains(deck: DeckId, g: { m: number; v: number; d: number }): void
+  /** Per-deck echo, sent after the channel fader and returned after the
+   * crossfader, so its tail rings on when the deck is cut. send 0 = off. */
+  setEcho(deck: DeckId, e: { send: number; seconds: number; feedback: number }): void
   unloadTrack(deck: DeckId): void
   /** Seek one deck. */
   seekTrack(seconds: number, deck: DeckId): void
@@ -749,6 +752,8 @@ export type Engine = {
     wobble: boolean
     /** flanger modulation depth, 0..1 (0.5 is the default sweep). */
     depth?: number
+    /** Which decks the effect is on (both when omitted). */
+    decks?: { a: boolean; b: boolean }
   }): void
   /** Key lock (master tempo) per deck: tempo changes keep the track's pitch. */
   setKeyLock(deck: DeckId, on: boolean): void
@@ -791,6 +796,9 @@ export type Engine = {
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
+  /** Where the deck will be on its timeline: trackTime, or during a roll the
+   * hidden playhead it rejoins on release. */
+  timelineTime(deck?: DeckId): number
   trackDuration(deck?: DeckId): number
   destroy(): void
 }
@@ -877,9 +885,36 @@ export const createEngine = async (
   const master = ctx.createGain()
   master.gain.value = 0
   scratchGain.connect(lowpass)
-  gainA.connect(lowpass)
-  gainB.connect(lowpass)
+  // FX assign: each deck goes into the FX bus (lowpass -> dry/wet below) or,
+  // when it is not assigned, around it through its own copy of the lowpass.
+  const lowpassBy = ctx.createBiquadFilter()
+  lowpassBy.type = "lowpass"
+  lowpassBy.Q.value = 0.4
+  lowpassBy.connect(comp)
+  const fxRoute = { a: { fx: ctx.createGain(), by: ctx.createGain() }, b: { fx: ctx.createGain(), by: ctx.createGain() } }
+  for (const [d, g] of [["a", gainA], ["b", gainB]] as const) {
+    fxRoute[d].by.gain.value = 0
+    g.connect(fxRoute[d].fx).connect(lowpass)
+    g.connect(fxRoute[d].by).connect(lowpassBy)
+  }
   noiseGain.connect(comp)
+  // Per-deck echo: vol -> send -> delay <-> (high-pass -> feedback), out after
+  // the crossfader. The high-pass keeps the repeats free of kick and bass.
+  const echo = Object.fromEntries(
+    (["a", "b"] as const).map((d) => {
+      const send = ctx.createGain()
+      send.gain.value = 0
+      const delay = ctx.createDelay(4)
+      const hp = ctx.createBiquadFilter()
+      hp.type = "highpass"
+      hp.frequency.value = 250
+      const fb = ctx.createGain()
+      fb.gain.value = 0
+      strips[d].vol.connect(send).connect(delay).connect(hp).connect(fb).connect(delay)
+      hp.connect(lowpass)
+      return [d, { send, delay, fb }]
+    })
+  ) as Record<DeckId, { send: GainNode; delay: DelayNode; fb: GainNode }>
 
   // ---- Master FX (after the crossfader, so on both decks) ----------------
   // lowpass -> dry ----------------------------------------------> comp
@@ -1040,12 +1075,15 @@ export const createEngine = async (
   const loaded = { a: false, b: false }
   const trackLen = { a: 0, b: 0 }
   const pos = { a: 0, b: 0 }
+  const rollAhead = { a: 0, b: 0 } // a roll's hidden playhead, ahead of pos
   let endedCb: ((deck: DeckId) => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number[]; ended?: boolean; voice?: number }
+    const d = e.data as { t?: number[]; r?: number[]; ended?: boolean; voice?: number }
     if (d.t) {
       pos.a = d.t[0] ?? 0
       pos.b = d.t[1] ?? 0
+      rollAhead.a = d.r?.[0] ?? 0
+      rollAhead.b = d.r?.[1] ?? 0
     }
     if (d.ended) endedCb?.(d.voice === 1 ? "b" : "a")
   }
@@ -1147,6 +1185,7 @@ export const createEngine = async (
       const lpTarget = 2500 + Math.min(1, bright / 2.2) * 8500
       lpS += (lpTarget - lpS) * k
       lowpass.frequency.value = any ? Math.max(lpS, 6000) : lpS
+      lowpassBy.frequency.value = lowpass.frequency.value
       noiseFilter.frequency.value = 1500 + Math.min(1, work / 3) * 4500
     },
     blip() {
@@ -1174,6 +1213,13 @@ export const createEngine = async (
     },
     loadStems(deck, v, d) {
       track.port.postMessage({ stems: { v, d }, voice: deck === "b" ? 1 : 0 }, [v.buffer, d.buffer])
+    },
+    setEcho(deck, e) {
+      const t = ctx.currentTime
+      const x = echo[deck]
+      x.send.gain.setTargetAtTime(Math.max(0, Math.min(1, e.send)), t, 0.01)
+      x.delay.delayTime.setTargetAtTime(Math.max(0.01, Math.min(4, e.seconds)), t, 0.02)
+      x.fb.gain.setTargetAtTime(Math.max(0, Math.min(0.9, e.feedback)), t, 0.01)
     },
     setStemGains(deck, g) {
       track.port.postMessage({ stemGain: g, voice: deck === "b" ? 1 : 0 })
@@ -1255,8 +1301,13 @@ export const createEngine = async (
       lp.Q.setTargetAtTime(k < 0 ? q : 0, t, 0.03)
       hp.Q.setTargetAtTime(k > 0 ? q : 0, t, 0.03)
     },
-    setFx({ type, wet, seconds, steps, pos, wobble, depth }) {
+    setFx({ type, wet, seconds, steps, pos, wobble, depth, decks }) {
       const t = ctx.currentTime
+      for (const d of ["a", "b"] as const) {
+        const on = decks ? decks[d] : true
+        fxRoute[d].fx.gain.setTargetAtTime(on ? 1 : 0, t, 0.01)
+        fxRoute[d].by.gain.setTargetAtTime(on ? 0 : 1, t, 0.01)
+      }
       const w = Math.max(0, Math.min(1, wet))
       const sec = Math.max(FX_LFO_MIN_PERIOD, Math.min(FX_LFO_MAX_PERIOD, seconds))
       fxType = type
@@ -1313,7 +1364,7 @@ export const createEngine = async (
         fltLfo.frequency.setTargetAtTime(1 / sec, t, 0.05)
       }
       track.port.postMessage({
-        fx: { kind: type === "trans" ? 1 : type === "roll" ? 2 : 0, on: w > 0, depth: w, steps: [steps.a, steps.b] }
+        fx: { kind: type === "trans" ? 1 : type === "roll" ? 2 : 0, on: w > 0, depth: w, steps: [steps.a, steps.b], voices: decks ? [decks.a, decks.b] : null }
       })
       // Disconnect idle branches once their gain has faded (saves CPU; at
       // wet 0 the path is exactly the dry one).
@@ -1346,6 +1397,7 @@ export const createEngine = async (
       endedCb = cb
     },
     trackTime: (deck = "a") => pos[deck],
+    timelineTime: (deck = "a") => pos[deck] + rollAhead[deck],
     trackDuration: (deck = "a") => trackLen[deck],
     destroy() {
       try {
