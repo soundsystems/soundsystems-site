@@ -3139,15 +3139,75 @@ button:focus:not(:focus-visible),
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  min-width: 5.6rem;
+  min-width: 7.8rem;
+}
+
+.dj-rec-slot {
+  position: relative;
+  display: block;
+  width: 4.6rem;
+  height: 32px;
 }
 
 .dj-rec-time {
-  width: 2.4rem;
+  position: absolute;
+  top: 0;
+  left: 0;
+  line-height: 32px;
   color: #8a8a8a;
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+}
+
+/* After a take: wav (full quality) or small (compressed), in the time's slot. */
+.dj-rec-pick {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dj-rec-pick[hidden] {
+  display: none;
+}
+
+.dj-rec-save {
+  height: 32px;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #bdbdbd;
+  font: inherit;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dj-rec-save:hover {
+  color: #fff;
+}
+
+.dj-rec-save:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dj-rec-pick {
+    animation: dj-rec-pick-in 0.18s ease-out;
+  }
+}
+
+@keyframes dj-rec-pick-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .dj-rec[aria-pressed="true"] {

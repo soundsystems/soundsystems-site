@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.57 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
+
+### Changes
+
+- recordings can be saved as **wav** (full quality) or **small** (compressed).
+
 ## 0.15.56 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:40:00-06:00" -->
 

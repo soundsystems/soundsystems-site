@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "hq-recordings",
+      "date": "2026-12-15",
+      "version": "0.15.57",
+      "kind": "release",
+      "title": "Full quality recordings",
+      "summary": "Mix recordings can be saved as a full quality wav or the small compressed file.",
+      "changes": [
+        "Capture the raw master PCM while recording, after the limiter.",
+        "Offer wav (16-bit, full quality) or small (compressed) when a recording stops.",
+        "Let stop_recording pick wav or small, defaulting to small."
+      ]
+    },
+    {
       "id": "stems-and-echo-for-agents",
       "date": "2026-12-15",
       "version": "0.15.56",
