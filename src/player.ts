@@ -488,6 +488,57 @@ export const loadToDeck = (id: string, d: Deck) => {
   afterAssign(d)
 }
 
+// ---- agent access (src/webmcp.ts) -----------------------------------------
+
+/** Every track in the session: deck A, deck B, then up next. */
+export const allTracks = (): Track[] => {
+  const out: Track[] = []
+  for (const t of [decks.a.track, decks.b.track, ...upNext]) if (t && !out.some((x) => x.id === t.id)) out.push(t)
+  return out
+}
+export const playlistReady = () => playlistSettled
+/** BPM of any track: the manual one, else the detected one if it was analysed. */
+export const trackBpm = (t: Track): number | null => (typeof t.bpm === "number" && t.bpm > 0 ? t.bpm : (detected.get(t.url) ?? null))
+const lengths = new Map<string, number>()
+export const trackLength = (t: Track): number | null => lengths.get(t.url) ?? null
+
+/** Decode a track off the decks to learn its BPM (when not set) and length. */
+export const analyzeTrack = async (t: Track) => {
+  if (trackBpm(t) && lengths.has(t.url)) return
+  const res = await fetch(t.url)
+  if (!res.ok) throw new Error(String(res.status))
+  const { pcm, sr } = await decode(await res.arrayBuffer(), new OfflineAudioContext(1, 1, DECODE_RATE))
+  lengths.set(t.url, pcm.length / sr)
+  await analyse(t, pcm, sr)
+}
+
+/** Put a track on a deck and wait until it is decoded. A playing deck keeps
+ * playing the new track; otherwise it is cued at the start. */
+export const loadTrackOnDeck = async (id: string, d: Deck): Promise<string | null> => {
+  if (decks[other(d)].track?.id === id) return `that track is on deck ${other(d)}`
+  if (decks[d].track?.id !== id) {
+    if (!upNext.some((x) => x.id === id)) return "no such track"
+    loadToDeck(id, d)
+  }
+  gesture() // the engine needs an audio context, like a tap on play
+  const ok = await ensureLoaded(d)
+  return ok && decks[d].track?.id === id ? null : "the track could not be loaded"
+}
+
+/** Where a deck is: transport, playhead and length in track seconds. */
+export const deckInfo = (d: Deck) => {
+  const st = decks[d]
+  const eng = getEngine()
+  const ready = trackReady(d)
+  if (st.track && ready && eng) lengths.set(st.track.url, eng.trackDuration(d))
+  return {
+    state: st.loading ? "loading" : st.mode === "playing" ? "playing" : st.started ? "paused" : "cued",
+    ready,
+    position: ready && eng ? eng.trackTime(d) : 0,
+    duration: ready && eng ? eng.trackDuration(d) : null
+  }
+}
+
 /** Instant doubles: copy deck `from` (track, position, speed, pitch and
  * transport) onto deck `to`, locked together from this moment. */
 export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
@@ -1423,6 +1474,8 @@ const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
 export const installPlayer = () => {
   // Text rolls load after first paint, so the first change already has them.
   window.setTimeout(() => void loadRoll(), 2000)
+  // WebMCP: browser agents can drive the decks. Nothing loads without it.
+  if ("modelContext" in document) void import("./webmcp.ts").then((m) => m.installWebMcp()).catch(() => {})
   setKeepRunning(anyPlaying)
   installMediaSession()
   document.addEventListener("visibilitychange", driveHidden)

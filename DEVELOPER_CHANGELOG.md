@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.48 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
+
+- WebMCP: `src/webmcp.ts` (new) registers twelve tools with `document.modelContext.registerTool({ name, description, inputSchema, execute, annotations })` (`navigator.modelContext` is deprecated since Chromium 150 and not used). `player.ts` imports it only when `"modelContext" in document`, so visitors without WebMCP download nothing; it is a lazy chunk and calls `waitForToolsUntil` when present (Chrome 160+). Verified on Chrome 157 with `--enable-features=WebMCP` through `getTools()` / `executeTool()`.
+- Tools: `list_tracks` (id, title, BPM, Camelot key, length, deck; `analyze` decodes tracks whose BPM or length is not known yet), `get_state` (both decks: track, BPM, tempo after pitch, pitch, key and `keyNow` = the key heard after the pitch change, transport, playhead, length, volume, filter; crossfader), `load_track`, `play`, `pause`, `set_pitch`, `sync`, `cue` (seconds or beat), `set_volume`, `set_filter`, `set_crossfader`, `crossfade` (to, bars, release, wait). Inputs are validated in `execute` and errors come back as `{ error }`. There is no 3-band EQ in the engine, so there is no `set_eq`; `set_filter` drives the channel filter knob.
+- `dj.ts`: agent controls over the mixer's own state, so the UI follows (`mixState`, `setCrossfader`, `setVolumeLevel`, `setFilterLevel`, `setPitchPercent`, `syncTo` = the sync button, `seekDeck` = the beat jump path, `alignBeat`, `autoCrossfade`). `autoCrossfade` starts the incoming deck if needed, waits out its wind up, lines its beat up with the playing deck on the shared grid (beats from the track start, like the slice and roll pads), starts on the outgoing deck's next bar line and ramps over N bars; it reports the beat offset at the end of the fade. With `release` the incoming deck's pitch then glides back to 0 over the same time, so a mix downstream really comes down in tempo and ends in the track's own key.
+- `player.ts`: `allTracks`, `trackBpm`, `trackLength`, `analyzeTrack` (same decode and BPM detection as a deck load), `loadTrackOnDeck` (waits for the decode), `deckInfo`, `playlistReady`.
+
 ## 0.15.47 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T19:40:00-06:00" -->
 
