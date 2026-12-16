@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "tempo-dock-fit",
+      "date": "2026-12-15",
+      "version": "0.15.54",
+      "kind": "release",
+      "title": "Tempo readout fits the phone mixer",
+      "summary": "The scope lines beside the BPM readout no longer run into the knobs in the phone mixer sheet.",
+      "changes": [
+        "Fit the docked tempo rows and scopes to the space between the knob columns."
+      ]
+    },
+    {
       "id": "smoother-decks",
       "date": "2026-12-15",
       "version": "0.15.53",
