@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.49 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
+
+- Beat grids, analysed offline: `scripts/stems/analyze.py` (replaces `key.py`, key unchanged) also fits each track's constant tempo and phase to all of essentia's tracked beats (peak of the beat-phase coherence near the tracker's estimate, so slipped beats don't pull it off) and picks the downbeat from the bar pattern (kick on 1 and 3, snare or clap on 2 and 4). `make-keys.mjs` stores `grid { bpm, offset, conf }` (offset = first downbeat in seconds) with the key. Median distance from the tracker's beats to the fitted grid is 2 to 13 ms per track. The fitted tempos: still 83.485, dreamland 104.002, bummer 118.978, dontwakemeup 135.991 (68 shown, the admin BPM's half time), feelnothing 150.999, constantine 136.029, Left Alone 144.957, int0 y0u 87.982.
+- `api/admin.ts`: `update { id, grid }` validated (bpm 40 to 250, offset within the first bar, conf 0 to 1; null clears); `api/playlist.ts` passes it through.
+- `player.ts`: `trackBpm` / `currentBpm` use the grid's exact BPM (at the half or double time of the admin BPM when one is set), then the admin BPM, then the detected one; tracks with a grid skip client BPM detection. `gridOffset(deck)`. The readout still shows one decimal; all math uses the exact value.
+- Engine (`sound-engine.ts`): `loadTrack` takes the first downbeat; roll pad snapping, slice cells and bars, and the trans gate count from it (also kept on instant doubles). `dj.ts`: the slicer light, `alignBeat` (beats, and bars when both decks have a grid) and the crossfade's bar line use it; the crossfade aligns once more on the bar line it starts on. WebMCP: `list_tracks` / `get_state` return the exact BPM and `gridOffset`; `cue` by beat counts from the first downbeat.
+- Measured with the scripted WebMCP check (151 to 136 to 119, 8-bar blends): before, the real beats were 54 ms and 50 ms apart after the blend and the second blend was two beats off the bar; after, 0.5 to 2 ms apart with bars lined up. Drift over the next 8 bars was 1 to 10 ms both before and after.
+
 ## 0.15.48 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

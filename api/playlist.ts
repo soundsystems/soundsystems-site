@@ -13,6 +13,7 @@ type Track = {
   art?: string | null
   bpm?: number | null
   key?: string | null
+  grid?: { bpm: number; offset: number; conf?: number } | null
   stems?: { vocals: string; drums: string } | null
 }
 
@@ -38,6 +39,10 @@ export default async function handler(_req: IncomingMessage, res: Res) {
       url: t.url,
       art: t.art ?? null,
       bpm: typeof t.bpm === "number" ? t.bpm : null,
+      grid:
+        t.grid && typeof t.grid.bpm === "number" && typeof t.grid.offset === "number"
+          ? { bpm: t.grid.bpm, offset: t.grid.offset, conf: typeof t.grid.conf === "number" ? t.grid.conf : 1 }
+          : null,
       key: typeof t.key === "string" && /^(?:[1-9]|1[0-2])[AB]$/.test(t.key) ? t.key : null,
       stems:
         t.stems && typeof t.stems.vocals === "string" && typeof t.stems.drums === "string"

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Offline musical keys for the decks: detects each playlist track's key with
-// essentia (scripts/stems/key.py, several key profiles, strength-weighted
-// vote) and stores it on the track as a Camelot code (8A = A minor,
-// 8B = C major) through /api/admin. Nothing runs in the browser.
+// Offline key and beat grid for the decks: analyses each playlist track with
+// essentia (scripts/stems/analyze.py) and stores, through /api/admin, its key
+// as a Camelot code (8A = A minor, 8B = C major) and its beat grid (exact BPM
+// and first downbeat in seconds). Nothing runs in the browser.
 //
-//   node scripts/stems/make-keys.mjs                 # tracks without a key, print only
+//   node scripts/stems/make-keys.mjs                 # tracks without a key or grid, print only
 //   node scripts/stems/make-keys.mjs --upload        # ... and save them on the site
 //   node scripts/stems/make-keys.mjs --ids a1b2,c3d4 --force --upload
 //
@@ -28,7 +28,7 @@ const IDS = arg("ids", "").split(",").filter(Boolean)
 const UPLOAD = flag("upload")
 const FORCE = flag("force")
 const PYTHON = process.env.KEY_PYTHON || "python3"
-const KEY_PY = join(dirname(fileURLToPath(import.meta.url)), "key.py")
+const ANALYZE_PY = join(dirname(fileURLToPath(import.meta.url)), "analyze.py")
 
 let cookie = ""
 const admin = async (action, body) => {
@@ -53,7 +53,7 @@ if (UPLOAD) {
 } else {
   tracks = (await (await fetch(SITE + "/api/playlist")).json()).tracks
 }
-const todo = tracks.filter((t) => (IDS.length ? IDS.includes(t.id) : FORCE || !t.key))
+const todo = tracks.filter((t) => (IDS.length ? IDS.includes(t.id) : FORCE || !t.key || !t.grid))
 console.log(todo.length + " of " + tracks.length + " tracks")
 
 for (const t of todo) {
@@ -63,9 +63,11 @@ for (const t of todo) {
   if (!existsSync(src)) writeFileSync(src, Buffer.from(await (await fetch(t.url)).arrayBuffer()))
   const wav = join(dir, t.id + ".wav")
   if (!existsSync(wav)) execFileSync("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:a", "pcm_s16le", wav])
-  const r = JSON.parse(execFileSync(PYTHON, [KEY_PY, wav], { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
+  const r = JSON.parse(execFileSync(PYTHON, [ANALYZE_PY, wav], { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
   const low = r.agree < 0.67 ? "  (low agreement, worth a listen)" : ""
   const others = r.votes.filter((v) => v.camelot !== r.camelot).map((v) => v.profile + " " + v.camelot)
   console.log("  " + t.id + "  " + r.camelot.padStart(3) + "  " + r.key.padEnd(9) + " agree " + r.agree + " conf " + r.confidence + (others.length ? "  [" + others.join(", ") + "]" : "") + "  " + t.title + low)
-  if (UPLOAD) await admin("update", { id: t.id, key: r.camelot })
+  const g = r.grid
+  console.log("        grid " + g.bpm + " BPM, downbeat at " + g.offset + "s, conf " + g.conf + (g.conf < 0.7 ? " (loose, worth a check)" : "") + ", downbeat margin " + g.downbeat)
+  if (UPLOAD) await admin("update", { id: t.id, key: r.camelot, grid: { bpm: g.bpm, offset: g.offset, conf: g.conf } })
 }

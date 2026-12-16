@@ -31,10 +31,13 @@ type Track = {
   bpm?: number | null
   /** Camelot key, e.g. 8A (A minor) or 8B (C major). */
   key?: string | null
+  /** Beat grid: exact BPM and the first downbeat in seconds (make-keys.mjs). */
+  grid?: Grid | null
   stems?: Stems | null
   addedAt: number
 }
 type Stems = { vocals: string; drums: string }
+type Grid = { bpm: number; offset: number; conf: number }
 
 const MB = 1024 * 1024
 const MAX_AUDIO = 15 * MB
@@ -246,6 +249,7 @@ const publicView = (t: Track) => ({
   art: t.art ?? null,
   bpm: t.bpm ?? null,
   key: t.key ?? null,
+  grid: t.grid ?? null,
   stems: t.stems ?? null,
   size: t.size,
   type: t.type,
@@ -416,6 +420,19 @@ export default async function handler(req: Req, res: Res) {
           const k = String(v).trim().toUpperCase()
           if (!CAMELOT.test(k)) throw new HttpError(400, "key must be a Camelot code, 1A to 12B")
           t.key = k
+        }
+      }
+      if ("grid" in body) {
+        const v = body.grid as Partial<Grid> | null
+        if (v === null) t.grid = null
+        else {
+          const bpm = Number(v?.bpm)
+          const offset = Number(v?.offset)
+          const conf = v?.conf === undefined ? 1 : Number(v.conf)
+          if (!Number.isFinite(bpm) || bpm < 40 || bpm > 250) throw new HttpError(400, "grid bpm must be 40 to 250")
+          if (!Number.isFinite(offset) || offset < 0 || offset > (4 * 60) / bpm) throw new HttpError(400, "grid offset must be within the first bar")
+          if (!Number.isFinite(conf) || conf < 0 || conf > 1) throw new HttpError(400, "grid conf must be 0 to 1")
+          t.grid = { bpm: Math.round(bpm * 1000) / 1000, offset: Math.round(offset * 10000) / 10000, conf: Math.round(conf * 100) / 100 }
         }
       }
       if ("stems" in body) {

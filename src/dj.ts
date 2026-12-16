@@ -17,6 +17,7 @@ import {
   brakeSeconds,
   currentBpm,
   currentKey,
+  gridOffset,
   currentTrack,
   doubleDeck,
   getActive,
@@ -92,7 +93,8 @@ const MODES: readonly PadMode[] = ["fx", "roll", "slice"]
 let padMode: PadMode = "fx"
 const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
-/** Seconds per beat in track time (the pitch fader moves the clock, not the grid). */
+/** Seconds per beat in track time (the pitch fader moves the clock, not the grid).
+ * Beats count from the track's first downbeat (gridOffset). */
 const beatSeconds = (d: Deck) => 60 / (currentBpm(d) || 120)
 const fxLive = () => fxOn && fxWet > 0
 
@@ -161,7 +163,7 @@ const sliceTick = () => {
   const e = getEngine()
   let lit = -1
   if (e && trackReady(d) && currentBpm(d)) {
-    const t = e.trackTime(d)
+    const t = e.trackTime(d) - gridOffset(d)
     const slice = beatSeconds(d) / 2
     lit = ((Math.floor(t / slice) % 8) + 8) % 8
   }
@@ -485,7 +487,7 @@ const sync = (force = false) => {
     if (tempo) {
       const a = currentBpm("a")
       const b = currentBpm("b")
-      tempo.title = `a ${a ? `${a} BPM${bpmIsManual("a") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}, b ${b ? `${b} BPM${bpmIsManual("b") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}`
+      tempo.title = `a ${a ? `${+a.toFixed(1)} BPM${bpmIsManual("a") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}, b ${b ? `${+b.toFixed(1)} BPM${bpmIsManual("b") ? " (set in admin)" : " (detected)"}` : "BPM not known yet"}`
     }
     root.querySelector(".dj-disc")?.classList.toggle("is-target", target === "b")
     const aim = root.querySelector<HTMLButtonElement>(".dj-aim")
@@ -1415,21 +1417,26 @@ export const seekDeck = (d: Deck, seconds: number) => {
   return true
 }
 
-// Beat grid: like the slice and roll pads, beats are counted from the start of
-// the track in track time (60 / BPM), bars are 4 beats.
+// Beat grid: like the slice and roll pads, beats are counted from the track's
+// first downbeat in track time (60 / BPM), bars are 4 beats.
+const gridBeats = (d: Deck) => (getEngine()!.trackTime(d) - gridOffset(d)) / beatSeconds(d)
 const beatPhase = (d: Deck) => {
-  const eng = getEngine()!
-  const b = beatSeconds(d)
-  const t = eng.trackTime(d) / b
+  const t = gridBeats(d)
   return t - Math.floor(t)
 }
-/** Nudge deck d so its beat lines up with the other deck's. Returns the shift in beats. */
+/** Nudge deck d so its beat lines up with the other deck's, and its downbeat
+ * with the other deck's when both have an analysed grid (bars line up too).
+ * Returns the shift in beats. */
 export const alignBeat = (d: Deck) => {
   const eng = getEngine()
   const o = other(d)
   if (!eng || !trackReady(d) || !trackReady(o) || !currentBpm(d) || !currentBpm(o)) return null
-  let diff = beatPhase(o) - beatPhase(d)
-  diff -= Math.round(diff)
+  const bars = !!currentTrack(d)?.grid && !!currentTrack(o)?.grid
+  const m = bars ? 4 : 1
+  const bo = gridBeats(o) % m
+  const bd = gridBeats(d) % m
+  let diff = bo - bd
+  diff -= Math.round(diff / m) * m
   if (Math.abs(diff) > 0.005) seekDeck(d, eng.trackTime(d) + diff * beatSeconds(d))
   return diff
 }
@@ -1458,7 +1465,7 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
       alignBeat(to)
       const rate = 1 + getPitch(from)
       const bar = 4 * beatSeconds(from)
-      const t = eng.trackTime(from)
+      const t = eng.trackTime(from) - gridOffset(from)
       const wait = ((Math.ceil(t / bar + 0.02) * bar - t) / rate) * 1000
       const seconds = (bars * bar) / rate
       const x0 = xf
@@ -1468,6 +1475,7 @@ export const autoCrossfade = (to: Deck, bars: number, release = false) =>
       xfRun = run
       window.setTimeout(() => {
         if (xfRun !== run) return
+        alignBeat(to) // once more on the bar line: catches drift from the wind up
         t0 = performance.now()
         run.timer = window.setInterval(() => {
           const k = Math.min(1, (performance.now() - t0) / (seconds * 1000))

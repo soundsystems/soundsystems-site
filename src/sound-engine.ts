@@ -45,6 +45,9 @@ class Deck extends AudioWorkletProcessor {
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
         // roll pads: hold-to-roll (pr), loop length in track seconds (pl), re-snap the loop start (rs)
         pr: false, pl: 0.25, rs: false,
+        // beat grid: first downbeat in track seconds (go); beats, bars, rolls,
+        // slices and the trans gate count from here
+        go: 0,
         // slice pads: queued slice (sq, -1 none), seconds per beat (sb), last slice cell seen (sc),
         // playing a slice (sa) with the timeline head (sh) running on to the bar end (se)
         sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
@@ -68,6 +71,7 @@ class Deck extends AudioWorkletProcessor {
         one.sr = d.sr
         one.scale = d.load instanceof Int16Array ? 1 / 32768 : 1
         one.loop = !!d.loop
+        one.go = d.grid || 0
         one.pos = Math.max(0, Math.min(one.len - 1, (d.start || 0) * d.sr))
         one.r = 0
         one.ended = false
@@ -152,6 +156,7 @@ class Deck extends AudioWorkletProcessor {
           t.sr = f.sr
           t.scale = f.scale
           t.loop = f.loop
+          t.go = f.go
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
@@ -202,12 +207,13 @@ class Deck extends AudioWorkletProcessor {
     // Roll: loop the slice that starts where it was engaged while the "slip"
     // playhead keeps running; on release the read head jumps to the slip head.
     // Roll pads (pr) do the same for one deck, with the loop start snapped down
-    // to the beat grid (it starts at the top of the track) so the roll stays in time.
+    // to the beat grid (from the first downbeat) so the roll stays in time.
     const pad = v.pr && !v.loop
     const want = (v.fk === 2 && v.fon && !v.loop) || pad
+    const go = v.go * v.sr
     const snap = () => {
       const g = Math.max(32, v.pl * v.sr)
-      return Math.floor(v.pos / g) * g
+      return Math.max(0, Math.floor((v.pos - go) / g) * g + go)
     }
     if (want && !v.rolling) {
       v.rolling = true
@@ -289,10 +295,10 @@ class Deck extends AudioWorkletProcessor {
         }
         if (v.sq >= 0) {
           const head = v.sa ? v.sh : p
-          const cell = Math.floor(head / sliceLen)
+          const cell = Math.floor((head - go) / sliceLen)
           if (v.sc >= 0 && cell !== v.sc) {
             const barLen = sliceLen * 8
-            const barStart = Math.floor(head / barLen) * barLen
+            const barStart = Math.floor((head - go) / barLen) * barLen + go
             v.tp = p
             v.tn = fade
             if (!v.sa) {
@@ -300,7 +306,7 @@ class Deck extends AudioWorkletProcessor {
               v.sh = head
             }
             v.se = barStart + barLen
-            p = Math.max(0, Math.min(len - 1, barStart + v.sq * sliceLen + (head - cell * sliceLen)))
+            p = Math.max(0, Math.min(len - 1, barStart + v.sq * sliceLen + (head - go - cell * sliceLen)))
             v.sq = -1
           }
           v.sc = cell
@@ -330,10 +336,10 @@ class Deck extends AudioWorkletProcessor {
         v.tn--
       }
       // Trans: on for the first half of every step, phase-locked to the
-      // playhead (the beat grid starts at the top of the track).
+      // playhead (on the beat grid, from the first downbeat).
       let gt = 1
       if (gating) {
-        const ph = p / gstep
+        const ph = (p - go) / gstep
         gt = ph - Math.floor(ph) < 0.5 ? 1 : 1 - gdepth
       }
       v.gg += (gt - v.gg) * kg
@@ -536,8 +542,8 @@ export type Engine = {
   blip(): void
   /** A track is loaded on this deck (either deck when omitted). */
   hasTrack(deck?: DeckId): boolean
-  /** Load a mono Int16 sample onto one deck, cued at 0. */
-  loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number): void
+  /** Load a mono Int16 sample onto one deck, cued at 0. grid = first downbeat in seconds. */
+  loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number, grid?: number): void
   /** Vocals and drums stems for the deck's loaded track (same length and rate). */
   loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array): void
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
@@ -937,10 +943,10 @@ export const createEngine = async (
       scratchGain.gain.linearRampToValueAtTime(0, t + 0.22)
     },
     hasTrack: (deck) => (deck ? loaded[deck] : loaded.a || loaded.b),
-    loadTrack(deck, samples, sr) {
+    loadTrack(deck, samples, sr, grid = 0) {
       pos[deck] = 0
       trackLen[deck] = samples.length / sr
-      track.port.postMessage({ load: samples, sr, loop: false, start: 0, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
+      track.port.postMessage({ load: samples, sr, loop: false, start: 0, grid, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
       loaded[deck] = true
     },
     loadStems(deck, v, d) {

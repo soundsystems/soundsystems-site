@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.49 - 2026-12-15
+<!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T22:40:00-06:00" -->
+
+### Changes
+
+- the decks now mix on the **real beat grid**.
+
 ## 0.15.48 - 2026-12-15
 <!-- simple-changelogs-signature agent="Grok Bot" at="2026-12-15T21:30:00-06:00" -->
 

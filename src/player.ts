@@ -31,6 +31,8 @@ export type Track = {
   bpm?: number | null
   /** Camelot key (scripts/stems/make-keys.mjs), e.g. 8A. */
   key?: string | null
+  /** Beat grid (scripts/stems/make-keys.mjs): exact BPM and the first downbeat in seconds. */
+  grid?: { bpm: number; offset: number; conf?: number } | null
   /** Pre-separated vocals and drums (scripts/stems), same timeline as url. */
   stems?: { vocals: string; drums: string } | null
 }
@@ -252,15 +254,22 @@ export const setPitch = (d: Deck, v: number) => {
   applyTransport()
 }
 
-// Tempo of a deck's track: the manual BPM from /admin, else the detected
-// one (cached per track URL in localStorage).
+// Tempo of a deck's track: the exact BPM of its analysed beat grid (at the
+// manual BPM's half or double time when /admin has one), else the manual BPM
+// from /admin, else the detected one (cached per track URL in localStorage).
 const detected = new Map<string, number>()
+export const trackBpm = (t: Track): number | null => {
+  const g = t.grid?.bpm
+  const manual = typeof t.bpm === "number" && t.bpm > 0 ? t.bpm : null
+  if (g && g > 0) return manual ? g * 2 ** Math.round(Math.log2(manual / g)) : g
+  return manual ?? detected.get(t.url) ?? null
+}
 export const currentBpm = (d: Deck = active): number | null => {
   const t = decks[d].track
-  if (!t) return null
-  if (typeof t.bpm === "number" && t.bpm > 0) return t.bpm
-  return detected.get(t.url) ?? null
+  return t ? trackBpm(t) : null
 }
+/** First downbeat of a deck's track in seconds (0 when it has no grid). */
+export const gridOffset = (d: Deck = active) => decks[d].track?.grid?.offset ?? 0
 export const currentKey = (d: Deck = active): string | null => decks[d].track?.key ?? null
 export const bpmIsManual = (d: Deck = active) => typeof decks[d].track?.bpm === "number"
 /** The deck's track is decoded and in the engine. */
@@ -282,7 +291,7 @@ export const onPlayerChange = (fn: Listener) => {
 }
 
 const analyse = async (t: Track, pcm: Int16Array, sr: number) => {
-  if (typeof t.bpm === "number" || detected.has(t.url)) return
+  if (typeof t.bpm === "number" || t.grid || detected.has(t.url)) return
   try {
     const m = await import("./bpm.ts")
     const hit = m.cachedBpm(t.url)
@@ -351,7 +360,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     if (seq !== st.seq) return false
     st.len = pcm.length
     st.sr = sr
-    eng.loadTrack(d, pcm, sr)
+    eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     stemsReloaded(d)
     eng.onTrackEnded(onEnded)
     st.loadedId = t.id
@@ -497,8 +506,6 @@ export const allTracks = (): Track[] => {
   return out
 }
 export const playlistReady = () => playlistSettled
-/** BPM of any track: the manual one, else the detected one if it was analysed. */
-export const trackBpm = (t: Track): number | null => (typeof t.bpm === "number" && t.bpm > 0 ? t.bpm : (detected.get(t.url) ?? null))
 const lengths = new Map<string, number>()
 export const trackLength = (t: Track): number | null => lengths.get(t.url) ?? null
 
