@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "webmcp-decks",
+      "date": "2026-12-15",
+      "version": "0.15.48",
+      "kind": "release",
+      "title": "Agents can drive the decks",
+      "summary": "Browser agents with WebMCP can list tracks with BPM and key, load, sync, cue and crossfade the decks.",
+      "changes": [
+        "Register WebMCP tools for the decks, loaded only in browsers that support WebMCP.",
+        "Add beat-aligned crossfades over N bars, with an optional tempo release after the blend."
+      ]
+    },
+    {
       "id": "deck-keys",
       "date": "2026-12-15",
       "version": "0.15.47",

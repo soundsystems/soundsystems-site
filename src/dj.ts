@@ -1346,3 +1346,155 @@ export const installDj = () => {
   sync(true)
   syncXfade()
 }
+
+// ---- agent controls (src/webmcp.ts) --------------------------------------
+// The same state the mixer UI drives, for WebMCP tools: every setter repaints
+// the controls exactly like a touch would.
+
+export const mixState = () => ({
+  crossfader: xf,
+  volume: { ...vol },
+  filter: { a: chanFilter.a / 100, b: chanFilter.b / 100 },
+  pitchRange: { a: range("a"), b: range("b") },
+  linked,
+  crossfading: xfRun ? { to: xfRun.to, bars: xfRun.bars } : null
+})
+
+const stopXfade = () => {
+  if (!xfRun) return
+  window.clearInterval(xfRun.timer)
+  xfRun.done({ ok: false, error: "interrupted" })
+  xfRun = null
+}
+
+export const setCrossfader = (x: number) => {
+  stopXfade()
+  moveXfade(x)
+}
+const moveXfade = (x: number) => {
+  xf = Math.max(0, Math.min(1, x))
+  getEngine()?.setXfade(xf)
+  mixChanged()
+  applyFxSoon()
+  syncXfade()
+}
+
+export const setVolumeLevel = (d: Deck, v: number) => {
+  vol[d] = Math.max(0, Math.min(1, v))
+  getEngine()?.setVolume(d, vol[d])
+  mixChanged()
+  sync(true)
+}
+
+export const setFilterLevel = (d: Deck, k: number) => {
+  KNOBS[`filter-${d}`].set(Math.max(-1, Math.min(1, k)) * 100)
+  sync()
+}
+
+/** Pitch in percent, clamped to the deck's fader range (follows the link). */
+export const setPitchPercent = (d: Deck, pct: number) => {
+  setDeckPct(d, clampPct(d, pct))
+  sync(true)
+  return getPitch(d) * 100
+}
+
+/** Tempo match deck d to the other deck, like the sync button aimed at it. */
+export const syncTo = (d: Deck) => {
+  const ok = syncDeck(other(d), d, range(d) / 100)
+  sync(true)
+  return ok
+}
+
+/** Move a deck's playhead (track seconds), platter and audio together. */
+export const seekDeck = (d: Deck, seconds: number) => {
+  const eng = getEngine()
+  if (!eng || !trackReady(d)) return false
+  const delta = Math.max(0, Math.min(eng.trackDuration(d), seconds)) - eng.trackTime(d)
+  eng.skip(d, delta)
+  nudgePlatter(d, delta * DEG_PER_SEC_AT_1X)
+  return true
+}
+
+// Beat grid: like the slice and roll pads, beats are counted from the start of
+// the track in track time (60 / BPM), bars are 4 beats.
+const beatPhase = (d: Deck) => {
+  const eng = getEngine()!
+  const b = beatSeconds(d)
+  const t = eng.trackTime(d) / b
+  return t - Math.floor(t)
+}
+/** Nudge deck d so its beat lines up with the other deck's. Returns the shift in beats. */
+export const alignBeat = (d: Deck) => {
+  const eng = getEngine()
+  const o = other(d)
+  if (!eng || !trackReady(d) || !trackReady(o) || !currentBpm(d) || !currentBpm(o)) return null
+  let diff = beatPhase(o) - beatPhase(d)
+  diff -= Math.round(diff)
+  if (Math.abs(diff) > 0.005) seekDeck(d, eng.trackTime(d) + diff * beatSeconds(d))
+  return diff
+}
+
+type XfadeResult = { ok: true; startedAt: number; seconds: number; beatOffset: number; released: boolean } | { ok: false; error: string }
+let xfRun: { to: Deck; bars: number; timer: number; done: (r: XfadeResult) => void } | null = null
+
+/** Crossfade to deck "to" over a whole number of bars of the outgoing deck,
+ * starting on its next bar line. The incoming deck is started (if paused) and
+ * beat aligned first. With release, the incoming deck's pitch then glides back
+ * to 0 over the same time (its own tempo and key). Resolves when done. */
+export const autoCrossfade = (to: Deck, bars: number, release = false) =>
+  new Promise<XfadeResult>((resolve) => {
+    stopXfade()
+    const from = other(to)
+    const eng = getEngine()
+    if (!eng || !trackReady(from) || !trackReady(to)) return resolve({ ok: false, error: "both decks need a loaded track" })
+    if (!currentBpm(from) || !currentBpm(to)) return resolve({ ok: false, error: "both decks need a known BPM" })
+    if (!isPlaying(from)) return resolve({ ok: false, error: `deck ${from} is not playing` })
+    const startIn = () => {
+      if (isPlaying(to)) return 0
+      playDeck(to)
+      return brakeSeconds(getBrake(to)) / 2 + 0.15 // wind up, then align
+    }
+    const begin = () => {
+      alignBeat(to)
+      const rate = 1 + getPitch(from)
+      const bar = 4 * beatSeconds(from)
+      const t = eng.trackTime(from)
+      const wait = ((Math.ceil(t / bar + 0.02) * bar - t) / rate) * 1000
+      const seconds = (bars * bar) / rate
+      const x0 = xf
+      const x1 = to === "b" ? 1 : 0
+      let t0 = 0
+      const run = { to, bars, timer: 0, done: resolve }
+      xfRun = run
+      window.setTimeout(() => {
+        if (xfRun !== run) return
+        t0 = performance.now()
+        run.timer = window.setInterval(() => {
+          const k = Math.min(1, (performance.now() - t0) / (seconds * 1000))
+          moveXfade(x0 + (x1 - x0) * k)
+          if (k < 1) return
+          window.clearInterval(run.timer)
+          // how far apart the beats were as the fade ended, in beats
+          let off = beatPhase(from) - beatPhase(to)
+          off = Math.round((off - Math.round(off)) * 1000) / 1000
+          const p0 = getPitch(to) * 100
+          if (!release || p0 === 0) {
+            xfRun = null
+            return resolve({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: false })
+          }
+          const t1 = performance.now()
+          run.timer = window.setInterval(() => {
+            const j = Math.min(1, (performance.now() - t1) / (seconds * 1000))
+            setDeckPct(to, p0 * (1 - j))
+            sync()
+            if (j < 1) return
+            window.clearInterval(run.timer)
+            xfRun = null
+            resolve({ ok: true, startedAt: eng.trackTime(from), seconds, beatOffset: off, released: true })
+          }, 60)
+        }, 30)
+      }, wait)
+    }
+    window.setTimeout(begin, startIn() * 1000)
+  })
+

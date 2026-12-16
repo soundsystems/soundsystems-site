@@ -1,0 +1,277 @@
+// WebMCP (https://webmachinelearning.github.io/webmcp/): the decks as tools
+// for browser agents, registered with document.modelContext.registerTool.
+// Loaded by player.ts only when the browser has document.modelContext, so
+// normal visitors never download it. Every tool goes through the same
+// functions the controls use (player.ts, dj.ts), so the UI follows along.
+
+import type { Deck } from "./cd-drag.ts"
+import {
+  allTracks,
+  analyzeTrack,
+  currentBpm,
+  currentKey,
+  currentTrack,
+  deckInfo,
+  getPitch,
+  isPlaying,
+  loadTrackOnDeck,
+  playDeck,
+  playlistReady,
+  trackBpm,
+  trackLength
+} from "./player.ts"
+
+type Args = Record<string, unknown>
+type Tool = {
+  name: string
+  description: string
+  inputSchema: object
+  execute: (args: Args) => Promise<unknown> | unknown
+  annotations?: { readOnlyHint?: boolean }
+}
+type ModelContext = {
+  registerTool(tool: Tool, opts?: { signal?: AbortSignal }): Promise<void> | void
+  waitForToolsUntil?(p: Promise<unknown>): void
+}
+
+class Bad extends Error {}
+const deckArg = (a: Args, key = "deck"): Deck => {
+  const v = a[key]
+  if (v !== "a" && v !== "b") throw new Bad(key + ' must be "a" or "b"')
+  return v
+}
+const num = (a: Args, key: string, min: number, max: number, optional = false): number | undefined => {
+  const v = a[key]
+  if (v === undefined && optional) return undefined
+  if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw new Bad(key + " must be a number from " + min + " to " + max)
+  return v
+}
+const DECK = { type: "string", enum: ["a", "b"], description: "Deck a (top record) or deck b (bottom record)." }
+const deckOnly = { type: "object", properties: { deck: DECK }, required: ["deck"], additionalProperties: false }
+
+const dj = () => import("./dj.ts").then((m) => (m.installDj(), m))
+
+const waitPlaylist = async () => {
+  for (let i = 0; i < 100 && !playlistReady(); i++) await new Promise((r) => setTimeout(r, 100))
+}
+
+// Camelot code after a pitch change: no key lock, so speed moves the key.
+// One semitone up is 7 steps round the wheel.
+const shiftKey = (key: string | null, pct: number) => {
+  const m = key?.match(/^(\d+)([AB])$/)
+  if (!m) return null
+  const semis = Math.round(12 * Math.log2(1 + pct / 100))
+  return ((((Number(m[1]) - 1 + 7 * semis) % 12) + 12) % 12) + 1 + m[2]!
+}
+const round = (v: number, n = 2) => Math.round(v * 10 ** n) / 10 ** n
+
+type Mix = ReturnType<typeof import("./dj.ts")["mixState"]>
+const deckView = (d: Deck, mix: Mix) => {
+  const t = currentTrack(d)
+  const bpm = currentBpm(d)
+  const pitch = getPitch(d) * 100
+  const info = deckInfo(d)
+  const key = currentKey(d)
+  return {
+    trackId: t?.id ?? null,
+    title: t?.title ?? null,
+    key,
+    keyNow: shiftKey(key, pitch),
+    bpm,
+    tempo: bpm ? round(bpm * (1 + pitch / 100)) : null,
+    pitch: round(pitch),
+    pitchRange: mix.pitchRange[d],
+    state: info.state,
+    position: round(info.position),
+    duration: info.duration === null ? null : round(info.duration),
+    volume: mix.volume[d],
+    filter: mix.filter[d]
+  }
+}
+const state = async () => {
+  const m = (await dj()).mixState()
+  return { a: deckView("a", m), b: deckView("b", m), crossfader: round(m.crossfader, 3), crossfading: m.crossfading, pitchLinked: m.linked }
+}
+
+const tools: Tool[] = [
+  {
+    name: "list_tracks",
+    description:
+      "List every track in the session with its BPM and musical key (Camelot code, e.g. 8A = A minor, 8B = C major; compatible keys share the number, or differ by one with the same letter). Set analyze to true to measure BPMs and lengths that are not known yet (decodes those tracks, takes a few seconds).",
+    inputSchema: { type: "object", properties: { analyze: { type: "boolean" } }, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async execute(a) {
+      await waitPlaylist()
+      const list = allTracks()
+      if (a.analyze === true) await Promise.all(list.map((t) => analyzeTrack(t).catch(() => {})))
+      const onDeck = (id: string) => (currentTrack("a")?.id === id ? "a" : currentTrack("b")?.id === id ? "b" : null)
+      return {
+        tracks: list.map((t) => {
+          const len = trackLength(t)
+          return { id: t.id, title: t.title, bpm: trackBpm(t), key: t.key ?? null, duration: len === null ? null : round(len), deck: onDeck(t.id) }
+        })
+      }
+    }
+  },
+  {
+    name: "get_state",
+    description:
+      "Both decks (track, BPM, tempo after pitch, pitch %, key and the key heard after the pitch change, transport, playhead and length in seconds, volume, filter) and the crossfader (0 = deck a, 1 = deck b).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    execute: state
+  },
+  {
+    name: "load_track",
+    description: "Load a track onto a deck by its id and wait until it is ready. A playing deck keeps playing the new track from its start; a stopped deck is cued at the start.",
+    inputSchema: { type: "object", properties: { deck: DECK, trackId: { type: "string" } }, required: ["deck", "trackId"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      if (typeof a.trackId !== "string") throw new Bad("trackId must be a track id from list_tracks")
+      await waitPlaylist()
+      const err = await loadTrackOnDeck(a.trackId, d)
+      if (err) return { error: err }
+      return (await state())[d]
+    }
+  },
+  {
+    name: "play",
+    description: "Start a deck (with the turntable wind up).",
+    inputSchema: deckOnly,
+    async execute(a) {
+      const d = deckArg(a)
+      await dj()
+      if (!currentTrack(d)) return { error: "deck " + d + " has no track" }
+      if (!isPlaying(d)) playDeck(d)
+      return { ok: true }
+    }
+  },
+  {
+    name: "pause",
+    description: "Stop a deck (with the turntable wind down).",
+    inputSchema: deckOnly,
+    async execute(a) {
+      const d = deckArg(a)
+      if (isPlaying(d)) playDeck(d)
+      return { ok: true }
+    }
+  },
+  {
+    name: "set_pitch",
+    description: "Set a deck's pitch fader in percent (speed and key move together, no key lock). Clamped to the deck's range.",
+    inputSchema: { type: "object", properties: { deck: DECK, percent: { type: "number", minimum: -66, maximum: 66 } }, required: ["deck", "percent"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const p = num(a, "percent", -66, 66)!
+      const m = await dj()
+      return { pitch: round(m.setPitchPercent(d, p)), tempo: (await state())[d].tempo }
+    }
+  },
+  {
+    name: "sync",
+    description: "Tempo match a deck to the other deck by moving its pitch (picks half or double time when that is closer). Both decks need a track with a known BPM.",
+    inputSchema: deckOnly,
+    async execute(a) {
+      const d = deckArg(a)
+      const m = await dj()
+      if (!m.syncTo(d)) return { error: "both decks need a track with a known BPM (load them first)" }
+      const s = await state()
+      return { pitch: s[d].pitch, tempo: s[d].tempo, otherTempo: s[d === "a" ? "b" : "a"].tempo, keyNow: s[d].keyNow }
+    }
+  },
+  {
+    name: "cue",
+    description: "Move a deck's playhead to a time in seconds or to a beat number (beats counted from the track start at its BPM).",
+    inputSchema: {
+      type: "object",
+      properties: { deck: DECK, seconds: { type: "number", minimum: 0 }, beat: { type: "number", minimum: 0 } },
+      required: ["deck"],
+      additionalProperties: false
+    },
+    async execute(a) {
+      const d = deckArg(a)
+      const secs = num(a, "seconds", 0, 36000, true)
+      const beat = num(a, "beat", 0, 100000, true)
+      if ((secs === undefined) === (beat === undefined)) throw new Bad("pass seconds or beat")
+      const m = await dj()
+      const bpm = currentBpm(d)
+      if (beat !== undefined && !bpm) return { error: "deck " + d + " has no known BPM" }
+      const to = secs ?? (beat! * 60) / bpm!
+      if (!m.seekDeck(d, to)) return { error: "deck " + d + " is not loaded" }
+      return { position: round(deckInfo(d).position) }
+    }
+  },
+  {
+    name: "set_volume",
+    description: "Set a deck's channel fader, 0 (silent) to 1 (full).",
+    inputSchema: { type: "object", properties: { deck: DECK, level: { type: "number", minimum: 0, maximum: 1 } }, required: ["deck", "level"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      ;(await dj()).setVolumeLevel(d, num(a, "level", 0, 1)!)
+      return { ok: true }
+    }
+  },
+  {
+    name: "set_filter",
+    description: "Set a deck's filter knob: -1 low-pass (cuts highs), 0 off, 1 high-pass (cuts lows). The decks have no 3-band EQ; use this to thin out a track in a blend.",
+    inputSchema: { type: "object", properties: { deck: DECK, value: { type: "number", minimum: -1, maximum: 1 } }, required: ["deck", "value"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      ;(await dj()).setFilterLevel(d, num(a, "value", -1, 1)!)
+      return { ok: true }
+    }
+  },
+  {
+    name: "set_crossfader",
+    description: "Move the crossfader at once: 0 is only deck a, 0.5 both, 1 only deck b.",
+    inputSchema: { type: "object", properties: { position: { type: "number", minimum: 0, maximum: 1 } }, required: ["position"], additionalProperties: false },
+    async execute(a) {
+      ;(await dj()).setCrossfader(num(a, "position", 0, 1)!)
+      return { ok: true }
+    }
+  },
+  {
+    name: "crossfade",
+    description:
+      "Blend to a deck over a number of bars (4 beats each) of the deck that is playing now. Starts the target deck if it is stopped, lines its beat up with the playing deck, and starts the fade on the next bar line. Sync the target first so the tempos match. With release, the target's pitch then glides back to 0 over the same time, so it ends at its own tempo and key. With wait false it returns as soon as the fade is scheduled.",
+    inputSchema: {
+      type: "object",
+      properties: { to: DECK, bars: { type: "integer", minimum: 1, maximum: 64 }, release: { type: "boolean" }, wait: { type: "boolean" } },
+      required: ["to", "bars"],
+      additionalProperties: false
+    },
+    async execute(a) {
+      const to = deckArg(a, "to")
+      const bars = num(a, "bars", 1, 64)!
+      if (!Number.isInteger(bars)) throw new Bad("bars must be a whole number")
+      const m = await dj()
+      const run = m.autoCrossfade(to, bars, a.release === true)
+      if (a.wait === false) {
+        const early = await Promise.race([run, new Promise((r) => setTimeout(() => r(null), 50))])
+        return early ?? { ok: true, scheduled: true }
+      }
+      return run
+    }
+  }
+]
+
+export const installWebMcp = () => {
+  const mc = (document as Document & { modelContext?: ModelContext }).modelContext
+  if (!mc || typeof mc.registerTool !== "function") return
+  const all = Promise.all(
+    tools.map((t) =>
+      mc.registerTool({
+        ...t,
+        async execute(args: Args) {
+          try {
+            return await t.execute(args && typeof args === "object" ? args : {})
+          } catch (e) {
+            if (e instanceof Bad) return { error: e.message }
+            return { error: e instanceof Error ? e.message : String(e) }
+          }
+        }
+      })
+    )
+  )
+  mc.waitForToolsUntil?.(all)
+}
