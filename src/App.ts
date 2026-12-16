@@ -690,6 +690,18 @@ const MixerDrawer = (h: H) =>
         MixerChannel(h, "b")
       ),
       h.div.class("mixer-tools").children(
+        h.div.class("dj-rec-wrap").children(
+          h.button
+            .attrs({
+              type: "button",
+              class: "dj-slip dj-rec font-mono",
+              "aria-pressed": "false",
+              "aria-label": "Record the mix",
+              title: "rec"
+            })
+            .children("rec"),
+          h.span.attrs({ class: "dj-rec-time font-mono", "aria-hidden": "true", hidden: "" }).children("0:00")
+        ),
         h.button
           .attrs({
             type: "button",

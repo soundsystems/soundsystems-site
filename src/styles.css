@@ -3092,6 +3092,48 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
+/* Mix recorder in the mixer tools row: same pill as slip/key, with a fixed
+   time column so starting a take doesn't shift the tools. */
+.dj-rec-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 5.6rem;
+}
+
+.dj-rec-time {
+  width: 2.4rem;
+  color: #8a8a8a;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dj-rec[aria-pressed="true"] {
+  color: #0a0a0a;
+}
+
+.dj-rec[aria-pressed="true"]::before {
+  background: #e8e8e8;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dj-rec[aria-pressed="true"]::before {
+    animation: dj-rec-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes dj-rec-pulse {
+  0%,
+  100% {
+    background: #e8e8e8;
+  }
+  50% {
+    background: #fff;
+  }
+}
+
 /* On the page (phones): one under each side of the crossfader, with the
    deck's stem toggles beside it. */
 .dj-slip-row {
