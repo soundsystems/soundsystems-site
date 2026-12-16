@@ -11,7 +11,7 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setPlatterTapGuard, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -1811,6 +1811,11 @@ const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(SPACE_OWN_MEANING) !== null
 
 export const installPlayer = () => {
+  // Deck A's disc is the services button and the scratch surface. Once a
+  // track is on it, a tap must not flip the services side. Scratch and
+  // hold-to-pause are pointer handling in cd-drag and stay as they are.
+  // With no track, a tap still flips. The hint under the disc always flips.
+  setPlatterTapGuard((deck) => deck === "a" && decks.a.track != null)
   // Text rolls load after first paint, so the first change already has them.
   window.setTimeout(() => void loadRoll(), 2000)
   // WebMCP: browser agents can drive the decks. Nothing loads without it.

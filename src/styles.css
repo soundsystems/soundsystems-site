@@ -784,6 +784,25 @@ html {
   color: #9a9a9a;
 }
 
+/* The hint is a button (it flips the disc) and must occupy the same box as
+   the line of text it was: no padding, border, or fill, and no tap highlight.
+   The focus ring is outline only, so keyboard focus does not move the line. */
+button.cd-hint {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.cd-hint:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 3px;
+}
+
 /* Hint wording by input type: "click" on devices with a fine pointer that
    can hover (mouse, trackpad), "tap" everywhere else (touch). */
 .hint-pointer {
