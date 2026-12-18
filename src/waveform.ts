@@ -5,9 +5,8 @@
 //
 // The band colours follow the deck: the channel filter (the same low-pass /
 // high-pass sweep as the engine) fades the bands it cuts, and stem gains
-// subtract vocals or drums the way the engine does (mix * other + vocal *
-// (v - other) + drums * (d - other)). Channel level dims the lane. Nothing
-// here is allocated per frame except a reused reach buffer.
+// approximate changes from vocals and drums using measured band peaks.
+// Channel level dims the lane. The drawing reach buffer is reused.
 //
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
@@ -407,7 +406,7 @@ const loop = () => {
   watch()
   const live = onScreen && !document.hidden && !!canvasOf()
   if (live) draw()
-  if (!live || !installed) return
+  if (!live || !installed || (!waves.a && !waves.b)) return
   if (reduced?.matches) timer = window.setTimeout(loop, 200)
   else raf = requestAnimationFrame(loop)
 }
@@ -466,7 +465,8 @@ export const refreshWave = () => {
   cssW = 0
   cssH = 0
   stamp = ""
-  watched = null
+  // Keep the current observation when the same canvas moves. Re-observing
+  // the same element would not trigger a fresh IntersectionObserver entry.
   watch()
   watchSize()
   kick()

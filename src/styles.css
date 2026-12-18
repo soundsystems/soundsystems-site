@@ -3509,7 +3509,8 @@ button:focus:not(:focus-visible),
 /* Now-playing line as a playlist button: looks exactly like the old text (no
    underline, no border, same font and colour) with a 44px tall hit area that
    doesn't change the layout. */
-button.cd-track-btn {
+button.cd-track-btn,
+button.dj-track-btn {
   position: relative;
   padding: 0;
   padding-inline-start: var(--cd-queue-icon-inset);
@@ -3528,6 +3529,17 @@ button.cd-track-btn::before {
      so it never takes taps from the transport buttons or covers the BPM.
      Sideways it reaches 48px past the text, so the target stays easy to hit. */
   inset: -2px -48px -3px;
+}
+
+button.dj-track-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+button.dj-track-btn::before {
+  content: "";
+  position: absolute;
+  inset: -2px 0 -3px;
 }
 
 /* Song titles in Geist Regular instead of mono: the now-playing lines under

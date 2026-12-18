@@ -29,12 +29,24 @@ import {
 // decode, so measuring the track does not wait on it and the entry stays small.
 type WaveApi = typeof import("./waveform.ts")
 let waveApi: WaveApi | null = null
-const loadWave = () => {
-  const p = import("./waveform.ts")
-  void p.then((m) => {
+let wavePending: Promise<void> | null = null
+const warmWave = () => {
+  if (waveApi || wavePending) return
+  wavePending = import("./waveform.ts").then((m) => {
     waveApi = m
+  }).catch(() => {
+    // A stale or unavailable visual chunk must never prevent audio loading.
+  }).finally(() => {
+    wavePending = null
   })
-  return p
+}
+const withWave = (fn: (wave: WaveApi) => void) => {
+  if (!waveApi) return
+  try {
+    fn(waveApi)
+  } catch {
+    // A visual-only failure must not block the audio buffer transfer.
+  }
 }
 
 export type Track = {
@@ -246,10 +258,8 @@ const loadStems = async (d: Deck) => {
     const lag = stemLag(st.probe, v, dr, st.sr)
     const fv = fitStem(v, st.len, lag)
     const fd = fitStem(dr, st.len, lag)
-    // Measure before loadStems transfers the buffers away.
-    const wave = await loadWave()
-    if (seq !== st.seq || stem[d] !== s) return
-    wave.setDeckWaveStems(d, fv, fd)
+    // The visual is optional; don't wait for its chunk before loading audio.
+    withWave((wave) => wave.setDeckWaveStems(d, fv, fd))
     eng.loadStems(d, fv, fd)
     s.ready = true
     applyStems(d)
@@ -474,8 +484,8 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   const seq = ++st.seq
   st.loading = true
   st.failed = false
-  waveApi?.clearDeckWave(d)
-  const waveP = loadWave()
+  withWave((wave) => wave.clearDeckWave(d))
+  warmWave()
   syncUi()
   try {
     const eng = await loadEngine()
@@ -491,13 +501,11 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     st.sr = sr
     st.probe = takeProbe(pcm, sr)
     eng.setTrackGain(d, trackGainDb(t))
-    // Measure before loadTrack transfers the samples to the audio thread.
-    const wave = await waveP
-    if (seq !== st.seq) return false
-    wave.setDeckWave(d, pcm, sr, {
+    // Measure if the visual module is ready, before transferring the samples.
+    withWave((wave) => wave.setDeckWave(d, pcm, sr, {
       bpm: t.grid && t.grid.bpm > 0 ? t.grid.bpm : null,
       grid: t.grid?.offset ?? 0
-    })
+    }))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     // The engine cues the playhead at 0. That is the cue point until it is moved.
     cuePoint[d] = 0
@@ -519,7 +527,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   } catch {
     if (seq === st.seq) {
       st.failed = true
-      waveApi?.clearDeckWave(d)
+      withWave((wave) => wave.clearDeckWave(d))
     }
     return false
   } finally {
@@ -1344,6 +1352,10 @@ const syncUi = () => {
     const t = decks[d].track
     const wasHidden = el.hasAttribute("hidden")
     el.hidden = !t && playlistSettled
+    if (el instanceof HTMLButtonElement && el.classList.contains("dj-track-btn")) {
+      el.disabled = !t
+      setLabel(el, t ? `Choose a song for deck B: ${t.title}` : "Choose a song for deck B")
+    }
     if (!t) {
       if (!playlistSettled) el.classList.add("is-skel")
       return
@@ -1866,7 +1878,7 @@ export const installPlayer = () => {
   document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.cd-mixer,.cd-cue,.mini-sound")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.dj-track-btn,.cd-mixer,.cd-cue,.mini-sound")
     if (!btn) return
     if (btn.matches(".cd-cue")) {
       // Pointer presses are handled on pointerdown. This is the keyboard
@@ -1886,7 +1898,7 @@ export const installPlayer = () => {
       }).catch(() => {})
       return
     }
-    if (btn.matches(".cd-queue,.cd-track-btn")) {
+    if (btn.matches(".cd-queue,.cd-track-btn,.dj-track-btn")) {
       // The playlist dialog loads on first use, like the decks.
       void import("./queue.ts").then((m) => m.openQueue(btn)).catch(() => {})
       return

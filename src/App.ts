@@ -408,11 +408,17 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             ),
             h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
           ),
-          h.p
-            .attrs({ class: "dj-track font-mono is-skel", "data-deck": "b", "aria-live": "polite" })
+          h.button
+            .attrs({
+              type: "button",
+              class: "dj-track dj-track-btn font-mono is-skel",
+              "data-deck": "b",
+              "aria-haspopup": "dialog",
+              "aria-label": "Choose a song for deck B"
+            })
             .children(
               h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
-              h.span.class("dj-track-title"),
+              h.span.attrs({ class: "dj-track-title", "aria-live": "polite" }),
               h.span.attrs({ class: "track-skel", "aria-hidden": "true" }).children(
                 h.span.class("track-skel-art"),
                 h.span.class("track-skel-bar")
