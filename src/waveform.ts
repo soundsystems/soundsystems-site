@@ -262,6 +262,7 @@ const resetCoast = (d: Deck) => {
 }
 
 export const clearDeckWave = (d: Deck) => {
+  releaseScrub(d)
   waves[d] = null
   gains[d] = { m: 1, v: 0, d: 0 }
   resetCoast(d)
@@ -304,6 +305,7 @@ export const setWaveStemGains = (d: Deck, g: Gains) => {
 }
 
 export const copyDeckWave = (from: Deck, to: Deck) => {
+  releaseScrub(to)
   waves[to] = waves[from]
   gains[to] = { ...gains[from] }
   resetCoast(to)
