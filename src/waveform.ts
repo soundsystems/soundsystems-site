@@ -10,6 +10,7 @@
 //
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
+import { currentTrack, onPlayerChange, seekPlayhead, setActive, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 
 type Deck = "a" | "b"
@@ -43,6 +44,19 @@ const gains: Record<Deck, Gains> = { a: { m: 1, v: 0, d: 0 }, b: { m: 1, v: 0, d
 const coast: Record<Deck, Coast> = { a: { pos: 0, at: 0, rate: 0 }, b: { pos: 0, at: 0, rate: 0 } }
 const DECKS = ["a", "b"] as const
 
+type Scrub = {
+  id: number
+  target: HTMLElement
+  trackId: string
+  x: number
+  y: number
+  start: number
+  preview: number
+  moved: boolean
+}
+const scrubs: Record<Deck, Scrub | null> = { a: null, b: null }
+const SCRUB_THRESHOLD = 5
+
 let generation = 0
 let installed = false
 let raf = 0
@@ -58,6 +72,122 @@ let watched: Element | null = null
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
 
 const canvasOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-waves-canvas")
+const controlOf = (d: Deck) => document.querySelector<HTMLElement>(`.dj-wave-scrub[data-wave-deck="${d}"]`)
+const clampTime = (t: number, duration: number) => Math.min(duration, Math.max(0, t))
+const timeLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
+
+const syncControl = (d: Deck, target = controlOf(d)) => {
+  if (!target) return
+  const eng = getEngine()
+  const duration = eng && waves[d] && trackReady(d) ? eng.trackDuration(d) : 0
+  const enabled = duration > 0
+  const time = enabled && eng ? clampTime(scrubs[d]?.preview ?? eng.trackTime(d), duration) : 0
+  const attrs = {
+    "aria-disabled": String(!enabled),
+    "aria-valuemax": duration.toFixed(2),
+    "aria-valuenow": Math.min(duration, Math.round(time * 10) / 10).toFixed(2),
+    "aria-valuetext": enabled ? `${timeLabel(time)} of ${timeLabel(duration)}` : "Track not loaded",
+    tabindex: enabled ? "0" : "-1"
+  }
+  for (const [name, value] of Object.entries(attrs)) {
+    if (target.getAttribute(name) !== value) target.setAttribute(name, value)
+  }
+}
+
+const syncControls = () => {
+  for (const d of DECKS) syncControl(d)
+}
+
+const sameTrack = (d: Deck, s: Scrub) => trackReady(d) && currentTrack(d)?.id === s.trackId
+
+const releaseScrub = (d: Deck, commit = false) => {
+  const s = scrubs[d]
+  if (!s) return
+  scrubs[d] = null
+  s.target.classList.remove("is-scrubbing")
+  if (s.target.hasPointerCapture(s.id)) s.target.releasePointerCapture(s.id)
+  if (commit && s.moved && sameTrack(d, s)) {
+    setActive(d)
+    seekPlayhead(d, s.preview)
+  }
+  resetCoast(d)
+  syncControl(d, s.target)
+  kick()
+}
+
+const scrubTarget = (e: Event) => e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".dj-wave-scrub") : null
+const scrubDeck = (target: HTMLElement): Deck => target.dataset.waveDeck === "b" ? "b" : "a"
+
+const installScrubbing = () => {
+  document.addEventListener("pointerdown", (e) => {
+    const target = scrubTarget(e)
+    if (!target || e.button !== 0) return
+    const d = scrubDeck(target)
+    const eng = getEngine()
+    const track = currentTrack(d)
+    if (!eng || !track || !waves[d] || !trackReady(d) || scrubs[d]) return
+    const start = eng.trackTime(d)
+    scrubs[d] = { id: e.pointerId, target, trackId: track.id, x: e.clientX, y: e.clientY, start, preview: start, moved: false }
+    target.setPointerCapture(e.pointerId)
+  })
+  const move = (e: PointerEvent) => {
+    const target = scrubTarget(e)
+    if (!target) return
+    const d = scrubDeck(target)
+    const s = scrubs[d]
+    const eng = getEngine()
+    if (!s || s.id !== e.pointerId || !eng) return
+    if (!sameTrack(d, s)) return releaseScrub(d)
+    const dx = e.clientX - s.x
+    const dy = e.clientY - s.y
+    if (!s.moved) {
+      if (Math.abs(dy) >= SCRUB_THRESHOLD && Math.abs(dy) > Math.abs(dx)) return releaseScrub(d)
+      if (Math.abs(dx) < SCRUB_THRESHOLD) return
+      s.moved = true
+      target.classList.add("is-scrubbing")
+    }
+    // The waveform follows the finger: audio later in the file is to the right.
+    s.preview = clampTime(s.start - dx / PX_PER_SEC, eng.trackDuration(d))
+    syncControl(d, target)
+    kick()
+  }
+  document.addEventListener("pointermove", move)
+  document.addEventListener("pointerup", (e) => {
+    const target = scrubTarget(e)
+    if (!target) return
+    const d = scrubDeck(target)
+    if (scrubs[d]?.id !== e.pointerId) return
+    if (scrubs[d]?.moved) move(e)
+    releaseScrub(d, true)
+  })
+  const cancel = (e: PointerEvent) => {
+    for (const d of DECKS) if (scrubs[d]?.id === e.pointerId) releaseScrub(d)
+  }
+  document.addEventListener("pointercancel", cancel)
+  document.addEventListener("lostpointercapture", cancel)
+  document.addEventListener("keydown", (e) => {
+    const target = scrubTarget(e)
+    if (!target || e.altKey || e.ctrlKey || e.metaKey) return
+    const d = scrubDeck(target)
+    const eng = getEngine()
+    if (!eng || !waves[d] || !trackReady(d)) return
+    const current = eng.trackTime(d)
+    const step = e.shiftKey ? 5 : 1
+    const next = e.key === "ArrowLeft" || e.key === "ArrowDown" ? current - step
+      : e.key === "ArrowRight" || e.key === "ArrowUp" ? current + step
+      : e.key === "Home" ? 0
+      : e.key === "End" ? eng.trackDuration(d)
+      : null
+    if (next === null) return
+    e.preventDefault()
+    setActive(d)
+    seekPlayhead(d, next)
+    resetCoast(d)
+    syncControl(d, target)
+    kick()
+  })
+  onPlayerChange(syncControls)
+}
 
 /** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
 const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
@@ -132,6 +262,7 @@ const resetCoast = (d: Deck) => {
 }
 
 export const clearDeckWave = (d: Deck) => {
+  releaseScrub(d)
   waves[d] = null
   gains[d] = { m: 1, v: 0, d: 0 }
   resetCoast(d)
@@ -174,6 +305,7 @@ export const setWaveStemGains = (d: Deck, g: Gains) => {
 }
 
 export const copyDeckWave = (from: Deck, to: Deck) => {
+  releaseScrub(to)
   waves[to] = waves[from]
   gains[to] = { ...gains[from] }
   resetCoast(to)
@@ -318,7 +450,8 @@ const draw = () => {
   const filt = { a: 0, b: 0 }
   for (const d of DECKS) {
     const pos = eng && waves[d] ? eng.trackTime(d) : 0
-    shown[d] = waves[d] ? shownTime(d, pos, now) : 0
+    const drag = scrubs[d]
+    shown[d] = drag?.moved && sameTrack(d, drag) ? drag.preview : waves[d] ? shownTime(d, pos, now) : 0
     shade[d] = levels ? shadeOf(levels[d]) : 1
     filt[d] = knobOf(d)
   }
@@ -405,7 +538,13 @@ const loop = () => {
   timer = 0
   watch()
   const live = onScreen && !document.hidden && !!canvasOf()
-  if (live) draw()
+  if (live) {
+    draw()
+    // Keep keyboard and assistive-tech values current without per-frame DOM writes.
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches(".dj-wave-scrub")) {
+      syncControl(scrubDeck(document.activeElement), document.activeElement)
+    }
+  }
   if (!live || !installed || (!waves.a && !waves.b)) return
   if (reduced?.matches) timer = window.setTimeout(loop, 200)
   else raf = requestAnimationFrame(loop)
@@ -462,6 +601,8 @@ const watchSize = () => {
 /** The canvas moved (into the phone sheet, or back). Draw at the new size. */
 export const refreshWave = () => {
   if (!installed) return
+  for (const d of DECKS) releaseScrub(d)
+  syncControls()
   cssW = 0
   cssH = 0
   stamp = ""
@@ -475,6 +616,8 @@ export const refreshWave = () => {
 export const installWaveform = () => {
   if (installed) return
   installed = true
+  installScrubbing()
+  syncControls()
   watch()
   watchSize()
   document.addEventListener("visibilitychange", () => {

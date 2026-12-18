@@ -68,10 +68,10 @@ const mkPlatter = (): Platter => ({
 const platters: Record<Deck, Platter> = { a: mkPlatter(), b: mkPlatter() }
 const DECKS: readonly Deck[] = ["a", "b"]
 
-let suppressClick = false
-// A pointer press that never became a drag. Consumed by the next click so
-// that tap does not activate the platter. Keyboard clicks never set it.
-let swallowPointerTap = false
+// Scratch and deliberate holds must not also activate the platter. Keep the
+// next-click guard per platter so touching one deck cannot affect the other.
+const suppressPointerClick = new WeakSet<HTMLElement>()
+const TAP_MAX_MS = 320
 let raf = 0
 let loopOn = false
 let lastFrame = 0
@@ -355,14 +355,6 @@ export const onPlatterTouch = (fn: TouchListener) => {
   touchListeners.add(fn)
 }
 
-// When this returns true, a sub-threshold press on that platter does not
-// activate it (deck A: no services flip while a track is on the deck).
-type TapGuard = (deck: Deck) => boolean
-let tapGuard: TapGuard | null = null
-export const setPlatterTapGuard = (guard: TapGuard | null) => {
-  tapGuard = guard
-}
-
 const step = (deck: Deck, now: number, dt: number) => {
   const p = platters[deck]
   let driven = p.dragging
@@ -461,7 +453,7 @@ const onDown = (e: PointerEvent) => {
   p.glide = false
   workListeners.forEach((fn) => fn())
   p.moved = false
-  suppressClick = false
+  suppressPointerClick.delete(target)
   p.lastAngle = pointerAngle(e, target)
   p.samples = [{ t: performance.now(), a: 0 }]
   p.startX = e.clientX
@@ -501,12 +493,9 @@ const onUp = (e: PointerEvent) => {
   workListeners.forEach((fn) => fn())
   p.pointerId = null
   scene?.classList.remove("is-spinning")
-  // A real drag already suppresses the click. A press that stayed under the
-  // threshold is a tap: swallow it only when the guard asks (a track is on
-  // deck A). Anything else still falls through to the click handler.
-  swallowPointerTap = !moved && !!scene && tapGuard?.(deckOf(scene)) === true
+  const held = performance.now() - (p.samples[0]?.t ?? performance.now()) >= TAP_MAX_MS
+  if (scene && (moved || held || e.type === "pointercancel")) suppressPointerClick.add(scene)
   if (moved) {
-    suppressClick = true
     if (e.type !== "pointercancel" && !reducedMotion()) {
       const first = p.samples[0]
       const last = p.samples[p.samples.length - 1]
@@ -522,12 +511,9 @@ const onUp = (e: PointerEvent) => {
 }
 
 const onClick = (e: MouseEvent) => {
-  const swallow = swallowPointerTap
-  swallowPointerTap = false
-  if (!suppressClick && !swallow) return
-  const target = (e.target as Element | null)?.closest?.(SCENE_SELECTOR)
-  if (!target) return
-  if (suppressClick) suppressClick = false
+  if (e.detail === 0) return // keyboard and assistive-technology activation
+  const target = (e.target as Element | null)?.closest?.<HTMLElement>(SCENE_SELECTOR)
+  if (!target || !suppressPointerClick.delete(target)) return
   e.preventDefault()
   e.stopImmediatePropagation()
 }

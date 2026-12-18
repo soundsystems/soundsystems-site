@@ -1000,6 +1000,8 @@ let pageLocked = false
 let lockX = 0
 let lockY = 0
 let touchY = 0
+let touchOriginX = 0
+let touchOriginY = 0
 
 const SCROLL_KEYS = new Set([" ", "Spacebar", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
 
@@ -1021,7 +1023,8 @@ const wheelOwned = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("input, textarea, select, .dj-knob")
 
 const onLockTouchStart = (e: TouchEvent) => {
-  touchY = e.touches[0]?.clientY ?? 0
+  touchOriginX = e.touches[0]?.clientX ?? 0
+  touchOriginY = touchY = e.touches[0]?.clientY ?? 0
 }
 
 const onLockTouchMove = (e: TouchEvent) => {
@@ -1030,6 +1033,10 @@ const onLockTouchMove = (e: TouchEvent) => {
   const deltaY = touchY - y
   touchY = y
   if (touchOwned(e.target)) return
+  const wave = e.target instanceof Element ? e.target.closest(".dj-wave-scrub[aria-disabled='false']") : null
+  const travelX = Math.abs((e.touches[0]?.clientX ?? touchOriginX) - touchOriginX)
+  const travelY = Math.abs(y - touchOriginY)
+  if (wave && (wave.classList.contains("is-scrubbing") || travelX > travelY)) return
   const scroller = e.target instanceof Element ? e.target.closest<HTMLElement>(".mixer") : null
   if (scroller && canTakeScroll(scroller, deltaY)) return
   if (e.cancelable) e.preventDefault()
@@ -1069,6 +1076,8 @@ const onLockKey = (e: KeyboardEvent) => {
   }
   // Knobs handle their own arrows.
   if (t instanceof Element && t.closest(".dj-knob")) return
+  if (t instanceof Element && t.closest(".dj-wave-scrub[aria-disabled='false']") &&
+      (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End")) return
   const scroller = t instanceof Element ? t.closest<HTMLElement>(".mixer") : null
   const step = scroller ? keyStep(e.key, scroller) : 0
   if (scroller && step && canTakeScroll(scroller, step)) scroller.scrollTop += step

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.66 - 2026-12-18
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:32:06+00:00" -->
+
+### Changes
+
+- drag either deck’s waveform left to move forward or right to go back. each deck moves independently.
+- tap the main disc itself to flip between its two sides, even with a track loaded.
+
 ## 0.15.65 - 2026-12-18
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T06:00:47+00:00" -->
 
