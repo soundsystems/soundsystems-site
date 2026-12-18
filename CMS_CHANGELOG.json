@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-waveform-scrub-disc-flip",
+      "date": "2026-12-18",
+      "version": "0.15.66",
+      "kind": "release",
+      "title": "Scrub either deck and tap the disc to flip",
+      "summary": "Drag either waveform to seek only that deck. Tap the main disc to flip it even while a track is loaded.",
+      "changes": [
+        "Dragging previews the new position and seeks on release. A tap, vertical swipe, or canceled drag leaves playback alone.",
+        "A short tap flips the main disc. Scratching and pressing and holding do not flip it."
+      ]
+    },
+    {
       "id": "stacked-waveforms",
       "date": "2026-12-18",
       "version": "0.15.65",

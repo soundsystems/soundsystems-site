@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+## 0.15.66 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:32:06+00:00" -->
 
 ### Changes
