@@ -394,8 +394,24 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
       ? h.div.attrs({ class: "cd-readouts is-pending" }).children(
           // Stacked waveforms. Fixed height. On phones this takes no space
           // until the mixer sheet opens and dj.ts parks it in .dj-waves-slot.
-          h.div.attrs({ class: "dj-waves", "aria-hidden": "true" }).children(
-            h.canvas.attrs({ class: "dj-waves-canvas", width: "416", height: "72" })
+          h.div.attrs({ class: "dj-waves", role: "group", "aria-label": "Deck waveforms" }).children(
+            h.canvas.attrs({ class: "dj-waves-canvas", width: "416", height: "72", "aria-hidden": "true" }),
+            h.div.class("dj-wave-controls").children(
+              ...(["a", "b"] as const).map((deck) =>
+                h.div.attrs({
+                  class: "dj-wave-scrub",
+                  role: "slider",
+                  "data-wave-deck": deck,
+                  "aria-label": `Seek deck ${deck.toUpperCase()}`,
+                  "aria-orientation": "horizontal",
+                  "aria-disabled": "true",
+                  "aria-valuemin": "0",
+                  "aria-valuemax": "0",
+                  "aria-valuenow": "0",
+                  tabindex: "-1"
+                })
+              )
+            )
           ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
             ...(["a", "b"] as const).map((d) =>
@@ -620,7 +636,7 @@ const MixerDrawer = (h: H) =>
       h.div.class("mixer-grab").attr("aria-hidden", "true"),
       // Empty on phones until the sheet opens: the stacked waveforms park here,
       // above the controls. Hidden on wide screens, where they stay in the readout.
-      h.div.attrs({ class: "dj-waves-slot", "aria-hidden": "true" }),
+      h.div.class("dj-waves-slot"),
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
@@ -962,13 +978,9 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
     // Touch says "tap", mouse/trackpad says "click". Both are in the
     // prerendered HTML; CSS (pointer/hover media query) shows one of them, so
     // the wording is right from the first paint without JS or a user agent.
-    // Once deck A has a track, a tap on the disc does not flip (src/cd-drag.ts).
-    // This line still does, including from the keyboard. The visible words
-    // are the accessible name.
-    h.button
-      .attrs({ type: "button" })
+    // The platter is the flip button; the line only explains the gesture.
+    h.p
       .class("cd-hint font-mono")
-      .on("click", AppMessage.Flipped())
       .children(
         h.span.class("hint-touch").children(flipped ? "Tap to Flip for Side A" : "Tap to Flip for Side B"),
         h.span.class("hint-pointer").children(flipped ? "Click to Flip for Side A" : "Click to Flip for Side B")

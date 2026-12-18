@@ -1030,6 +1030,7 @@ const onLockTouchMove = (e: TouchEvent) => {
   const deltaY = touchY - y
   touchY = y
   if (touchOwned(e.target)) return
+  if (e.target instanceof Element && e.target.closest(".dj-wave-scrub[aria-disabled='false']") && Math.abs(deltaY) <= 1) return
   const scroller = e.target instanceof Element ? e.target.closest<HTMLElement>(".mixer") : null
   if (scroller && canTakeScroll(scroller, deltaY)) return
   if (e.cancelable) e.preventDefault()
@@ -1068,7 +1069,7 @@ const onLockKey = (e: KeyboardEvent) => {
     return
   }
   // Knobs handle their own arrows.
-  if (t instanceof Element && t.closest(".dj-knob")) return
+  if (t instanceof Element && t.closest(".dj-knob, .dj-wave-scrub")) return
   const scroller = t instanceof Element ? t.closest<HTMLElement>(".mixer") : null
   const step = scroller ? keyStep(e.key, scroller) : 0
   if (scroller && step && canTakeScroll(scroller, step)) scroller.scrollTop += step

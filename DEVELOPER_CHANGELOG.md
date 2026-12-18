@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:32:06+00:00" -->
+
+- Add independent drag-to-seek controls over the stacked waveform lanes. Each lane previews horizontal motion under the fixed playhead and commits one clamped seek on release. Vertical phone gestures, taps, and cancellation do not seek. Keyboard arrows seek one second (five with Shift); Home and End use the track bounds. Transport, cue points, and the other deck are not changed.
+- Restore the Services disc’s first-class tap and keyboard activation, with the hint back to informational text. A per-platter click guard distinguishes short taps from actual scratches and stationary holds; a gesture on deck B cannot suppress activation on deck A.
+
 ## 0.15.65 - 2026-12-18
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-16T06:00:47+00:00" -->
 
