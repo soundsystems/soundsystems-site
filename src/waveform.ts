@@ -1,0 +1,497 @@
+// Stacked, Serato-style waveforms for the two decks (see .dj-waves in App.ts).
+// Each loaded track is measured once, on the main thread, into three bands
+// (lows, mids, highs) before its samples are handed to the audio thread. The
+// canvas scrolls those columns past a playhead fixed in the middle.
+//
+// The band colours follow the deck: the channel filter (the same low-pass /
+// high-pass sweep as the engine) fades the bands it cuts, and stem gains
+// approximate changes from vocals and drums using measured band peaks.
+// Channel level dims the lane. The drawing reach buffer is reused.
+//
+// prefers-reduced-motion: the playhead steps twice a second instead of
+// coasting every frame. The loop stops off-screen and while the tab is hidden.
+import { getEngine } from "./sound.ts"
+
+type Deck = "a" | "b"
+type Gains = { m: number; v: number; d: number }
+type Overview = {
+  hop: number
+  sr: number
+  n: number
+  scale: number
+  mix: Uint8Array
+  voc?: Uint8Array
+  drm?: Uint8Array
+  /** Beat-grid BPM. Null when the track has no grid, so no beat ticks. */
+  bpm: number | null
+  grid: number
+}
+type Coast = { pos: number; at: number; rate: number }
+
+const COLS_PER_SEC = 90
+const PX_PER_SEC = 64
+const LOW_HZ = 180
+const MID_HZ = 2200
+// Serato-style RGB: lows red, mids green, highs blue, drawn additively so a
+// full-spectrum peak goes white and a killed band simply disappears.
+const LOW_RGB: readonly [number, number, number] = [232, 48, 44]
+const MID_RGB: readonly [number, number, number] = [52, 208, 92]
+const HIGH_RGB: readonly [number, number, number] = [64, 156, 255]
+
+const waves: Record<Deck, Overview | null> = { a: null, b: null }
+const gains: Record<Deck, Gains> = { a: { m: 1, v: 0, d: 0 }, b: { m: 1, v: 0, d: 0 } }
+const coast: Record<Deck, Coast> = { a: { pos: 0, at: 0, rate: 0 }, b: { pos: 0, at: 0, rate: 0 } }
+const DECKS = ["a", "b"] as const
+
+let generation = 0
+let installed = false
+let raf = 0
+let timer = 0
+let onScreen = false
+let stamp = ""
+let reach = new Float32Array(0)
+let cssW = 0
+let cssH = 0
+let ro: ResizeObserver | null = null
+let io: IntersectionObserver | null = null
+let watched: Element | null = null
+const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+
+const canvasOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-waves-canvas")
+
+/** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
+const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
+  const raw = new Float32Array(n * 3)
+  const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
+  const aM = 1 - Math.exp((-2 * Math.PI * MID_HZ) / sr)
+  let lp = 0
+  let mp = 0
+  let pkL = 0
+  let pkM = 0
+  let pkH = 0
+  let count = 0
+  let col = 0
+  const commit = () => {
+    if (col >= n) return
+    const i = col * 3
+    raw[i] = pkL
+    raw[i + 1] = pkM
+    raw[i + 2] = pkH
+    pkL = 0
+    pkM = 0
+    pkH = 0
+    count = 0
+    col++
+  }
+  const last = pcm.length
+  for (let i = 0; i < last && col < n; i++) {
+    const x = pcm[i]! * (1 / 32768)
+    lp += aL * (x - lp)
+    mp += aM * (x - mp)
+    const lo = lp < 0 ? -lp : lp
+    const mid = mp - lp
+    const hi = x - mp
+    const am = mid < 0 ? -mid : mid
+    const ah = hi < 0 ? -hi : hi
+    if (lo > pkL) pkL = lo
+    if (am > pkM) pkM = am
+    if (ah > pkH) pkH = ah
+    if (++count === hop) commit()
+  }
+  if (count) commit()
+  return raw
+}
+
+const scaleOf = (raw: Float32Array, n: number) => {
+  const levels = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const o = i * 3
+    const a = raw[o]!
+    const b = raw[o + 1]!
+    const c = raw[o + 2]!
+    levels[i] = a > b ? (a > c ? a : c) : b > c ? b : c
+  }
+  const sorted = levels.slice().sort()
+  const p = sorted[Math.min(n - 1, Math.floor((n - 1) * 0.95))]!
+  return p > 1e-5 ? p : 1
+}
+
+const pack = (raw: Float32Array, scale: number) => {
+  const out = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) {
+    const v = raw[i]! / scale
+    out[i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0
+  }
+  return out
+}
+
+const resetCoast = (d: Deck) => {
+  coast[d].pos = 0
+  coast[d].at = 0
+  coast[d].rate = 0
+}
+
+export const clearDeckWave = (d: Deck) => {
+  waves[d] = null
+  gains[d] = { m: 1, v: 0, d: 0 }
+  resetCoast(d)
+  generation++
+  stamp = ""
+  kick()
+}
+
+export const setDeckWave = (d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number }) => {
+  const hop = Math.max(48, Math.round(sr / COLS_PER_SEC))
+  const n = Math.max(1, Math.ceil(pcm.length / hop))
+  const raw = measure(pcm, sr, hop, n)
+  const scale = scaleOf(raw, n)
+  waves[d] = { hop, sr, n, scale, mix: pack(raw, scale), bpm: meta.bpm, grid: meta.grid }
+  gains[d] = { m: 1, v: 0, d: 0 }
+  resetCoast(d)
+  generation++
+  stamp = ""
+  kick()
+}
+
+/** Vocals and drums, already fitted to the track. Same scale as the mix. */
+export const setDeckWaveStems = (d: Deck, vocals: Int16Array, drums: Int16Array) => {
+  const o = waves[d]
+  if (!o) return
+  waves[d] = {
+    ...o,
+    voc: pack(measure(vocals, o.sr, o.hop, o.n), o.scale),
+    drm: pack(measure(drums, o.sr, o.hop, o.n), o.scale)
+  }
+  generation++
+  stamp = ""
+  kick()
+}
+
+export const setWaveStemGains = (d: Deck, g: Gains) => {
+  gains[d] = { m: g.m, v: g.v, d: g.d }
+  stamp = ""
+  kick()
+}
+
+export const copyDeckWave = (from: Deck, to: Deck) => {
+  waves[to] = waves[from]
+  gains[to] = { ...gains[from] }
+  resetCoast(to)
+  generation++
+  stamp = ""
+  kick()
+}
+
+// Same cutoff maps as Engine.setChannelFilter. A 2-pole magnitude at each
+// band's centre, so a low-pass takes the blue out first and a high-pass the red.
+const mag = (ratio: number) => 1 / Math.sqrt(1 + ratio * ratio * ratio * ratio)
+export const filterBandGains = (k: number): [number, number, number] => {
+  const knob = k < -1 ? -1 : k > 1 ? 1 : k
+  const dead = 0.04
+  const m = Math.max(0, (Math.abs(knob) - dead) / (1 - dead))
+  const lpF = knob < 0 ? 20000 * (150 / 20000) ** m : 20000
+  const hpF = knob > 0 ? 20 * (7000 / 20) ** m : 20
+  const g = (f: number) => mag(f / lpF) * mag(hpF / f)
+  return [g(90), g(800), g(5500)]
+}
+
+const column = (src: Uint8Array, i: number, band: number) => (i < 0 || i * 3 + band >= src.length ? 0 : src[i * 3 + band]!)
+
+const heard = (o: Overview, i: number, band: number, g: Gains) => {
+  const mix = column(o.mix, i, band) / 255
+  if (!o.voc || !o.drm || (g.m === 1 && g.v === 0 && g.d === 0)) return mix
+  return Math.max(0, g.m * mix + (g.v * column(o.voc, i, band)) / 255 + (g.d * column(o.drm, i, band)) / 255)
+}
+
+const ampAt = (o: Overview, t: number, band: number, g: Gains) => {
+  const x = (t * o.sr) / o.hop
+  const i = Math.floor(x)
+  const f = x - i
+  const a = heard(o, i, band, g)
+  if (f === 0) return a
+  return a + (heard(o, i + 1, band, g) - a) * f
+}
+
+const knobOf = (d: Deck) => {
+  const raw = document.querySelector<HTMLElement>(`.dj-knob[data-knob="filter-${d}"]`)?.getAttribute("aria-valuenow")
+  const n = raw === null ? 0 : Number(raw)
+  return Number.isFinite(n) ? n / 100 : 0
+}
+
+// level is crossfader gain times the squared up-fader (what the engine plays).
+// Centre is about 0.8 and reads as full; a cut deck stays visible, just dim.
+const shadeOf = (level: number) => {
+  const t = level < 0 ? 0 : level > 1 ? 1 : level
+  const u = Math.sqrt(Math.min(1, t / 0.85))
+  return 0.42 + 0.58 * u
+}
+
+const shownTime = (d: Deck, pos: number, now: number) => {
+  const c = coast[d]
+  if (reduced?.matches) {
+    // Stepped, including a seek: no in-between frame that would read as motion.
+    c.pos = pos
+    c.at = now
+    c.rate = 0
+    return Math.round(pos / 0.5) * 0.5
+  }
+  if (c.at === 0) {
+    c.pos = pos
+    c.at = now
+    return pos
+  }
+  const jump = pos - c.pos
+  const dt = (now - c.at) / 1000
+  if (Math.abs(jump) > 0.25) {
+    c.rate = 0
+    c.pos = pos
+    c.at = now
+    return pos
+  }
+  if (Math.abs(jump) > 0.0008 && dt > 0.004 && dt < 0.2) {
+    const rate = jump / dt
+    c.rate = rate < 8 && rate > -8 ? rate : c.rate
+    c.pos = pos
+    c.at = now
+  } else if (dt > 0.04) {
+    c.rate = 0
+    c.pos = pos
+    c.at = now
+  }
+  const ahead = Math.max(0, Math.min(0.045, (now - c.at) / 1000))
+  return c.pos + c.rate * ahead
+}
+
+const rgb = (c: readonly [number, number, number], shade: number) =>
+  `rgb(${(c[0] * shade) | 0},${(c[1] * shade) | 0},${(c[2] * shade) | 0})`
+
+const fillBand = (ctx: CanvasRenderingContext2D, buf: Float32Array, w: number, band: number, mid: number, color: string) => {
+  ctx.beginPath()
+  ctx.moveTo(0, mid - buf[band]!)
+  for (let x = 1; x < w; x++) ctx.lineTo(x, mid - buf[x * 3 + band]!)
+  for (let x = w - 1; x >= 0; x--) ctx.lineTo(x, mid + buf[x * 3 + band]!)
+  ctx.closePath()
+  ctx.fillStyle = color
+  ctx.fill()
+}
+
+const drawBeats = (ctx: CanvasRenderingContext2D, o: Overview, t: number, w: number, dpr: number, top: number, laneH: number) => {
+  if (!(o.bpm && o.bpm > 0)) return
+  const beat = 60 / o.bpm
+  const span = w / (PX_PER_SEC * dpr)
+  const t0 = t - span / 2
+  const t1 = t + span / 2
+  let n = Math.ceil((t0 - o.grid) / beat)
+  ctx.beginPath()
+  let any = false
+  for (let guard = 0; guard < 64; guard++) {
+    const bt = o.grid + n * beat
+    if (bt > t1) break
+    const x = Math.round((bt - t) * PX_PER_SEC * dpr + w / 2) + 0.5
+    ctx.moveTo(x, top)
+    ctx.lineTo(x, top + laneH)
+    any = true
+    n++
+  }
+  if (!any) return
+  ctx.strokeStyle = "rgba(255,255,255,0.16)"
+  ctx.lineWidth = 1
+  ctx.stroke()
+}
+
+const draw = () => {
+  const canvas = canvasOf()
+  if (!canvas) return
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const wCss = cssW || canvas.clientWidth
+  const hCss = cssH || canvas.clientHeight
+  if (wCss < 2 || hCss < 2) return
+  const w = Math.round(wCss * dpr)
+  const h = Math.round(hCss * dpr)
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return
+  const eng = getEngine()
+  const now = performance.now()
+  const levels = eng?.mixLevels()
+  const shown = { a: 0, b: 0 }
+  const shade = { a: 1, b: 1 }
+  const filt = { a: 0, b: 0 }
+  for (const d of DECKS) {
+    const pos = eng && waves[d] ? eng.trackTime(d) : 0
+    shown[d] = waves[d] ? shownTime(d, pos, now) : 0
+    shade[d] = levels ? shadeOf(levels[d]) : 1
+    filt[d] = knobOf(d)
+  }
+  const ga = gains.a
+  const gb = gains.b
+  const key = `${w}x${h}|${generation}|${Math.round(shown.a * PX_PER_SEC)}|${Math.round(shown.b * PX_PER_SEC)}|${filt.a.toFixed(3)}|${filt.b.toFixed(3)}|${shade.a.toFixed(2)}|${shade.b.toFixed(2)}|${ga.m},${ga.v},${ga.d}|${gb.m},${gb.v},${gb.d}`
+  if (key === stamp && canvas.width === w && canvas.height === h) return
+  stamp = key
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+  }
+  ctx.clearRect(0, 0, w, h)
+  ctx.globalCompositeOperation = "source-over"
+  const gap = Math.max(2, Math.round(2 * dpr))
+  const laneH = Math.floor((h - gap) / 2)
+  const tops = [0, laneH + gap]
+  if (reach.length < w * 3) reach = new Float32Array(w * 3)
+  const half = laneH / 2
+  for (let lane = 0; lane < 2; lane++) {
+    const d = DECKS[lane]!
+    const o = waves[d]
+    const top = tops[lane]!
+    const mid = top + half
+    if (o) drawBeats(ctx, o, shown[d], w, dpr, top, laneH)
+    if (!o) {
+      ctx.strokeStyle = "rgba(255,255,255,0.16)"
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, mid)
+      ctx.lineTo(w, mid)
+      ctx.stroke()
+      continue
+    }
+    const g = gains[d]
+    const [fl, fm, fh] = filterBandGains(filt[d])
+    const filters = [fl, fm, fh]
+    const secsPerPx = 1 / (PX_PER_SEC * dpr)
+    const t0 = shown[d] - (w / 2) * secsPerPx
+    let loud = 0
+    for (let x = 0; x < w; x++) {
+      const t = t0 + x * secsPerPx
+      for (let b = 0; b < 3; b++) {
+        const amp = ampAt(o, t, b, g) * filters[b]!
+        const n = amp <= 0 ? 0 : amp >= 1 ? 1 : amp
+        const r = half * 0.96 * n ** 0.58
+        reach[x * 3 + b] = r
+        if (r > loud) loud = r
+      }
+    }
+    if (loud < 0.75) {
+      ctx.strokeStyle = "rgba(255,255,255,0.16)"
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, mid)
+      ctx.lineTo(w, mid)
+      ctx.stroke()
+    }
+    const shade = shadeOf(levels ? levels[d] : 1)
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    fillBand(ctx, reach, w, 0, mid, rgb(LOW_RGB, shade))
+    fillBand(ctx, reach, w, 1, mid, rgb(MID_RGB, shade))
+    fillBand(ctx, reach, w, 2, mid, rgb(HIGH_RGB, shade))
+    ctx.restore()
+  }
+  const x = Math.round(w / 2)
+  ctx.globalCompositeOperation = "source-over"
+  ctx.fillStyle = "rgba(0,0,0,0.85)"
+  ctx.fillRect(x - 1, 0, 1, h)
+  ctx.fillStyle = "#fff"
+  ctx.fillRect(x, 0, 1, h)
+}
+
+const stop = () => {
+  if (raf) cancelAnimationFrame(raf)
+  if (timer) window.clearTimeout(timer)
+  raf = 0
+  timer = 0
+}
+
+const loop = () => {
+  raf = 0
+  timer = 0
+  watch()
+  const live = onScreen && !document.hidden && !!canvasOf()
+  if (live) draw()
+  if (!live || !installed || (!waves.a && !waves.b)) return
+  if (reduced?.matches) timer = window.setTimeout(loop, 200)
+  else raf = requestAnimationFrame(loop)
+}
+
+const kick = () => {
+  if (!installed || raf || timer) return
+  if (reduced?.matches) timer = window.setTimeout(loop, 0)
+  else raf = requestAnimationFrame(loop)
+}
+
+const watch = () => {
+  const target = canvasOf()
+  if (typeof IntersectionObserver !== "function") {
+    onScreen = true
+    return
+  }
+  if (target === watched && (target === null || target.isConnected)) return
+  if (!io) {
+    io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1]!
+      if (e.target !== watched) return
+      onScreen = e.isIntersecting
+      if (onScreen) {
+        stamp = ""
+        kick()
+      }
+    })
+  }
+  if (watched) io.unobserve(watched)
+  watched = target
+  onScreen = false
+  if (target) io.observe(target)
+}
+
+const watchSize = () => {
+  const canvas = canvasOf()
+  if (!canvas || typeof ResizeObserver !== "function") return
+  if (!ro) {
+    ro = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        if (e.target !== canvasOf()) continue
+        const s = e.contentBoxSize?.[0]
+        cssW = s ? s.inlineSize : e.contentRect.width
+        cssH = s ? s.blockSize : e.contentRect.height
+      }
+      stamp = ""
+      kick()
+    })
+  }
+  ro.observe(canvas)
+}
+
+/** The canvas moved (into the phone sheet, or back). Draw at the new size. */
+export const refreshWave = () => {
+  if (!installed) return
+  cssW = 0
+  cssH = 0
+  stamp = ""
+  // Keep the current observation when the same canvas moves. Re-observing
+  // the same element would not trigger a fresh IntersectionObserver entry.
+  watch()
+  watchSize()
+  kick()
+}
+
+export const installWaveform = () => {
+  if (installed) return
+  installed = true
+  watch()
+  watchSize()
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      stamp = ""
+      kick()
+    }
+  })
+  reduced?.addEventListener?.("change", () => {
+    stamp = ""
+    stop()
+    kick()
+  })
+  window.addEventListener("pageshow", () => {
+    stamp = ""
+    watch()
+    kick()
+  })
+  kick()
+}

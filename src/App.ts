@@ -392,6 +392,11 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
     withPlayer ? TrackLine(h) : null,
     withPlayer
       ? h.div.attrs({ class: "cd-readouts is-pending" }).children(
+          // Stacked waveforms. Fixed height. On phones this takes no space
+          // until the mixer sheet opens and dj.ts parks it in .dj-waves-slot.
+          h.div.attrs({ class: "dj-waves", "aria-hidden": "true" }).children(
+            h.canvas.attrs({ class: "dj-waves-canvas", width: "416", height: "72" })
+          ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
@@ -403,11 +408,17 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             ),
             h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
           ),
-          h.p
-            .attrs({ class: "dj-track font-mono is-skel", "data-deck": "b", "aria-live": "polite" })
+          h.button
+            .attrs({
+              type: "button",
+              class: "dj-track dj-track-btn font-mono is-skel",
+              "data-deck": "b",
+              "aria-haspopup": "dialog",
+              "aria-label": "Choose a song for deck B"
+            })
             .children(
               h.img.attrs({ class: "cd-track-art", alt: "", hidden: "", width: "20", height: "20" }),
-              h.span.class("dj-track-title"),
+              h.span.attrs({ class: "dj-track-title", "aria-live": "polite" }),
               h.span.attrs({ class: "track-skel", "aria-hidden": "true" }).children(
                 h.span.class("track-skel-art"),
                 h.span.class("track-skel-bar")
@@ -607,6 +618,9 @@ const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
     h.div.attrs({ class: "mixer", tabindex: "-1" }).children(
       h.div.class("mixer-grab").attr("aria-hidden", "true"),
+      // Empty on phones until the sheet opens: the stacked waveforms park here,
+      // above the controls. Hidden on wide screens, where they stay in the readout.
+      h.div.attrs({ class: "dj-waves-slot", "aria-hidden": "true" }),
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
