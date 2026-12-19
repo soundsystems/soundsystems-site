@@ -23,14 +23,17 @@ type Overview = {
   mix: Uint8Array
   voc?: Uint8Array
   drm?: Uint8Array
-  /** Beat-grid BPM. Null when the track has no grid, so no beat ticks. */
-  bpm: number | null
-  grid: number
+  duration: number
+  /** Reliable beat grid for visual ticks only. No inferred bar-one accent. */
+  beatGrid: { interval: number; offset: number } | null
 }
 type Coast = { pos: number; at: number; rate: number }
 
 const COLS_PER_SEC = 90
 const PX_PER_SEC = 64
+// make-keys.mjs flags grids below this coherence as loose. Coherence alone
+// doesn't identify bar one, so every valid beat gets the same short tick.
+const MIN_BEAT_CONFIDENCE = 0.7
 const LOW_HZ = 180
 const MID_HZ = 2200
 // Serato-style RGB: lows red, mids green, highs blue, drawn additively so a
@@ -271,12 +274,21 @@ export const clearDeckWave = (d: Deck) => {
   kick()
 }
 
-export const setDeckWave = (d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number }) => {
+export const setDeckWave = (
+  d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number; confidence: number | undefined }
+) => {
   const hop = Math.max(48, Math.round(sr / COLS_PER_SEC))
   const n = Math.max(1, Math.ceil(pcm.length / hop))
   const raw = measure(pcm, sr, hop, n)
   const scale = scaleOf(raw, n)
-  waves[d] = { hop, sr, n, scale, mix: pack(raw, scale), bpm: meta.bpm, grid: meta.grid }
+  const duration = pcm.length / sr
+  const { bpm, grid, confidence } = meta
+  const beatGrid = bpm !== null && Number.isFinite(bpm) && bpm > 0 &&
+    Number.isFinite(grid) && grid >= 0 && grid < duration &&
+    typeof confidence === "number" && confidence >= MIN_BEAT_CONFIDENCE && confidence <= 1
+    ? { interval: 60 / bpm, offset: grid }
+    : null
+  waves[d] = { hop, sr, n, scale, mix: pack(raw, scale), duration, beatGrid }
   gains[d] = { m: 1, v: 0, d: 0 }
   resetCoast(d)
   generation++
@@ -408,27 +420,29 @@ const fillBand = (ctx: CanvasRenderingContext2D, buf: Float32Array, w: number, b
 }
 
 const drawBeats = (ctx: CanvasRenderingContext2D, o: Overview, t: number, w: number, dpr: number, top: number, laneH: number) => {
-  if (!(o.bpm && o.bpm > 0)) return
-  const beat = 60 / o.bpm
-  const span = w / (PX_PER_SEC * dpr)
-  const t0 = t - span / 2
-  const t1 = t + span / 2
-  let n = Math.ceil((t0 - o.grid) / beat)
-  ctx.beginPath()
-  let any = false
-  for (let guard = 0; guard < 64; guard++) {
-    const bt = o.grid + n * beat
-    if (bt > t1) break
-    const x = Math.round((bt - t) * PX_PER_SEC * dpr + w / 2) + 0.5
-    ctx.moveTo(x, top)
-    ctx.lineTo(x, top + laneH)
-    any = true
-    n++
+  if (!o.beatGrid) return
+  const { interval, offset } = o.beatGrid
+  const pixelsPerSec = PX_PER_SEC * dpr
+  const halfSpan = w / pixelsPerSec / 2
+  const first = Math.max(0, t - halfSpan)
+  const last = Math.min(o.duration, t + halfSpan)
+  const y = top + Math.round(dpr)
+  const height = Math.max(1, Math.min(laneH - 2, Math.round(6 * dpr)))
+  const width = Math.max(1, Math.round(dpr))
+  const start = Math.ceil((first - offset) / interval)
+  // Clip to the audio, including real pickup beats before the first full bar.
+  // Draw over the spectrum in a thin top strip, with one dark pixel either
+  // side for legibility over bright transients. The white playhead comes last.
+  for (let i = start; i < start + 64; i++) {
+    const beatTime = offset + i * interval
+    if (beatTime > last || beatTime >= o.duration) break
+    if (beatTime < 0) continue
+    const x = Math.round((beatTime - t) * pixelsPerSec + w / 2)
+    ctx.fillStyle = "rgba(0,0,0,0.72)"
+    ctx.fillRect(x - 1, y, width + 2, height)
+    ctx.fillStyle = "rgba(255,255,255,0.72)"
+    ctx.fillRect(x, y, width, height)
   }
-  if (!any) return
-  ctx.strokeStyle = "rgba(255,255,255,0.16)"
-  ctx.lineWidth = 1
-  ctx.stroke()
 }
 
 const draw = () => {
@@ -476,7 +490,6 @@ const draw = () => {
     const o = waves[d]
     const top = tops[lane]!
     const mid = top + half
-    if (o) drawBeats(ctx, o, shown[d], w, dpr, top, laneH)
     if (!o) {
       ctx.strokeStyle = "rgba(255,255,255,0.16)"
       ctx.lineWidth = 1
@@ -517,6 +530,7 @@ const draw = () => {
     fillBand(ctx, reach, w, 1, mid, rgb(MID_RGB, shade))
     fillBand(ctx, reach, w, 2, mid, rgb(HIGH_RGB, shade))
     ctx.restore()
+    drawBeats(ctx, o, shown[d], w, dpr, top, laneH)
   }
   const x = Math.round(w / 2)
   ctx.globalCompositeOperation = "source-over"

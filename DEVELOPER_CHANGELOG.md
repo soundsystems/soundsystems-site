@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.67 - 2026-12-18
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->
+
+- Render short beat ticks above each spectrum using the same per-deck clock as scrub preview. Suppress BPM-only and low-confidence grids (below the existing 0.70 analyzer review threshold), clamp ticks to the decoded audio length, and paint the center playhead last. Do not infer bar-one provenance or change the seek path.
+
 ## 0.15.66 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:32:06+00:00" -->
 
