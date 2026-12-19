@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mixer-beat-markers",
+      "date": "2026-12-18",
+      "version": "0.15.67",
+      "kind": "release",
+      "title": "Readable beat markers in the mixer",
+      "summary": "Short ticks along the top of each waveform show beats on tracks with reliable grids.",
+      "changes": [
+        "Markers follow each deck while dragging or playing. Dragging does not snap to a beat.",
+        "Tracks with a loose or missing grid stay unmarked, and no bar-one marker is inferred."
+      ]
+    },
+    {
       "id": "deck-waveform-scrub-disc-flip",
       "date": "2026-12-18",
       "version": "0.15.66",
