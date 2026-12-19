@@ -503,8 +503,9 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     eng.setTrackGain(d, trackGainDb(t))
     // Measure if the visual module is ready, before transferring the samples.
     withWave((wave) => wave.setDeckWave(d, pcm, sr, {
-      bpm: t.grid && t.grid.bpm > 0 ? t.grid.bpm : null,
-      grid: t.grid?.offset ?? 0
+      bpm: t.grid?.bpm ?? null,
+      grid: t.grid?.offset ?? 0,
+      confidence: t.grid?.conf
     }))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     // The engine cues the playhead at 0. That is the cue point until it is moved.

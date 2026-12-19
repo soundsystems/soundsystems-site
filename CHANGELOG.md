@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->
+
+### Changes
+
+- beat ticks sit along the top of each waveform, easy to read while dragging. they only show on tracks with a reliable beat grid.
+
 ## 0.15.66 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:32:06+00:00" -->
 
