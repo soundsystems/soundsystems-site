@@ -435,7 +435,44 @@ const syncLoop = () => {
   }
 }
 
-const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.pointerId === id)
+// Treat horizontal waveform movement as a second way to work the same
+// platter, not as a separate audio effect. A physical or waveform pointer
+// can own a given deck, but not both; the other deck remains independent.
+const isWaveformHeld = (deck: Deck) => {
+  const p = platters[deck]
+  return p.dragging && p.scene === null
+}
+
+export const beginWaveformDrag = (deck: Deck) => {
+  const p = platters[deck]
+  if (p.dragging) return false
+  p.velocity = 0
+  p.prevFrameAngle = p.angle
+  p.dragging = true
+  p.glide = false
+  workListeners.forEach((fn) => fn())
+  touchListeners.forEach((fn) => fn(deck))
+  return true
+}
+
+export const moveWaveformDrag = (deck: Deck, degrees: number) => {
+  if (!isWaveformHeld(deck)) return
+  platters[deck].angle += degrees
+  if (!reducedMotion()) apply(deck)
+}
+
+export const endWaveformDrag = (deck: Deck) => {
+  if (!isWaveformHeld(deck)) return
+  const p = platters[deck]
+  p.dragging = false
+  p.worked = false
+  // No fling on the waveform. Resume the deck's selected transport speed
+  // (zero when paused); the engine still smooths the rate transition.
+  snapPlatter(deck, idleVelocity(p))
+  workListeners.forEach((fn) => fn())
+}
+
+const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.scene !== null && p.pointerId === id)
 
 const onDown = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && e.button !== 0) return

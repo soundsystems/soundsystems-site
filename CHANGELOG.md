@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-20T16:42:09+00:00" -->
+
+### Changes
+
+- drag either waveform to hear the same scratch as the disc. left moves forward and right rewinds. the other deck is unaffected.
 
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->

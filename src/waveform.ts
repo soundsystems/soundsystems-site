@@ -10,10 +10,11 @@
 //
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
-import { currentTrack, onPlayerChange, seekPlayhead, setActive, trackReady } from "./player.ts"
+import { beginWaveformDrag, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
+import { currentTrack, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
+import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
 
-type Deck = "a" | "b"
 type Gains = { m: number; v: number; d: number }
 type Overview = {
   hop: number
@@ -109,9 +110,10 @@ const releaseScrub = (d: Deck, commit = false) => {
   scrubs[d] = null
   s.target.classList.remove("is-scrubbing")
   if (s.target.hasPointerCapture(s.id)) s.target.releasePointerCapture(s.id)
-  if (commit && s.moved && sameTrack(d, s)) {
-    setActive(d)
-    seekPlayhead(d, s.preview)
+  if (s.moved) {
+    if (commit && sameTrack(d, s)) settleWaveformDrag(d, s.preview)
+    endWaveformDrag(d)
+    getEngine()?.setWaveformHold(d, false)
   }
   resetCoast(d)
   syncControl(d, s.target)
@@ -128,10 +130,14 @@ const installScrubbing = () => {
     const d = scrubDeck(target)
     const eng = getEngine()
     const track = currentTrack(d)
-    if (!eng || !track || !waves[d] || !trackReady(d) || scrubs[d]) return
+    if (!eng || !track || !waves[d] || !trackReady(d) || scrubs[d] || isHeld(d)) return
     const start = eng.trackTime(d)
     scrubs[d] = { id: e.pointerId, target, trackId: track.id, x: e.clientX, y: e.clientY, start, preview: start, moved: false }
-    target.setPointerCapture(e.pointerId)
+    try {
+      target.setPointerCapture(e.pointerId)
+    } catch {
+      releaseScrub(d)
+    }
   })
   const move = (e: PointerEvent) => {
     const target = scrubTarget(e)
@@ -146,11 +152,17 @@ const installScrubbing = () => {
     if (!s.moved) {
       if (Math.abs(dy) >= SCRUB_THRESHOLD && Math.abs(dy) > Math.abs(dx)) return releaseScrub(d)
       if (Math.abs(dx) < SCRUB_THRESHOLD) return
+      if (!beginWaveformDrag(d)) return releaseScrub(d)
       s.moved = true
+      eng.setWaveformHold(d, true)
+      s.start = s.preview = eng.trackTime(d)
       target.classList.add("is-scrubbing")
     }
-    // The waveform follows the finger: audio later in the file is to the right.
-    s.preview = clampTime(s.start - dx / PX_PER_SEC, eng.trackDuration(d))
+    // Left moves forward and right rewinds. Make the same signed platter
+    // motion a finger on the record would make, including reversals and holds.
+    const next = clampTime(s.start - dx / PX_PER_SEC, eng.trackDuration(d))
+    moveWaveformDrag(d, (next - s.preview) * DEG_PER_SEC_AT_1X)
+    s.preview = next
     syncControl(d, target)
     kick()
   }
@@ -168,12 +180,15 @@ const installScrubbing = () => {
   }
   document.addEventListener("pointercancel", cancel)
   document.addEventListener("lostpointercapture", cancel)
+  window.addEventListener("blur", () => {
+    for (const d of DECKS) releaseScrub(d)
+  })
   document.addEventListener("keydown", (e) => {
     const target = scrubTarget(e)
     if (!target || e.altKey || e.ctrlKey || e.metaKey) return
     const d = scrubDeck(target)
     const eng = getEngine()
-    if (!eng || !waves[d] || !trackReady(d)) return
+    if (!eng || !waves[d] || !trackReady(d) || isHeld(d)) return
     const current = eng.trackTime(d)
     const step = e.shiftKey ? 5 : 1
     const next = e.key === "ArrowLeft" || e.key === "ArrowDown" ? current - step
@@ -635,7 +650,9 @@ export const installWaveform = () => {
   watch()
   watchSize()
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+    if (document.hidden) {
+      for (const d of DECKS) releaseScrub(d)
+    } else {
       stamp = ""
       kick()
     }

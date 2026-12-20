@@ -802,6 +802,17 @@ export const seekPlayhead = (d: Deck, seconds: number) => {
   return true
 }
 
+/** Settle the waveform precisely after the rate-driven drag. An absolute
+ * seek is important here: the reported worklet position can lag its needle.
+ * With Slip enabled the hidden playhead, not the finger, owns the landing. */
+export const settleWaveformDrag = (d: Deck, seconds: number) => {
+  const eng = getEngine()
+  if (!eng || !trackReady(d) || slip[d]) return
+  const to = Math.max(0, Math.min(eng.trackDuration(d), seconds))
+  // The waveform already turned the platter through the drag distance.
+  if (Math.abs(to - eng.trackTime(d)) > 0.025) eng.seekTrack(to, d)
+}
+
 const nearCue = (d: Deck) => {
   const eng = getEngine()
   const pos = eng && trackReady(d) ? eng.trackTime(d) : 0
