@@ -3,7 +3,7 @@
 ## Unreleased
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-20T16:42:09+00:00" -->
 
-- Route horizontal waveform drags through the same signed platter frames and audio worklet as disc scratches. Keep ownership per deck, preserve Slip and keyboard seeking, and defer automatic advance while the waveform is held at the track tail.
+- Route horizontal waveform drags through the same signed platter frames and audio worklet as disc scratches. Keep ownership per deck, preserve Slip and keyboard seeking, and defer automatic advance while the waveform is held at the track tail. Give a short flick a signed audio update before settling the release.
 
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->

@@ -10,7 +10,7 @@
 //
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
-import { beginWaveformDrag, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
+import { beginWaveformDrag, cancelWaveformRelease, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
 import { currentTrack, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
@@ -57,6 +57,7 @@ type Scrub = {
   start: number
   preview: number
   moved: boolean
+  ending: boolean
 }
 const scrubs: Record<Deck, Scrub | null> = { a: null, b: null }
 const SCRUB_THRESHOLD = 5
@@ -107,17 +108,29 @@ const sameTrack = (d: Deck, s: Scrub) => trackReady(d) && currentTrack(d)?.id ==
 const releaseScrub = (d: Deck, commit = false) => {
   const s = scrubs[d]
   if (!s) return
-  scrubs[d] = null
+  if (s.ending) {
+    if (!commit) cancelWaveformRelease(d)
+    return
+  }
+  s.ending = true
   s.target.classList.remove("is-scrubbing")
   if (s.target.hasPointerCapture(s.id)) s.target.releasePointerCapture(s.id)
-  if (s.moved) {
-    if (commit && sameTrack(d, s)) settleWaveformDrag(d, s.preview)
-    endWaveformDrag(d)
-    getEngine()?.setWaveformHold(d, false)
+  const finish = (settle: boolean) => {
+    if (scrubs[d] === s) scrubs[d] = null
+    if (s.moved) {
+      if (settle && sameTrack(d, s)) settleWaveformDrag(d, s.preview)
+      getEngine()?.setWaveformHold(d, false)
+    }
+    resetCoast(d)
+    syncControl(d, s.target)
+    kick()
   }
-  resetCoast(d)
-  syncControl(d, s.target)
-  kick()
+  if (!s.moved) finish(false)
+  else if (commit) endWaveformDrag(d, finish)
+  else {
+    endWaveformDrag(d)
+    finish(false)
+  }
 }
 
 const scrubTarget = (e: Event) => e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".dj-wave-scrub") : null
@@ -132,7 +145,7 @@ const installScrubbing = () => {
     const track = currentTrack(d)
     if (!eng || !track || !waves[d] || !trackReady(d) || scrubs[d] || isHeld(d)) return
     const start = eng.trackTime(d)
-    scrubs[d] = { id: e.pointerId, target, trackId: track.id, x: e.clientX, y: e.clientY, start, preview: start, moved: false }
+    scrubs[d] = { id: e.pointerId, target, trackId: track.id, x: e.clientX, y: e.clientY, start, preview: start, moved: false, ending: false }
     try {
       target.setPointerCapture(e.pointerId)
     } catch {
@@ -145,7 +158,7 @@ const installScrubbing = () => {
     const d = scrubDeck(target)
     const s = scrubs[d]
     const eng = getEngine()
-    if (!s || s.id !== e.pointerId || !eng) return
+    if (!s || s.ending || s.id !== e.pointerId || !eng) return
     if (!sameTrack(d, s)) return releaseScrub(d)
     const dx = e.clientX - s.x
     const dy = e.clientY - s.y
@@ -176,7 +189,10 @@ const installScrubbing = () => {
     releaseScrub(d, true)
   })
   const cancel = (e: PointerEvent) => {
-    for (const d of DECKS) if (scrubs[d]?.id === e.pointerId) releaseScrub(d)
+    for (const d of DECKS) {
+      const s = scrubs[d]
+      if (s?.id === e.pointerId && !s.ending) releaseScrub(d)
+    }
   }
   document.addEventListener("pointercancel", cancel)
   document.addEventListener("lostpointercapture", cancel)

@@ -58,6 +58,32 @@ test("waveform motion drives the same signed per-deck frames as the record", () 
   assert.equal(seen.get("b").held, false)
   assert.deepEqual(touched, ["a", "b"])
 
+  // A horizontal move and its release can both land between two frames.
+  // The paused deck emits the signed scratch before it parks; the
+  // independent playing deck is never held or interrupted.
+  const landed = []
+  assert.equal(platter.beginWaveformDrag("b"), true)
+  platter.moveWaveformDrag("b", -20)
+  platter.endWaveformDrag("b", settle => landed.push(settle))
+  assert.deepEqual(landed, [])
+  tick()
+  assert.equal(seen.get("b").held, true)
+  assert.ok(seen.get("b").omega < -900)
+  assert.equal(seen.get("a").omega, 200)
+  assert.deepEqual(landed, [])
+  tick()
+  assert.equal(seen.get("b").omega, 0)
+  assert.equal(seen.get("b").held, false)
+  assert.deepEqual(landed, [true])
+
+  assert.equal(platter.beginWaveformDrag("b"), true)
+  platter.moveWaveformDrag("b", 20)
+  platter.endWaveformDrag("b", settle => landed.push(settle))
+  platter.cancelWaveformRelease("b")
+  tick()
+  assert.equal(seen.get("b").omega, 0)
+  assert.deepEqual(landed, [true, false])
+
   // A real disc pointer owns the same deck until it is released.
   const disc = {
     closest: () => disc,
