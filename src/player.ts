@@ -1635,7 +1635,13 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
     miniWrite(mini, home, text, src, true)
     return
   }
-  if (id === st.targetId && st.waiting) return
+  if (id === st.targetId && st.waiting) {
+    // The title still shows the previous cover. Restore that tint if the
+    // pill just returned from offscreen while the incoming art was pending.
+    const shown = home.querySelector<HTMLImageElement>(".mini-art")
+    syncCoverTint(mini, mini.dataset.mini === "full" && shown && !shown.hidden ? shown.getAttribute("src") ?? "" : "")
+    return
+  }
   st.targetId = id
   const gen = ++st.gen
   if (!animate || !id || st.shownId === null || reduceMotionNow()) {
