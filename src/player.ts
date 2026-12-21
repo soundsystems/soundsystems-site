@@ -1487,12 +1487,17 @@ const miniPick = (): Deck => {
   return decks[active].track ? active : "a"
 }
 let miniRaf = 0
+const mixListeners = new Set<Listener>()
+export const onMixChange = (fn: Listener) => {
+  mixListeners.add(fn)
+}
 /** The crossfader or a channel level moved: re-pick the shown deck next frame. */
 export const mixChanged = () => {
   if (miniRaf) return
   miniRaf = requestAnimationFrame(() => {
     miniRaf = 0
     syncMini()
+    mixListeners.forEach((fn) => fn())
   })
 }
 

@@ -1722,18 +1722,15 @@ export const setRoll = (d: Deck, on: boolean, beats = 1) => {
   return { on: true, beats: ROLL_BEATS[pad] }
 }
 
-const loopSeq: Record<Deck, number> = { a: 0, b: 0 }
-
 /** Loop N bars of the current bar, heard times times, then continue forward. */
 export const loopBars = (d: Deck, bars: number, times: number, on = true) => {
   const eng = getEngine()
   if (!eng || !trackReady(d) || !currentBpm(d)) return { ok: false as const, error: 'deck ' + d + ' is not loaded or has no BPM' }
   const beat = beatSeconds(d)
   eng.loopBars(d, on, bars * 4 * beat, 4 * beat, times)
-  // A bar loop plays `times` times and lets go by itself: show it that long.
-  const seq = ++loopSeq[d]
-  deckMoved({ kind: "loop", deck: d, beats: on ? bars * 4 : 0 })
-  if (on) setTimeout(() => seq === loopSeq[d] && deckMoved({ kind: "loop", deck: d, beats: 0 }), bars * 4 * beat * Math.max(1, times) * 1000)
+  // A counted bar loop replaces the held roll, if any. The wordmark reads
+  // its repeat state from the worklet rather than expiring the roll by timer.
+  if (on) deckMoved({ kind: "loop", deck: d, beats: 0 })
   return { ok: true as const, bars, times, on }
 }
 

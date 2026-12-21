@@ -3,7 +3,7 @@ import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWords, paint, PAL
 import { deckMotion } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
-import { currentBpm, currentTrack, getPitch, isPlaying, onPlayerChange, trackReady } from "./player.ts"
+import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
@@ -61,7 +61,7 @@ const DECKS = ["a", "b"] as const
 const FRAME_MS = 1000 / 30
 const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
 const AVERAGE = 0.3 // seconds the meter's running average looks back
-const SMOOTH = 0.08 // seconds of smoothing on the sweep speed and filter
+const SMOOTH = 0.08 // seconds of smoothing on the filter
 const BLEND = 0.5 // seconds for a word to change ramps when a new track loads
 
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -111,13 +111,14 @@ type Word = {
   rollFrom: number | null // sweep where a roll began
   flash: number // a deck move's white flash, 0 to 1
   hop: number // sweep still to whirl through after a beat jump
-  loop: { from: number; len: number; n: number } | null // a loop or roll pad held
+  loop: { from: number; len: number; n: number } | null // a roll pad held
+  barRepeats: number | null // counted repeats reported by the audio clock
 }
 let palette = loadPalette()
 const fixedRamp = () => buildPalette(palette === "track" ? FALLBACK : palette)
 const newWord = (): Word => {
   const r = fixedRamp()
-  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, hop: 0, loop: null }
+  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
 const px = buildWord()
@@ -404,7 +405,8 @@ const bind = (h1: HTMLElement): (() => void) => {
     const dt = Math.min(0.1, last ? (now - last) / 1000 : 0)
     last = now
     const t = now / 1000
-    const levels = getEngine()?.mixLevels()
+    const engine = getEngine()
+    const levels = engine?.mixLevels()
     const fx = dj?.fxState()
     const wet = fx && fx.type !== "off" ? fx.mix : 0
     const beat = Math.max(0.05, fx?.seconds || 0.5)
@@ -425,8 +427,9 @@ const bind = (h1: HTMLElement): (() => void) => {
       // A new track's colors blend in.
       for (let i = 0; i < w.ramp.length; i++) w.ramp[i]! += (w.target[i]! - w.ramp[i]!) * bl
 
-      // Sweep: follows the platter, smoothed against jitter from the hand.
-      w.speed = live.rate === 0 ? 0 : w.speed + (live.rate - w.speed) * s
+      // Follow the signed platter motion without adding lag to a hold or
+      // a scratch reversal.
+      w.speed = live.rate
       w.sweep += w.speed * dt
       if (w.hop) {
         const move = Math.abs(w.hop) < 0.01 ? w.hop : w.hop * (1 - Math.exp(-dt / HOP))
@@ -440,7 +443,14 @@ const bind = (h1: HTMLElement): (() => void) => {
         const loop = w.speed * beat
         sweep = w.rollFrom + ((((w.sweep - w.rollFrom) % loop) + loop) % loop)
       } else w.rollFrom = null
-      // A held loop plays the same stretch of colors over, with a flash on
+      // Counted bar loops are beat-aligned. Flash on actual playhead wraps,
+      // even after a pause or tempo change. This never clears a held roll.
+      const barRepeats = engine?.barLoopRepeats(d) ?? null
+      if (live.active && barRepeats !== null && w.barRepeats !== null && barRepeats < w.barRepeats) {
+        w.flash = Math.max(w.flash, 0.45)
+      }
+      w.barRepeats = barRepeats
+      // A held roll repeats the same stretch of colors, with a flash on
       // each repeat.
       if (w.loop) {
         const l = w.loop
@@ -566,6 +576,11 @@ const bind = (h1: HTMLElement): (() => void) => {
 
 export const installColorCycle = () => {
   onPlayerChange(retarget)
+  // The animated canvas reads gain every frame. A still canvas must redraw on
+  // fader-only changes as well, without starting a loop.
+  onMixChange(() => {
+    if (reduceMotion()) wake()
+  })
   // A scratch or a fling on a paused deck wakes the word too.
   onDeckMove(onMove)
   onPlatterWork(() => {

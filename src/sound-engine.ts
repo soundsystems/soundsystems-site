@@ -526,7 +526,12 @@ class Deck extends AudioWorkletProcessor {
       this.render(v, vi, target, L, R)
     }
     if (any && ++this.blocks % 8 === 0) {
-      this.port.postMessage({ t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)), r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : 0)) })
+      this.port.postMessage({
+        t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)),
+        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : 0)),
+        // The remaining repeat count belongs to the audio clock, not a timer.
+        b: this.v.map((v) => (v.buf && v.bl ? v.bln : null))
+      })
     }
     return true
   }
@@ -764,6 +769,8 @@ export type Engine = {
   /** Counted bar loop: repeat the bar-aligned region of seconds so it is
    * heard times times, then continue forward out of the loop (not slip). */
   loopBars(deck: DeckId, on: boolean, seconds: number, barSeconds: number, times: number): void
+  /** Counted repeats left, or null when the worklet reports no active bar loop. */
+  barLoopRepeats(deck: DeckId): number | null
   /** Slice pad: at the next slice line (an eighth of a bar of 4 beats) jump to
    * slice `index` (0..7) of the current bar; the deck rejoins the timeline at
    * the end of the bar. beatSeconds = 60 / BPM in track time. */
@@ -1080,14 +1087,17 @@ export const createEngine = async (
   const trackLen = { a: 0, b: 0 }
   const pos = { a: 0, b: 0 }
   const rollAhead = { a: 0, b: 0 } // a roll's hidden playhead, ahead of pos
+  const barRepeats: Record<DeckId, number | null> = { a: null, b: null }
   let endedCb: ((deck: DeckId) => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number[]; r?: number[]; ended?: boolean; voice?: number }
+    const d = e.data as { t?: number[]; r?: number[]; b?: Array<number | null>; ended?: boolean; voice?: number }
     if (d.t) {
       pos.a = d.t[0] ?? 0
       pos.b = d.t[1] ?? 0
       rollAhead.a = d.r?.[0] ?? 0
       rollAhead.b = d.r?.[1] ?? 0
+      barRepeats.a = d.b?.[0] ?? null
+      barRepeats.b = d.b?.[1] ?? null
     }
     if (d.ended) endedCb?.(d.voice === 1 ? "b" : "a")
   }
@@ -1287,6 +1297,7 @@ export const createEngine = async (
       if (!loaded[deck]) return
       track.port.postMessage({ barLoop: { on, len: seconds, bar: barSeconds, times }, voice: deck === "b" ? 1 : 0 })
     },
+    barLoopRepeats: (deck) => barRepeats[deck],
     slice(deck, index, beatSeconds) {
       if (!loaded[deck]) return
       track.port.postMessage({ slice: { index, beat: beatSeconds }, voice: deck === "b" ? 1 : 0 })
