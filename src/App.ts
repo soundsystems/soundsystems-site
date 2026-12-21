@@ -996,7 +996,9 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
     // The text stays for screen readers and until the first frame is drawn.
     h.h1.class("wordmark text-6xl wordmark-hero cc-word").children(
       h.span.class("cc-word-text").children(
-        "sound systems",
+        h.span.class("cc-word-line").children("sound"),
+        " ",
+        h.span.class("cc-word-line").children("systems"),
         h.canvas.attrs({ class: "cc-word-canvas", "aria-hidden": "true" })
       )
     ),

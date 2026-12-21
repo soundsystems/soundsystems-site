@@ -1,6 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_MAX_STRETCH } from "./color-cycle-motion.ts"
+import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -294,6 +294,10 @@ const bind = (h1: HTMLElement): (() => void) => {
   let cell = 0 // canvas px per dot pitch
   let dot = 0 // canvas px per dot
   let baseline = 0 // canvas px: the row the letters stand on
+  let maxStretch = WORDMARK_DESKTOP_STRETCH
+  let split = 0 // horizontal source offset for the second word, when stacked
+  let stackStep = 0 // vertical destination offset for the second word
+  const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 48rem)") : null
   // Reuse one surface for both full-word layers. drawImage copies each result
   // into the output canvas before we render the next deck onto this surface.
   const layer = document.createElement("canvas")
@@ -307,9 +311,12 @@ const bind = (h1: HTMLElement): (() => void) => {
   // the way the browser draws the font itself at that size.
   const layout = () => {
     neutral = parseColor(getComputedStyle(h1).color)
-    const font = parseFloat(getComputedStyle(text).fontSize)
+    const style = getComputedStyle(text)
+    const font = parseFloat(style.fontSize)
+    const stacked = wide?.matches === false
     const dpr = window.devicePixelRatio || 1
-    const key = `${font}:${dpr}`
+    const lineStep = stacked ? Number(style.getPropertyValue("--cc-stack-step")) || 1.7 : 0
+    const key = `${font}:${dpr}:${lineStep}`
     if (!font || key === size) return
     size = key
     const c = EM.pitch * font * dpr
@@ -319,10 +326,13 @@ const bind = (h1: HTMLElement): (() => void) => {
     const scaled = scaleWord(px, cell, dot)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
-    const extra = Math.ceil((ROWS - 1) * cell * WORDMARK_MAX_STRETCH)
-    display.width = scaled.w
-    display.height = scaled.h + extra
-    display.style.width = `${scaled.w / dpr / k}px`
+    maxStretch = stacked ? WORDMARK_MOBILE_STRETCH : WORDMARK_DESKTOP_STRETCH
+    split = stacked ? Math.round(STACK_SPLIT_COL * cell) : 0
+    stackStep = Math.round(lineStep * font * dpr * k)
+    const extra = Math.ceil((ROWS - 1) * cell * maxStretch)
+    display.width = split ? Math.max(split, scaled.w - split) : scaled.w
+    display.height = scaled.h + extra + stackStep
+    display.style.width = `${display.width / dpr / k}px`
     display.style.height = `${display.height / dpr / k}px`
     display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
@@ -414,15 +424,22 @@ const bind = (h1: HTMLElement): (() => void) => {
     }
     // Lengthen the grid vertically by spacing whole pixel rows. Don't
     // resample the dots or grow the heading's layout box.
-    const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion())
-    const center = (display.height - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
+    const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion(), maxStretch)
+    const center = (display.height - stackStep - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
     visible.clearRect(0, 0, display.width, display.height)
-    if (stretch === 1) visible.drawImage(canvas, 0, Math.round(center))
+    const place = (from: number, to: number, h: number) => {
+      if (!split) visible.drawImage(canvas, 0, from, canvas.width, h, 0, to, canvas.width, h)
+      else {
+        visible.drawImage(canvas, 0, from, split, h, 0, to, split, h)
+        visible.drawImage(canvas, split, from, canvas.width - split, h, 0, to + stackStep, canvas.width - split, h)
+      }
+    }
+    if (stretch === 1) place(0, Math.round(center), canvas.height)
     else for (let row = 0; row < ROWS; row++) {
       const from = Math.round(row * cell)
       const h = Math.min(canvas.height, Math.round((row + 1) * cell)) - from
       const to = Math.round(from + center + row * cell * (stretch - 1))
-      if (h > 0) visible.drawImage(canvas, 0, from, canvas.width, h, 0, to, canvas.width, h)
+      if (h > 0) place(from, to, h)
     }
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""
@@ -588,12 +605,13 @@ const bind = (h1: HTMLElement): (() => void) => {
   if (document.fonts) document.fonts.ready.then(first, first)
   else first()
 
+  const onLayout = () => {
+    layout()
+    draw()
+  }
   const ro =
     typeof ResizeObserver === "function"
-      ? new ResizeObserver(() => {
-          layout()
-          draw()
-        })
+      ? new ResizeObserver(onLayout)
       : null
   ro?.observe(text)
   const io =
@@ -609,6 +627,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       : null
   io?.observe(h1)
   document.addEventListener("visibilitychange", onVisibility)
+  wide?.addEventListener?.("change", onLayout)
   motion?.addEventListener?.("change", onMotion)
 
   return () => {
@@ -621,6 +640,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     ro?.disconnect()
     io?.disconnect()
     document.removeEventListener("visibilitychange", onVisibility)
+    wide?.removeEventListener?.("change", onLayout)
     motion?.removeEventListener?.("change", onMotion)
   }
 }

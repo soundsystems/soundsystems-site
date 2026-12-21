@@ -40,6 +40,8 @@ const WORD = [
 
 export const COLS = WORD[0]!.length
 export const ROWS = WORD.length
+// Keep one leading column before “systems”; the split sits in the original space.
+export const STACK_SPLIT_COL = 81
 // The dot row the letters stand on (the font's baseline row). Rows below it
 // are the y's descender.
 export const BASELINE_ROW = 18
