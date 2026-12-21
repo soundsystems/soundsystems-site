@@ -112,7 +112,9 @@ const bind = (h1: HTMLElement): (() => void) => {
   let dst = new Uint32Array(0)
   let map = new Uint8Array(0)
   let size = ""
-  let neutral: RGB = parseColor(getComputedStyle(text).color)
+  // The plain color comes from the h1: the text inside it turns transparent
+  // once the canvas shows.
+  let neutral: RGB = parseColor(getComputedStyle(h1).color)
   let meterBottom = 0 // canvas px: the baseline
   let meterSpan = 0 // canvas px: baseline to the top of the tallest letters
 
@@ -122,9 +124,8 @@ const bind = (h1: HTMLElement): (() => void) => {
   // so the word is drawn at a multiple of that and scaled down smoothly,
   // the way the browser draws the font itself at that size.
   const layout = () => {
-    const style = getComputedStyle(text)
-    neutral = parseColor(style.color)
-    const font = parseFloat(style.fontSize)
+    neutral = parseColor(getComputedStyle(h1).color)
+    const font = parseFloat(getComputedStyle(text).fontSize)
     const dpr = window.devicePixelRatio || 1
     const key = `${font}:${dpr}`
     if (!font || key === size) return
