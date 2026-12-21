@@ -30,10 +30,12 @@ test("visual mix follows the fader linearly at both stops and between them", () 
   assert.deepEqual(crossfadeWordmark(NaN), { a: 0.5, b: 0.5 })
 })
 
-test("stretch follows the mixed motor envelope, but stays flat with reduced motion", () => {
-  assert.equal(stretchWordmark(0, 0, .5, false), 1)
-  assert.equal(stretchWordmark(1, 0, 0, false), 1.33)
-  assert.equal(stretchWordmark(1, 0, .5, false), 1.165)
-  assert.equal(stretchWordmark(1, 0, 1, false), 1)
-  assert.equal(stretchWordmark(1, 1, .5, true), 1)
+test("responsive stretch follows the mixed motor envelope; reduced motion stays at rest", () => {
+  for (const max of [.88, 1.33]) {
+    assert.equal(stretchWordmark(0, 0, .5, false, max), 1)
+    assert.equal(stretchWordmark(1, 0, 0, false, max), 1 + max)
+    assert.equal(stretchWordmark(1, 0, .5, false, max), 1 + max / 2)
+    assert.equal(stretchWordmark(1, 0, 1, false, max), 1)
+    assert.equal(stretchWordmark(1, 1, .5, true, max), 1)
+  }
 })

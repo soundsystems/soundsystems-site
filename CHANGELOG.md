@@ -5,7 +5,7 @@
 ### Changes
 
 - the **sound systems** wordmark comes alive with the music. slide the crossfader left for deck A across both words, right for deck B, or anywhere in between to blend them. kicks light the letters from the bottom, snares light their middle, and hi-hats sparkle along the tops. when neither deck is playing it stays plain.
-- by default each deck takes its colors from its track’s cover art. the colors wind up and down with each platter, following that deck’s **brake** setting. both words also grow about a third taller at full speed and settle back as the deck brakes; the dots and width stay the same. reduce motion keeps the height still.
+- by default each deck takes its colors from its track’s cover art. the colors wind up and down with each platter, following that deck’s **brake** setting. on mobile the words stack and stretch up to 88%; on desktop they stay side by side and stretch up to 133%. they settle back as the deck brakes. dot size stays the same and reduce motion keeps the height still.
 - cues, beat jumps, loop and roll pads, and instant doubles each flash or move that deck’s layer across the wordmark.
 - the wordmark follows the decks and the mixer: scratch or hold a disc and the colors run back and forth or freeze with it, the pitch fader speeds them up, faders and the crossfader fade them, a low-pass or high-pass darkens the letters from the top or the bottom, and each fx has its own look (reverb glows longer, flanger wobbles, trans strobes, roll loops, filter sweeps).
 - while music plays, tap the wordmark or **colors** beside the tagline to switch palettes: track, neon, sunset, ice, syst, earth, rain or rust. your pick is remembered.
