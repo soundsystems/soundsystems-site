@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changes
+
+- the **sound systems** wordmark comes alive with the music. "sound" plays deck A and "systems" plays deck B, so a crossfade moves the light from one word to the other. while a track plays, bands of color sweep across its word on the beat: kicks light the letters from the bottom, snares light their middle, and hi-hats sparkle along the tops. with nothing playing it stays plain.
+- by default each word takes its colors from the cover art of its deck's track. the colors wind up and down with each platter, following that deck’s **brake** setting.
+- cues, beat jumps, loop and roll pads, and instant doubles each flash or move the colors on that deck's word.
+- the wordmark follows the decks and the mixer: scratch or hold a disc and the colors run back and forth or freeze with it, the pitch fader speeds them up, faders and the crossfader fade them, a low-pass or high-pass darkens the letters from the top or the bottom, and each fx has its own look (reverb glows longer, flanger wobbles, trans strobes, roll loops, filter sweeps).
+- while music plays, tap the wordmark or **colors** beside the tagline to switch palettes: track, neon, sunset, ice, syst, earth, rain or rust. your pick is remembered.
+
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->
 

@@ -307,6 +307,11 @@ const idleVelocity = (p: Platter) => {
 
 /** Current platter speed in deg/s (hand speed is not included). */
 export const platterVelocity = (deck: Deck) => platters[deck].velocity
+// Signed speed in deg/s from the last frame: the hand's speed while held,
+// else the platter's own (the same omega the sound engine hears). The
+// color-cycling wordmark (src/color-cycle.ts) follows it.
+const omegas: Record<Deck, number> = { a: 0, b: 0 }
+export const platterOmega = (deck: Deck) => omegas[deck]
 export const isHeld = (deck: Deck) => platters[deck].dragging
 
 // Slip mode: told when a platter starts or stops being worked (held,
@@ -392,6 +397,7 @@ const step = (deck: Deck, now: number, dt: number) => {
   const prev = p.prevFrameAngle
   p.prevFrameAngle = p.angle
   const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
+  if (dt > 0) omegas[deck] = omega
   glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
   if (dt > 0) reflStep(deck, Math.abs(p.angle - prev) / dt, dt)
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)

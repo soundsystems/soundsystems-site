@@ -77,6 +77,86 @@
   }
 }
 
+/* Color-cycling wordmark (src/color-cycle.ts). The canvas sits exactly over
+   the letters: Geist Pixel Grid draws every glyph as square dots on a 0.038em
+   grid starting 0.004em in, and with line-height 1 the tallest dot row
+   starts 0.137em below the top. One line on every screen, so the canvas and
+   the text always match: the size shrinks on narrow phones to fit. Until the
+   first frame is drawn (or without JavaScript) the text shows as before. */
+.cc-word {
+  white-space: nowrap;
+  font-size: min(3.75rem, calc((100vw - 3rem) / 6.9));
+  line-height: 1;
+}
+.cc-word-text {
+  position: relative;
+  display: inline-block;
+}
+.cc-word-canvas {
+  position: absolute;
+  left: 0.004em;
+  top: 0.137em;
+  pointer-events: none;
+  visibility: hidden;
+}
+.cc-word[data-cc-ready] .cc-word-text {
+  color: transparent;
+}
+.cc-word[data-cc-ready] .cc-word-canvas {
+  visibility: visible;
+}
+.cc-word[data-cc-palette] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Keep the tagline from shifting. The switch is disabled and hidden until
+   a loaded deck plays and the canvas is ready, then it eases into place. */
+.cc-tagline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.cc-palette {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(0.25rem);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease, visibility 0s 220ms;
+  font-size: 0.8125rem;
+  color: #8a8a99;
+  padding: 0.5rem 0;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.cc-palette:not(:disabled) {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-palette {
+    transform: none;
+    transition: none;
+  }
+}
+.cc-palette[data-name]::after {
+  content: ": " attr(data-name);
+  color: #ededed;
+}
+@media (hover: hover) {
+  .cc-palette:hover {
+    color: #ededed;
+  }
+}
+.cc-palette:focus-visible {
+  outline: 2px solid #9fe8ff;
+  outline-offset: 2px;
+}
+
 /* Geist ships no "Geist Pixel Mono", so the small labels (side a/b on the disc)
    use Geist Mono Bold (geist npm 1.9.2). Page headers use Geist Pixel Circle
    (see .page-heading). */

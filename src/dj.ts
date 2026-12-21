@@ -9,6 +9,7 @@
 // range and sync; and the crossfader along the bottom.
 
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
+import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { readText, setText } from "./roll.ts"
 import {
@@ -157,10 +158,12 @@ const rollStart = (id: number, deck: Deck, pad: number) => {
   rollHold = { id, deck, pad }
   getEngine()?.roll(deck, true, ROLL_BEATS[pad] * beatSeconds(deck))
   markRollPad(pad)
+  deckMoved({ kind: "loop", deck, beats: ROLL_BEATS[pad] })
 }
 const rollEnd = () => {
   if (!rollHold) return
   getEngine()?.roll(rollHold.deck, false, 0)
+  deckMoved({ kind: "loop", deck: rollHold.deck, beats: 0 })
   rollHold = null
   markRollPad(null)
 }
@@ -655,6 +658,7 @@ const jump = (dir: 1 | -1) => {
   eng.skip(target, secs * dir)
   // Turn the platter by the same amount of record, so disc and audio agree.
   nudgePlatter(target, secs * dir * DEG_PER_SEC_AT_1X)
+  deckMoved({ kind: "jump", deck: target, beats: (secs * dir) / beatSeconds(target) })
 }
 
 // Sync: the other deck follows the last touched one. Same track: snapped onto
@@ -1700,6 +1704,7 @@ export const jumpBeats = (d: Deck, beats: number) => {
   const secs = beats * beatSeconds(d)
   eng.skip(d, secs)
   nudgePlatter(d, secs * DEG_PER_SEC_AT_1X)
+  deckMoved({ kind: "jump", deck: d, beats })
   return true
 }
 
@@ -1707,11 +1712,13 @@ export const jumpBeats = (d: Deck, beats: number) => {
 export const setRoll = (d: Deck, on: boolean, beats = 1) => {
   if (!on) {
     getEngine()?.roll(d, false, 0)
+    deckMoved({ kind: "loop", deck: d, beats: 0 })
     return { on: false }
   }
   const i = ROLL_BEATS.findIndex((b) => Math.abs(b - beats) < 1e-9)
   const pad = i >= 0 ? i : 5
   getEngine()?.roll(d, true, ROLL_BEATS[pad] * beatSeconds(d))
+  deckMoved({ kind: "loop", deck: d, beats: ROLL_BEATS[pad] })
   return { on: true, beats: ROLL_BEATS[pad] }
 }
 
@@ -1721,6 +1728,9 @@ export const loopBars = (d: Deck, bars: number, times: number, on = true) => {
   if (!eng || !trackReady(d) || !currentBpm(d)) return { ok: false as const, error: 'deck ' + d + ' is not loaded or has no BPM' }
   const beat = beatSeconds(d)
   eng.loopBars(d, on, bars * 4 * beat, 4 * beat, times)
+  // A counted bar loop replaces the held roll, if any. The wordmark reads
+  // its repeat state from the worklet rather than expiring the roll by timer.
+  if (on) deckMoved({ kind: "loop", deck: d, beats: 0 })
   return { ok: true as const, bars, times, on }
 }
 
