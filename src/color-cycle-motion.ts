@@ -10,3 +10,20 @@ export const deckMotion = (active: boolean, omega: number, pitch: number, gain: 
   const motor = Math.min(1, Math.abs(speed) / Math.max(0.01, 1 + pitch))
   return { speed, color: motor * Math.min(1, Math.max(0, gain)) }
 }
+
+/** The visual layers follow the physical fader position linearly. The audio
+ * mixer keeps its existing equal-power curve.
+ */
+export const crossfadeWordmark = (position: number) => {
+  const b = Number.isFinite(position) ? Math.max(0, Math.min(1, position)) : 0.5
+  return { a: 1 - b, b }
+}
+
+export const WORDMARK_MAX_STRETCH = 0.33
+
+/** Height follows the same mixed motor envelope as the colors. */
+export const stretchWordmark = (a: number, b: number, position: number, still: boolean) => {
+  if (still) return 1
+  const w = crossfadeWordmark(position)
+  return 1 + WORDMARK_MAX_STRETCH * (w.a * a + w.b * b)
+}

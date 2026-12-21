@@ -1,0 +1,97 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { runInNewContext } from "node:vm"
+import * as motion from "../src/color-cycle-motion.ts"
+import * as geometry from "../src/color-cycle-word.ts"
+
+const canvasFixture = (position = 0, channel = 1) => {
+  let running = true
+  let frame: ((ms: number) => void) | null = null
+  let intersection: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+  let rows = 0
+  let flashes = 0
+  const noop = () => {}
+  const rc = {
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: () => ({addColorStop: noop}),
+    clearRect: noop, beginPath: noop, rect: noop, clip: noop,
+    save: noop, restore: noop, putImageData: noop, drawImage: noop,
+    fillRect: () => { flashes++ }
+  }
+  const display = { style: {}, getContext: () => ({
+    ...rc,
+    clearRect: () => { rows = 0 },
+    drawImage: () => { rows++ }
+  }) }
+  const heading = {
+    querySelector: (s: string) => s.includes("canvas") ? display : {},
+    addEventListener: noop, hasAttribute: () => true, toggleAttribute: noop
+  }
+  const env = {
+    ...geometry, ...motion,
+    window: { devicePixelRatio: 1 },
+    document: {
+      querySelector: () => heading, querySelectorAll: () => [],
+      createElement: () => ({getContext: () => ({...rc})}),
+      addEventListener: noop
+    },
+    IntersectionObserver: class {
+      constructor(fn: typeof intersection) { intersection = fn }
+      observe() {}
+    },
+    getComputedStyle: () => ({fontSize: "39.42px", color: "rgb(237, 237, 237)"}),
+    requestAnimationFrame: (fn: typeof frame) => { frame = fn; return 1 },
+    cancelAnimationFrame: () => { frame = null },
+    trackReady: (d: string) => d === "a",
+    isPlaying: (d?: string) => running && d !== "b",
+    platterOmega: () => running ? 200 : 0,
+    currentBpm: () => 120, currentTrack: () => null, getPitch: () => 0, isWorked: () => false,
+    getEngine: () => ({
+      visualMixer: () => ({position, channels: {a: channel, b: 1}}),
+      barLoopRepeats: () => null,
+      scopeAnalyser: () => ({
+        getFloatFrequencyData: (a: Float32Array) => a.fill(-Infinity),
+        frequencyBinCount: 1024, context: {sampleRate: 48000}, fftSize: 2048
+      })
+    })
+  }
+  // Execute the shipped binding with the smallest DOM/worklet surface.
+  const source = readFileSync(new URL("../src/color-cycle.ts", import.meta.url), "utf8")
+    .replace(/^import .*$/gm, "").replace("export const install", "const install")
+  const js = new Bun.Transpiler({loader:"ts"}).transformSync(source)
+  const api = runInNewContext(js + "\n;djAsked=true;retarget();bind(document.querySelector());({retarget,onMove})", env)
+  return {
+    step(ms: number) { assert.ok(frame); (frame as (ms: number) => void)(ms) },
+    intersects(value: boolean) { assert.ok(intersection); intersection([{isIntersecting:value}]) },
+    stop(cue = false) { if (cue) api.onMove({kind:"cue",deck:"a"}); running = false; api.retarget() },
+    rows: () => rows, flashes: () => flashes, scheduled: () => frame !== null
+  }
+}
+
+test("cue flashes for a loaded deck after the motor stops, but never for a muted or faded-out deck", () => {
+  for (const [position, channel, shouldFlash] of [[0,1,true],[.5,1,true],[1,1,false],[0,0,false]] as const) {
+    const c = canvasFixture(position,channel)
+    c.step(100)
+    const before = c.flashes()
+    c.stop(true)
+    for (let ms = 120; ms < 1000 && c.scheduled(); ms += 20) c.step(ms)
+    assert.equal(c.flashes() > before, shouldFlash)
+    assert.equal(c.rows(), 1)
+    assert.equal(c.scheduled(), false)
+  }
+})
+
+test("an offscreen stop between painted frames repaints the word flat on return", () => {
+  const c = canvasFixture()
+  c.step(100)
+  assert.ok(c.rows() > 1)
+  c.stop()
+  c.step(116)
+  assert.ok(c.rows() > 1, "stop happened before the next painted frame")
+  c.intersects(false)
+  assert.equal(c.scheduled(), false)
+  c.intersects(true)
+  assert.equal(c.rows(), 1)
+  assert.equal(c.scheduled(), false)
+})

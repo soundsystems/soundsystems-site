@@ -1,6 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWords, paint, PALETTES, scaleWord, SPLIT, STEPS, type Half, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { deckMotion } from "./color-cycle-motion.ts"
+import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_MAX_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -13,13 +13,11 @@ import { getEngine } from "./sound.ts"
 // exactly over the letters takes their place (`[data-cc-ready]`, set here and
 // not by the view, so a re-render keeps it).
 //
-// The two words are the two decks: "sound" plays deck A and "systems" deck B,
-// so a crossfade moves the light from one word to the other. With no music
-// playing, the word is the plain wordmark color and nothing moves. Once a
-// deck plays (or its platter is scratched), its word follows what comes out
-// of that channel:
-// - colors: fade in with how much of each deck is heard (up-fader times
-//   crossfader), so pulling both down fades the word back to plain;
+// Each deck gets a full-wordmark layer; the raw crossfader position blends
+// the two layers. With no music playing, both are plain and nothing moves.
+// Once a deck plays (or its platter is scratched), its layer follows it:
+// - colors: channel gain and platter speed drive the layer's color before
+//   the crossfade, so a muted or stopped deck contributes plain text;
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
@@ -35,7 +33,7 @@ import { getEngine } from "./sound.ts"
 // - deck moves: a cue flashes the word and snaps its colors back to rest, a
 //   beat jump whirls them by as many sweeps, a loop or roll pad repeats the
 //   same stretch with a flash each time round, and an instant double copies
-//   one word's colors onto the other.
+//   one layer's colors onto the other.
 // When the music stops, the colors fade back out and the loop stops.
 //
 // Reduced motion: no sweep, hits, effects or flashes. The word still turns colored
@@ -43,7 +41,7 @@ import { getEngine } from "./sound.ts"
 
 // Visitors can switch palettes with the "colors" button beside the tagline,
 // or by tapping the word itself. The choice is kept in localStorage. "track"
-// (the default) takes each word's colors from the cover art of its deck's
+// (the default) takes each layer's colors from the cover art of its deck's
 // track (src/color-cycle-art.ts), and uses neon where there is no art to read.
 type Choice = "track" | PaletteName
 const NAMES: Choice[] = ["track", ...(Object.keys(PALETTES) as PaletteName[])]
@@ -62,7 +60,7 @@ const FRAME_MS = 1000 / 30
 const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
 const AVERAGE = 0.3 // seconds the meter's running average looks back
 const SMOOTH = 0.08 // seconds of smoothing on the filter
-const BLEND = 0.5 // seconds for a word to change ramps when a new track loads
+const BLEND = 0.5 // seconds for a layer to change ramps when a new track loads
 
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -95,7 +93,7 @@ const SPARK_LIFE = 0.18 // seconds
 const FLASH = 0.18 // seconds for a deck move's flash to fade
 const HOP = 0.06 // seconds to whirl through a beat jump
 
-// One deck's word. Shared across page visits, so coming back to the home
+// One deck's full-word layer. Shared across page visits, so coming back to the home
 // page picks up where it left off.
 type Word = {
   sweep: number // how far the ramp has turned
@@ -109,6 +107,7 @@ type Word = {
   speed: number // ramp steps a second (negative runs it back)
   filter: number // -1 low-pass .. 1 high-pass
   rollFrom: number | null // sweep where a roll began
+  cueFlash: number // explicit cue feedback can outlast the stopped platter
   flash: number // a deck move's white flash, 0 to 1
   hop: number // sweep still to whirl through after a beat jump
   loop: { from: number; len: number; n: number } | null // a roll pad held
@@ -118,21 +117,18 @@ let palette = loadPalette()
 const fixedRamp = () => buildPalette(palette === "track" ? FALLBACK : palette)
 const newWord = (): Word => {
   const r = fixedRamp()
-  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, hop: 0, loop: null, barRepeats: null }
+  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, cueFlash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
 const px = buildWord()
 // The middle of the letters' x-height, in dot rows, where snares light up.
 const MID_ROW = 11.5
-// The top dot of every stroke in each word, where hi-hats spark.
-const TOPS = [0, 1].map((k) => {
-  const out: { x: number; y: number }[] = []
-  for (let y = 0; y <= BASELINE_ROW; y++)
-    for (let x = k ? SPLIT : 0; x < (k ? COLS : SPLIT); x++)
-      if (px[y * COLS + x] && (y === 0 || !px[(y - 1) * COLS + x])) out.push({ x, y })
-  return out
-})
-const words = new Uint32Array(256)
+// The top dot of every stroke across the wordmark, where either deck can spark.
+const TOPS: { x: number; y: number }[] = []
+for (let y = 0; y <= BASELINE_ROW; y++)
+  for (let x = 0; x < COLS; x++)
+    if (px[y * COLS + x] && (y === 0 || !px[(y - 1) * COLS + x])) TOPS.push({ x, y })
+const words = new Uint32Array(STEPS + 1)
 let playing = false
 let dim = 0 // trans gate, 0 to 1
 let spectrum: Float32Array<ArrayBuffer> | null = null
@@ -141,7 +137,7 @@ let redraw = () => {}
 let raf = () => false // whether a bound word is animating
 
 // Something is still moving on a word even with no music.
-const busy = (w: Word) => w.color > 0 || w.flash > 0 || w.hop !== 0 || w.sparks.length > 0 || BAND_NAMES.some((b) => w.hits[b].level > 0)
+const busy = (w: Word) => w.color > 0 || w.cueFlash > 0 || w.flash > 0 || w.hop !== 0 || w.sparks.length > 0 || BAND_NAMES.some((b) => w.hits[b].level > 0)
 
 // A deck move: cue, beat jump, loop, instant double. Each shows on that
 // deck's word.
@@ -150,7 +146,7 @@ const onMove = (m: DeckMove) => {
   const w = word[m.deck]
   if (m.kind === "cue") {
     // Back to the cue: a flash, and the colors snap back to where they rest.
-    w.flash = 1
+    w.cueFlash = 1
     w.hop = 0
     w.sweep = Math.floor(w.sweep / STEPS) * STEPS
   } else if (m.kind === "jump") {
@@ -282,9 +278,11 @@ const parseColor = (css: string): RGB => {
 // Binds one wordmark. Returns a function that unbinds it.
 const bind = (h1: HTMLElement): (() => void) => {
   const text = h1.querySelector<HTMLElement>(".cc-word-text")
-  const canvas = h1.querySelector<HTMLCanvasElement>("canvas.cc-word-canvas")
-  const ctx = canvas?.getContext("2d")
-  if (!text || !canvas || !ctx) return () => {}
+  const display = h1.querySelector<HTMLCanvasElement>("canvas.cc-word-canvas")
+  const visible = display?.getContext("2d")
+  const canvas = document.createElement("canvas")
+  const ctx = canvas.getContext("2d")
+  if (!text || !display || !visible || !ctx) return () => {}
 
   let image: ImageData | null = null
   let dst = new Uint32Array(0)
@@ -296,7 +294,11 @@ const bind = (h1: HTMLElement): (() => void) => {
   let cell = 0 // canvas px per dot pitch
   let dot = 0 // canvas px per dot
   let baseline = 0 // canvas px: the row the letters stand on
-  let splitX = 0 // canvas px: where "systems" starts
+  // Reuse one surface for both full-word layers. drawImage copies each result
+  // into the output canvas before we render the next deck onto this surface.
+  const layer = document.createElement("canvas")
+  const layerCtx = layer.getContext("2d")
+  if (!layerCtx) return () => {}
 
   // Size the canvas to the text. On high-density screens that is one canvas
   // pixel per device pixel. Where a dot would be under 5 device pixels (a
@@ -315,76 +317,113 @@ const bind = (h1: HTMLElement): (() => void) => {
     cell = c * k
     dot = EM.dot * font * dpr * k
     const scaled = scaleWord(px, cell, dot)
-    canvas.width = scaled.w
-    canvas.height = scaled.h
-    canvas.style.width = `${scaled.w / dpr / k}px`
-    canvas.style.height = `${scaled.h / dpr / k}px`
+    canvas.width = layer.width = scaled.w
+    canvas.height = layer.height = scaled.h
+    const extra = Math.ceil((ROWS - 1) * cell * WORDMARK_MAX_STRETCH)
+    display.width = scaled.w
+    display.height = scaled.h + extra
+    display.style.width = `${scaled.w / dpr / k}px`
+    display.style.height = `${display.height / dpr / k}px`
+    display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
     baseline = (BASELINE_ROW + 1) * cell
-    splitX = Math.round(SPLIT * cell)
   }
 
   // Shade the dots already drawn (source-atop) with a vertical gradient of
   // one color, `from` fully on and `to` fully off.
-  const shade = (rgb: string, alpha: number, from: number, to: number) => {
+  const shade = (out: CanvasRenderingContext2D, rgb: string, alpha: number, from: number, to: number) => {
     if (alpha <= 0.01 || from === to) return
-    const g = ctx.createLinearGradient(0, from, 0, to)
+    const g = out.createLinearGradient(0, from, 0, to)
     g.addColorStop(0, `rgba(${rgb},${alpha})`)
     g.addColorStop(0.8, `rgba(${rgb},${alpha * 0.6})`)
     g.addColorStop(1, `rgba(${rgb},0)`)
-    ctx.fillStyle = g
-    ctx.fillRect(0, Math.min(from, to), canvas.width, Math.abs(to - from))
+    out.fillStyle = g
+    out.fillRect(0, Math.min(from, to), canvas.width, Math.abs(to - from))
   }
 
-  const draw = () => {
+  const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number], flash: number) => {
     if (!image) return
-    const halves: [Half, Half] = [
-      { ramp: word.a.ramp, sweep: word.a.shown, color: word.a.color },
-      { ramp: word.b.ramp, sweep: word.b.shown, color: word.b.color }
-    ]
-    frameWords(halves, neutral, words)
+    const w = word[d]
+    frameWord(w.ramp, w.shown, w.color, neutral, words)
     paint(map, words, dst)
-    ctx.putImageData(image, 0, 0)
-    DECKS.forEach((d, k) => {
-      const w = word[d]
-      if (w.color <= 0.01 && w.flash <= 0.01) return
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(k ? splitX : 0, 0, k ? canvas.width - splitX : splitX, canvas.height)
-      ctx.clip()
-      ctx.globalCompositeOperation = "source-atop"
-      const { kick, snare } = w.hits
+    out.putImageData(image, 0, 0)
+    if (w.color <= 0.01 && flash <= 0.01) return
+    out.save()
+    out.globalCompositeOperation = "source-atop"
+    const { kick, snare } = w.hits
+    if (w.color > 0.01) {
       // Kicks light the letters from the baseline up.
-      shade("255,255,255", 0.55 * w.color * Math.min(1, kick.level * 4), baseline, baseline * (1 - 0.5 * kick.level))
+      shade(out, "255,255,255", 0.55 * w.color * Math.min(1, kick.level * 4), baseline, baseline * (1 - 0.5 * kick.level))
       // Snares light a band through the middle of the letters.
       const mid = MID_ROW * cell
       const half = (1.5 + 4 * snare.level) * cell
       const a = 0.5 * w.color * Math.min(1, snare.level * 3)
-      shade("255,255,255", a, mid, mid - half)
-      shade("255,255,255", a, mid, mid + half)
+      shade(out, "255,255,255", a, mid, mid - half)
+      shade(out, "255,255,255", a, mid, mid + half)
       // A low-pass darkens from the top, a high-pass from the bottom.
       const reach = Math.abs(w.filter) * canvas.height * 1.1
-      if (w.filter < 0) shade("0,0,0", 0.9 * w.color, 0, reach)
-      else shade("0,0,0", 0.9 * w.color, canvas.height, canvas.height - reach)
+      if (w.filter < 0) shade(out, "0,0,0", 0.9 * w.color, 0, reach)
+      else shade(out, "0,0,0", 0.9 * w.color, canvas.height, canvas.height - reach)
       // Trans gates the whole word.
       if (dim > 0.01) {
-        ctx.fillStyle = `rgba(0,0,0,${0.8 * dim * w.color})`
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        out.fillStyle = `rgba(0,0,0,${0.8 * dim * w.color})`
+        out.fillRect(0, 0, canvas.width, canvas.height)
       }
       // Hi-hats spark single dots along the tops of the letters.
       for (const s of w.sparks) {
-        ctx.fillStyle = `rgba(255,255,255,${0.95 * w.color * (1 - s.age / SPARK_LIFE)})`
-        ctx.fillRect(Math.round(s.x * cell), Math.round(s.y * cell), Math.ceil(dot), Math.ceil(dot))
+        out.fillStyle = `rgba(255,255,255,${0.95 * w.color * (1 - s.age / SPARK_LIFE)})`
+        out.fillRect(Math.round(s.x * cell), Math.round(s.y * cell), Math.ceil(dot), Math.ceil(dot))
       }
-      // Deck moves flash the whole word.
-      if (w.flash > 0.01) {
-        ctx.fillStyle = `rgba(255,255,255,${0.75 * w.flash})`
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    // Cue is explicit visual feedback even after the platter comes to rest.
+    if (flash > 0.01) {
+      out.fillStyle = `rgba(255,255,255,${0.75 * flash})`
+      out.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    out.restore()
+  }
+
+  const draw = () => {
+    if (!image) return
+    const mixer = getEngine()?.visualMixer()
+    const position = mixer?.position ?? 0.5
+    const w = crossfadeWordmark(position)
+    const deckFlash = (d: (typeof DECKS)[number]) => Math.max(
+      word[d].flash * word[d].color,
+      trackReady(d) ? word[d].cueFlash * (mixer?.channels[d] ?? 1) : 0
+    )
+    const flashA = deckFlash("a"), flashB = deckFlash("b")
+    if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color && flashA <= 0.01 && flashB <= 0.01)) {
+      // At the endpoints (or when both layers are plain), draw just once.
+      if (w.b === 1) drawLayer(ctx, "b", flashB)
+      else drawLayer(ctx, "a", flashA)
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.save()
+      // Add weighted premultiplied colors, rather than layering B on top of
+      // a faded A with source-over. The opaque dots keep their coverage.
+      ctx.globalCompositeOperation = "lighter"
+      for (const d of DECKS) {
+        drawLayer(layerCtx, d, d === "a" ? flashA : flashB)
+        ctx.globalAlpha = w[d]
+        ctx.drawImage(layer, 0, 0)
       }
       ctx.restore()
-    })
+    }
+    // Lengthen the grid vertically by spacing whole pixel rows. Don't
+    // resample the dots or grow the heading's layout box.
+    const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion())
+    const center = (display.height - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
+    visible.clearRect(0, 0, display.width, display.height)
+    if (stretch === 1) visible.drawImage(canvas, 0, Math.round(center))
+    else for (let row = 0; row < ROWS; row++) {
+      const from = Math.round(row * cell)
+      const h = Math.min(canvas.height, Math.round((row + 1) * cell)) - from
+      const to = Math.round(from + center + row * cell * (stretch - 1))
+      if (h > 0) visible.drawImage(canvas, 0, from, canvas.width, h, 0, to, canvas.width, h)
+    }
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""
       syncPalette()
@@ -406,7 +445,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     last = now
     const t = now / 1000
     const engine = getEngine()
-    const levels = engine?.mixLevels()
+    const levels = engine?.visualMixer().channels
     const fx = dj?.fxState()
     const wet = fx && fx.type !== "off" ? fx.mix : 0
     const beat = Math.max(0.05, fx?.seconds || 0.5)
@@ -464,6 +503,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       }
       w.shown = sweep
       w.flash = w.flash < 0.01 ? 0 : w.flash * Math.exp(-dt / FLASH)
+      w.cueFlash = w.cueFlash < 0.01 ? 0 : w.cueFlash * Math.exp(-dt / FLASH)
 
       // Filter: the channel filter, plus the filter fx swinging on its beat.
       let f = live.filter
@@ -476,7 +516,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       for (const b of BAND_NAMES) {
         const rise = onsetStep(w.hits[b], heard ? heard[b] : 0, dt, RELEASES[b] + tail)
         if (b === "hat" && rise > 0.25) {
-          const spots = TOPS[DECKS.indexOf(d)]!
+          const spots = TOPS
           const n = 2 + Math.round(6 * w.hits.hat.level)
           for (let i = 0; i < n; i++) w.sparks.push({ ...spots[Math.floor(Math.random() * spots.length)]!, age: 0 })
         }
@@ -494,14 +534,16 @@ const bind = (h1: HTMLElement): (() => void) => {
   const start = () => {
     if (!alive || frame || !image || !onScreen || document.hidden) return
     if (reduceMotion()) {
+      const levels = getEngine()?.visualMixer().channels
       for (const d of DECKS) {
         const w = word[d]
         // No animation in reduced motion. Keep the still color mix-aware.
-        w.color = isPlaying(d) && trackReady(d) ? (getEngine()?.mixLevels()[d] ?? 1) : 0
+        w.color = isPlaying(d) && trackReady(d) ? (levels?.[d] ?? 1) : 0
         w.ramp = w.target.slice()
         w.filter = 0
         w.sparks = []
         w.flash = 0
+        w.cueFlash = 0
         w.hop = 0
         w.loop = null
         for (const b of BAND_NAMES) w.hits[b].level = 0
@@ -510,7 +552,12 @@ const bind = (h1: HTMLElement): (() => void) => {
       draw()
       return
     }
-    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) return
+    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
+      // The last moving frame may still be visible if a stop fell between
+      // draws just as the browser hid the wordmark. Repaint once on return.
+      draw()
+      return
+    }
     last = 0
     frame = requestAnimationFrame(tick)
   }
@@ -552,7 +599,11 @@ const bind = (h1: HTMLElement): (() => void) => {
   const io =
     typeof IntersectionObserver === "function"
       ? new IntersectionObserver((entries) => {
-          onScreen = entries.some((e) => e.isIntersecting)
+          // One target can enter and exit in the same delivery. The last
+          // notification, not any earlier entry, reflects its current state.
+          const latest = entries.at(-1)
+          if (!latest) return
+          onScreen = latest.isIntersecting
           onScreen ? start() : stop()
         })
       : null
