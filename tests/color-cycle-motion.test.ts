@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { crossfadeWordmark, deckMotion } from "../src/color-cycle-motion.ts"
+import { crossfadeWordmark, deckMotion, stretchWordmark } from "../src/color-cycle-motion.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -28,4 +28,12 @@ test("visual mix follows the fader linearly at both stops and between them", () 
   assert.deepEqual(crossfadeWordmark(-1), { a: 1, b: 0 })
   assert.deepEqual(crossfadeWordmark(2), { a: 0, b: 1 })
   assert.deepEqual(crossfadeWordmark(NaN), { a: 0.5, b: 0.5 })
+})
+
+test("stretch follows the mixed motor envelope, but stays flat with reduced motion", () => {
+  assert.equal(stretchWordmark(0, 0, .5, false), 1)
+  assert.equal(stretchWordmark(1, 0, 0, false), 1.22)
+  assert.equal(stretchWordmark(1, 0, .5, false), 1.11)
+  assert.equal(stretchWordmark(1, 0, 1, false), 1)
+  assert.equal(stretchWordmark(1, 1, .5, true), 1)
 })

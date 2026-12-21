@@ -1,6 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
+import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_MAX_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -277,9 +277,11 @@ const parseColor = (css: string): RGB => {
 // Binds one wordmark. Returns a function that unbinds it.
 const bind = (h1: HTMLElement): (() => void) => {
   const text = h1.querySelector<HTMLElement>(".cc-word-text")
-  const canvas = h1.querySelector<HTMLCanvasElement>("canvas.cc-word-canvas")
-  const ctx = canvas?.getContext("2d")
-  if (!text || !canvas || !ctx) return () => {}
+  const display = h1.querySelector<HTMLCanvasElement>("canvas.cc-word-canvas")
+  const visible = display?.getContext("2d")
+  const canvas = document.createElement("canvas")
+  const ctx = canvas.getContext("2d")
+  if (!text || !display || !visible || !ctx) return () => {}
 
   let image: ImageData | null = null
   let dst = new Uint32Array(0)
@@ -316,8 +318,12 @@ const bind = (h1: HTMLElement): (() => void) => {
     const scaled = scaleWord(px, cell, dot)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
-    canvas.style.width = `${scaled.w / dpr / k}px`
-    canvas.style.height = `${scaled.h / dpr / k}px`
+    const extra = Math.ceil((ROWS - 1) * cell * WORDMARK_MAX_STRETCH)
+    display.width = scaled.w
+    display.height = scaled.h + extra
+    display.style.width = `${scaled.w / dpr / k}px`
+    display.style.height = `${display.height / dpr / k}px`
+    display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
@@ -378,7 +384,8 @@ const bind = (h1: HTMLElement): (() => void) => {
 
   const draw = () => {
     if (!image) return
-    const w = crossfadeWordmark(getEngine()?.visualMixer().position ?? 0.5)
+    const position = getEngine()?.visualMixer().position ?? 0.5
+    const w = crossfadeWordmark(position)
     if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color)) {
       // At the endpoints (or when both layers are plain), draw just once.
       drawLayer(ctx, w.b === 1 ? "b" : "a")
@@ -394,6 +401,18 @@ const bind = (h1: HTMLElement): (() => void) => {
         ctx.drawImage(layer, 0, 0)
       }
       ctx.restore()
+    }
+    // Lengthen the grid vertically by spacing whole pixel rows. Don't
+    // resample the dots or grow the heading's layout box.
+    const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion())
+    const center = (display.height - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
+    visible.clearRect(0, 0, display.width, display.height)
+    if (stretch === 1) visible.drawImage(canvas, 0, Math.round(center))
+    else for (let row = 0; row < ROWS; row++) {
+      const from = Math.round(row * cell)
+      const h = Math.min(canvas.height, Math.round((row + 1) * cell)) - from
+      const to = Math.round(from + center + row * cell * (stretch - 1))
+      if (h > 0) visible.drawImage(canvas, 0, from, canvas.width, h, 0, to, canvas.width, h)
     }
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""

@@ -18,3 +18,12 @@ export const crossfadeWordmark = (position: number) => {
   const b = Number.isFinite(position) ? Math.max(0, Math.min(1, position)) : 0.5
   return { a: 1 - b, b }
 }
+
+export const WORDMARK_MAX_STRETCH = 0.22
+
+/** Height follows the same mixed motor envelope as the colors. */
+export const stretchWordmark = (a: number, b: number, position: number, still: boolean) => {
+  if (still) return 1
+  const w = crossfadeWordmark(position)
+  return 1 + WORDMARK_MAX_STRETCH * (w.a * a + w.b * b)
+}
