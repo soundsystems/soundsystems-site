@@ -65,13 +65,16 @@ const mix = (a: RGB, b: RGB, t: number): RGB => [
   a[2] + (b[2] - a[2]) * t
 ]
 
-// Saturated ramps. Each loops back to its first color, and gets one
+// The ramps visitors can switch between, in order. Each loops back to its first color, and gets one
 // white-hot band on top: that band is what reads as the sweep.
 export const PALETTES = {
   neon: ["#ff2bd6", "#7a3cff", "#1f6bff", "#00e5ff", "#b6ff3b"],
   sunset: ["#ff1f4b", "#ff7a00", "#ffd000", "#ff2e93", "#8a2be2"],
   ice: ["#ffffff", "#7fe7ff", "#2f6bff", "#1a1aa8", "#a46bff"],
-  brand: ["#00e5ff", "#c04dff", "#ffc400", "#ff4fa3"]
+  brand: ["#00e5ff", "#c04dff", "#ffc400", "#ff4fa3"],
+  earth: ["#5fa83a", "#b5d67a", "#b07a40", "#6f4624", "#8fa33a"],
+  rain: ["#1f6696", "#2e8fd1", "#5fd0ef", "#c4f1f8", "#2a7aa0"],
+  rust: ["#c0491a", "#e8b511", "#e0702a", "#9c3b17", "#d0a236"]
 } as const
 export type PaletteName = keyof typeof PALETTES
 

@@ -5,6 +5,7 @@
 ### Changes
 
 - the **sound systems** wordmark on the home page is color-cycling pixel art. bands of color drift across the letters, and while a track plays they sweep on its beat.
+- tap the wordmark, or **colors** beside the tagline, to switch its palette: neon, sunset, ice, brand, earth, rain or rust. your pick is remembered.
 
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->

@@ -1,4 +1,4 @@
-import { buildPalette, buildWord, EM, frameWords, paint, scaleWord, type Offsets, type PaletteName } from "./color-cycle-word.ts"
+import { buildPalette, buildWord, EM, frameWords, paint, PALETTES, scaleWord, type Offsets, type PaletteName } from "./color-cycle-word.ts"
 import { currentBpm, isPlaying, onPlayerChange } from "./player.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
@@ -17,7 +17,17 @@ import { currentBpm, isPlaying, onPlayerChange } from "./player.ts"
 // Reduced motion: one still frame, no loop. The loop also stops while the
 // word is off screen or the tab is hidden.
 
-const PALETTE: PaletteName = "neon"
+// Visitors can switch palettes with the "colors" button under the wordmark,
+// or by tapping the word itself. The choice is kept in localStorage.
+const NAMES = Object.keys(PALETTES) as PaletteName[]
+const STORE = "sndsys:palette"
+const loadPalette = (): PaletteName => {
+  try {
+    const v = localStorage.getItem(STORE)
+    if (v && (NAMES as string[]).includes(v)) return v as PaletteName
+  } catch {}
+  return "neon"
+}
 const STEPS = 48 // the face ramp
 const IDLE = { sweep: 5, spark: 2.2 }
 const FRAME_MS = 1000 / 30
@@ -30,7 +40,27 @@ const o: Offsets = { sweep: 0, spark: 0 }
 const rate = { ...IDLE }
 const target = { ...IDLE }
 const px = buildWord()
-const base = buildPalette(PALETTE)
+let palette = loadPalette()
+let base = buildPalette(palette)
+let redraw = () => {}
+
+// The button shows the palette's name through `data-name` (set here, not by
+// the view, so a re-render keeps it).
+const label = () =>
+  document.querySelectorAll<HTMLElement>(".cc-palette").forEach((b) => {
+    b.dataset.name = palette
+    b.setAttribute("aria-label", `Wordmark colors: ${palette}. Tap for the next`)
+  })
+
+const nextPalette = () => {
+  palette = NAMES[(NAMES.indexOf(palette) + 1) % NAMES.length]!
+  base = buildPalette(palette)
+  try {
+    localStorage.setItem(STORE, palette)
+  } catch {}
+  label()
+  redraw()
+}
 const work = new Float32Array(256 * 4)
 const words = new Uint32Array(256)
 
@@ -122,6 +152,10 @@ const bind = (h1: HTMLElement): (() => void) => {
     } else start()
   }
 
+  redraw = draw
+  const onWordClick = () => nextPalette()
+  h1.addEventListener("click", onWordClick)
+
   // Draw once the wordmark font has loaded, so the size is final.
   const first = () => {
     if (!alive) return
@@ -153,6 +187,8 @@ const bind = (h1: HTMLElement): (() => void) => {
 
   return () => {
     alive = false
+    redraw = () => {}
+    h1.removeEventListener("click", onWordClick)
     stop()
     ro?.disconnect()
     io?.disconnect()
@@ -164,12 +200,16 @@ const bind = (h1: HTMLElement): (() => void) => {
 export const installColorCycle = () => {
   onPlayerChange(retarget)
   retarget()
+  document.addEventListener("click", (e) => {
+    if ((e.target as Element | null)?.closest?.(".cc-palette")) nextPalette()
+  })
 
   // The wordmark only exists on the home page, and client-side navigation
   // replaces it, so (re)bind whenever a new one appears.
   let current: HTMLElement | null = null
   let unbind = () => {}
   const check = () => {
+    label()
     const el = document.querySelector<HTMLElement>("h1.cc-word")
     if (el === current) return
     unbind()

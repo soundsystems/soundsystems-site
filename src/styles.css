@@ -105,6 +105,43 @@
 .cc-word[data-cc-ready] .cc-word-canvas {
   visibility: visible;
 }
+.cc-word[data-cc-ready] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The palette switch sits at the end of the tagline line. It only works with
+   the canvas, so it stays hidden until the script marks the wordmark ready. */
+.cc-tagline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.cc-palette {
+  visibility: hidden;
+  font-size: 0.8125rem;
+  color: #8a8a99;
+  padding: 0.5rem 0;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.cc-word[data-cc-ready] + .cc-tagline .cc-palette {
+  visibility: visible;
+}
+.cc-palette[data-name]::after {
+  content: ": " attr(data-name);
+  color: #ededed;
+}
+@media (hover: hover) {
+  .cc-palette:hover {
+    color: #ededed;
+  }
+}
+.cc-palette:focus-visible {
+  outline: 2px solid #9fe8ff;
+  outline-offset: 2px;
+}
 
 /* Geist ships no "Geist Pixel Mono", so the small labels (side a/b on the disc)
    use Geist Mono Bold (geist npm 1.9.2). Page headers use Geist Pixel Circle
