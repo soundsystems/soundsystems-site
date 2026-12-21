@@ -5,6 +5,7 @@
 ### Changes
 
 - the **sound systems** wordmark comes alive with the music. while a track plays, bands of color sweep across it on the beat and the letters light up from the bottom on every hit. with nothing playing it stays plain.
+- the wordmark follows the decks and the mixer: scratch or hold a disc and the colors run back and forth or freeze with it, the pitch fader speeds them up, faders and the crossfader fade them, a low-pass or high-pass darkens the letters from the top or the bottom, and each fx has its own look (reverb glows longer, flanger wobbles, trans strobes, roll loops, filter sweeps).
 - tap the wordmark, or **colors** beside the tagline, to pick its colors: neon, sunset, ice, syst, earth, rain or rust. your pick is remembered.
 
 ## 0.15.67 - 2026-12-18
