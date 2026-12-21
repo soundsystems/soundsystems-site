@@ -10,3 +10,11 @@ export const deckMotion = (active: boolean, omega: number, pitch: number, gain: 
   const motor = Math.min(1, Math.abs(speed) / Math.max(0.01, 1 + pitch))
   return { speed, color: motor * Math.min(1, Math.max(0, gain)) }
 }
+
+/** The visual layers follow the physical fader position linearly. The audio
+ * mixer keeps its existing equal-power curve.
+ */
+export const crossfadeWordmark = (position: number) => {
+  const b = Number.isFinite(position) ? Math.max(0, Math.min(1, position)) : 0.5
+  return { a: 1 - b, b }
+}
