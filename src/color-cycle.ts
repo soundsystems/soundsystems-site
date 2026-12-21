@@ -11,8 +11,9 @@ import { getEngine } from "./sound.ts"
 //
 // With no music playing, the word is the plain wordmark color and nothing
 // moves. While a deck plays, the colors fade in and sweep across the word,
-// one full sweep of the ramp past every point per beat, and the audio's
-// peaks light the letters from the baseline up, like a level meter. When the
+// one full sweep of the ramp past every point per beat, and transients in
+// the audio (a kick, a snare) light the letters from the baseline up, like a
+// level meter that only answers to hits. When the
 // music stops, the colors fade back out and the loop stops.
 //
 // Reduced motion: no sweep and no meter. The word still turns colored while
@@ -35,6 +36,7 @@ const FRAME_MS = 1000 / 30
 const FADE = 1.2 // seconds for the colors to fade in or out
 const RELEASE = 0.12 // seconds for the meter to fall back after a peak
 const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
+const AVERAGE = 0.3 // seconds the meter's running average looks back
 
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -51,6 +53,7 @@ let bpm = 120
 let color = 0 // 0 plain, 1 full color
 let level = 0 // meter, 0 to 1
 let peakRef = 0.05
+let avg = 0
 let samples: Uint8Array<ArrayBuffer> | null = null
 let wake = () => {}
 
@@ -154,7 +157,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     if (level > 0.01 && color > 0.01) {
       const top = meterBottom - meterSpan * level
       const g = ctx.createLinearGradient(0, meterBottom, 0, Math.max(0, top - meterSpan * 0.12))
-      const a = 0.7 * color
+      const a = 0.55 * color
       g.addColorStop(0, `rgba(255,255,255,${a})`)
       g.addColorStop(0.85, `rgba(255,255,255,${a * 0.6})`)
       g.addColorStop(1, "rgba(255,255,255,0)")
@@ -183,9 +186,12 @@ const bind = (h1: HTMLElement): (() => void) => {
     o.sweep += ((STEPS * bpm) / 60) * dt * color
     const p = playing ? peak() : 0
     peakRef = Math.max(p, peakRef * Math.exp(-dt / GAIN_DECAY), 0.05)
-    // Show the part of each peak above a third of the recent loudest, so
-    // drum hits jump and the sustained body of the track stays low.
-    const target = Math.min(1, Math.max(0, (p - peakRef * 0.35) / (peakRef * 0.65)))
+    // Transients only: how far this peak jumps above the recent average
+    // (about a third of a second), against the loudest recent jump. A loud
+    // but steady passage stays low; a kick or a snare shoots up.
+    avg += (p - avg) * (1 - Math.exp(-dt / AVERAGE))
+    const floor = avg * 1.05
+    const target = Math.min(1, Math.max(0, (p - floor) / Math.max(0.02, peakRef - floor)))
     level = target > level ? target : level * Math.exp(-dt / RELEASE)
     if (level < 0.005) level = 0
     acc += dt * 1000
