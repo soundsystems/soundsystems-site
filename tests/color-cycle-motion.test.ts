@@ -32,8 +32,8 @@ test("visual mix follows the fader linearly at both stops and between them", () 
 
 test("stretch follows the mixed motor envelope, but stays flat with reduced motion", () => {
   assert.equal(stretchWordmark(0, 0, .5, false), 1)
-  assert.equal(stretchWordmark(1, 0, 0, false), 1.22)
-  assert.equal(stretchWordmark(1, 0, .5, false), 1.11)
+  assert.equal(stretchWordmark(1, 0, 0, false), 1.33)
+  assert.equal(stretchWordmark(1, 0, .5, false), 1.165)
   assert.equal(stretchWordmark(1, 0, 1, false), 1)
   assert.equal(stretchWordmark(1, 1, .5, true), 1)
 })
