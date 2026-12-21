@@ -8,6 +8,7 @@ import { installSound } from "./sound.ts"
 import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
+import { installColorCycle } from "./color-cycle.ts"
 import { inject } from "@vercel/analytics"
 import { injectSpeedInsights } from "@vercel/speed-insights"
 
@@ -26,6 +27,7 @@ installSound()
 installPlayer()
 installTap()
 installCopySnippet()
+installColorCycle()
 
 // Vercel Web Analytics and Speed Insights (scripts served by Vercel at
 // /_vercel/insights/script.js and /_vercel/speed-insights/script.js).

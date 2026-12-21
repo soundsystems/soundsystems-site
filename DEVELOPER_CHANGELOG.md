@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Color-cycling wordmark on the home page. `src/color-cycle-word.ts` holds "sound systems" as the dot grid read out of Geist Pixel Grid (30 unit dots on a 38 unit pitch, so 177 x 23 dots), adds a two-dot extruded edge and a few twinkle dots, and animates only by rotating palette ranges with fractional blending: face (48 steps, white-hot band on a saturated ramp), edge (same ramp, darker, trailing), sparks (16). Four ramps ship (`neon` is used). No DOM, so frames render in Node. `src/color-cycle.ts` scales the grid to device pixels from the h1's font size (dots and gaps rounded per dot, so it matches the text at any zoom), lays the canvas over the text at the font's grid origin (0.004em, 0.137em with line-height 1) and hides the glyphs with `[data-cc-ready]`, which the view never sets, so a re-render keeps it. The h1 text stays for screen readers and no-JS. Idle drift is 5 steps a second; while a deck plays, one full sweep per beat from `currentBpm()` via `onPlayerChange`, eased. Reduced motion paints one still frame; the loop stops off screen and while hidden, waits for `document.fonts.ready`, re-lays out on resize, and re-binds after client-side navigation. `.cc-word` keeps the wordmark on one line and shrinks it to fit narrow phones.
+
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->
 

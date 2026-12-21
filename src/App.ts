@@ -992,7 +992,14 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
 
 const Home = AppDef.fragment((h, flipped: boolean) =>
   h.div.children(
-    h.h1.class("wordmark text-6xl wordmark-hero").children("sound systems"),
+    // The wordmark is drawn again, color cycling, on the canvas (src/color-cycle.ts).
+    // The text stays for screen readers and until the first frame is drawn.
+    h.h1.class("wordmark text-6xl wordmark-hero cc-word").children(
+      h.span.class("cc-word-text").children(
+        "sound systems",
+        h.canvas.attrs({ class: "cc-word-canvas", "aria-hidden": "true" })
+      )
+    ),
     h.p.class("mb-12").children("i build cool tings pretty fast."),
     h.section.class("mb-16 projects").children(
       h.h2.class("mb-4 page-heading").children("selected works"),
