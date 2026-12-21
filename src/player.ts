@@ -12,6 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -747,6 +748,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   matchPlatter(from, to)
   applyTransport()
   syncUi()
+  deckMoved({ kind: "double", deck: to, from })
 }
 
 /** Sync deck `to` to deck `from`: the same track snaps onto the playhead and
@@ -817,6 +819,7 @@ const auditioning = (d: Deck) => cueHolds[d] > 0 && !cueLatch[d]
 // audio rate slews down to zero.
 const parkAtCue = (d: Deck) => {
   const st = decks[d]
+  deckMoved({ kind: "cue", deck: d })
   st.mode = "paused"
   snapPlatter(d, 0)
   applyTransport()
@@ -868,6 +871,7 @@ const setCueHere = (d: Deck) => {
 
 const startPreview = (d: Deck) => {
   const st = decks[d]
+  deckMoved({ kind: "cue", deck: d })
   cueLatch[d] = false
   st.mode = "playing"
   applyTransport()

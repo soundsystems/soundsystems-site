@@ -5,8 +5,8 @@
 // every glyph in it is a grid of square dots, 30 units wide on a 38 unit
 // pitch, so the word below is that grid read straight out of the font, one
 // character per dot. The word is drawn once as palette indices and never
-// redrawn. All motion comes from rotating one range of the palette: a band
-// of light sweeping across the letters.
+// redrawn. All motion comes from rotating the palette: one range per word,
+// each a band of light sweeping across its letters.
 //
 // No DOM in here, so frames can be rendered outside a browser.
 // src/color-cycle.ts puts it on a canvas and drives the clock.
@@ -46,10 +46,16 @@ export const ROWS = WORD.length
 export const BASELINE_ROW = 18
 
 export type RGB = readonly [number, number, number]
-export type Cycle = { readonly low: number; readonly high: number }
 
-// Palette ranges. 0 is transparent: the page shows through.
-export const FACE: Cycle = { low: 1, high: 48 }
+// The word is two words, one per deck: "sound" plays deck A and "systems"
+// deck B. Each has its own range of the palette, so each can cycle, color
+// and fade on its own. 0 is transparent: the page shows through.
+export const STEPS = 48 // steps on each ramp
+export const SPLIT = 76 // the first dot column of "systems"
+export const HALVES = [
+  { low: 1, high: STEPS },
+  { low: STEPS + 1, high: 2 * STEPS }
+] as const
 
 // One period of the sweep, in dots. The word is 177 dots wide, so the whole
 // ramp shows on it about one and a half times.
@@ -75,19 +81,6 @@ export const PALETTES = {
 } as const
 export type PaletteName = keyof typeof PALETTES
 
-const ramp = (stops: readonly string[], n: number): RGB[] => {
-  const cs = stops.map(hex)
-  const out: RGB[] = []
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * cs.length
-    const a = Math.floor(t)
-    const f = t - a
-    // Smoothstep between stops, so each color holds a moment before it turns.
-    out.push(mix(cs[a % cs.length]!, cs[(a + 1) % cs.length]!, f * f * (3 - 2 * f)))
-  }
-  return out
-}
-
 // A soft peak on a looping ramp of n steps, centered at c, width w.
 const bump = (i: number, c: number, w: number, n: number) => {
   let d = Math.abs(i - c)
@@ -95,73 +88,60 @@ const bump = (i: number, c: number, w: number, n: number) => {
   return Math.max(0, 1 - (d / w) ** 2)
 }
 
-export const buildPalette = (name: PaletteName): Float32Array => {
-  const p = new Float32Array(256 * 4)
-  const n = FACE.high - FACE.low + 1
-  const r = ramp(PALETTES[name], n)
-  for (let i = 0; i < n; i++) {
-    const c = mix(r[i]!, [255, 255, 255], 0.9 * bump(i, 0, 2.6, n))
-    const j = (FACE.low + i) * 4
-    p[j] = c[0]
-    p[j + 1] = c[1]
-    p[j + 2] = c[2]
-    p[j + 3] = 255
+// A looping ramp through `stops` (hex or RGB), STEPS colors as r, g, b.
+export const buildRamp = (stops: readonly (string | RGB)[]): Float32Array => {
+  const cs = stops.map((c) => (typeof c === "string" ? hex(c) : c))
+  const out = new Float32Array(STEPS * 3)
+  for (let i = 0; i < STEPS; i++) {
+    const t = (i / STEPS) * cs.length
+    const a = Math.floor(t)
+    const f = t - a
+    // Smoothstep between stops, so each color holds a moment before it turns.
+    const c = mix(mix(cs[a % cs.length]!, cs[(a + 1) % cs.length]!, f * f * (3 - 2 * f)), [255, 255, 255], 0.9 * bump(i, 0, 2.6, STEPS))
+    out.set(c, i * 3)
   }
-  return p
+  return out
 }
+export const buildPalette = (name: PaletteName) => buildRamp(PALETTES[name])
 
 // The indexed picture: COLS x ROWS, one byte per dot, 0 where there is none.
 export const buildWord = (): Uint8Array => {
   const px = new Uint8Array(COLS * ROWS)
-  const n = FACE.high - FACE.low + 1
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (WORD[y]![x] !== "#") continue
       // A dot's place on the ramp: its position along a slanted line, so the
       // bands lean like italics as they sweep left to right.
-      const i = Math.floor(((x - y * 0.55) * n) / PERIOD)
-      px[y * COLS + x] = FACE.low + (((i % n) + n) % n)
+      const i = Math.floor(((x - y * 0.55) * STEPS) / PERIOD)
+      px[y * COLS + x] = HALVES[x < SPLIT ? 0 : 1].low + (((i % STEPS) + STEPS) % STEPS)
     }
   }
   return px
 }
 
-// Rotate a range by `offset` steps (fractional), blending between neighbors
-// so slow cycles glide instead of stepping.
-export const rotate = (base: Float32Array, out: Float32Array, c: Cycle, offset: number) => {
-  const n = c.high - c.low + 1
-  const o = ((offset % n) + n) % n
-  const whole = Math.floor(o)
-  const frac = o - whole
-  for (let i = 0; i < n; i++) {
-    const a = c.low + ((i - whole + n) % n)
-    const b = c.low + ((i - whole - 1 + n) % n)
-    for (let k = 0; k < 4; k++) out[(c.low + i) * 4 + k] = base[a * 4 + k]! * (1 - frac) + base[b * 4 + k]! * frac
-  }
-}
-
-export type Offsets = { sweep: number }
+// One word's state for a frame: its ramp, how far it has turned (in steps,
+// fractional) and how colored it is (0 the plain wordmark color, 1 the ramp).
+export type Half = { ramp: Float32Array; sweep: number; color: number }
 
 // The palette for one frame, as 32-bit RGBA words (little-endian, as an
-// ImageData buffer reads them). `color` fades from the plain wordmark color
-// (0, `neutral`) to the cycling ramp (1). `work` is scratch.
-export const frameWords = (
-  base: Float32Array,
-  work: Float32Array,
-  words: Uint32Array,
-  o: Offsets,
-  neutral: RGB,
-  color: number
-) => {
-  work.set(base)
-  rotate(base, work, FACE, o.sweep)
+// ImageData buffer reads them). Each word's range is its ramp rotated by its
+// sweep, blending between neighbors so slow cycles glide instead of stepping.
+export const frameWords = (halves: readonly [Half, Half], neutral: RGB, words: Uint32Array) => {
   words[0] = 0
-  for (let i = FACE.low; i <= FACE.high; i++) {
-    const r = Math.round(neutral[0] + (work[i * 4]! - neutral[0]) * color) & 255
-    const g = Math.round(neutral[1] + (work[i * 4 + 1]! - neutral[1]) * color) & 255
-    const b = Math.round(neutral[2] + (work[i * 4 + 2]! - neutral[2]) * color) & 255
-    words[i] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
-  }
+  halves.forEach((h, k) => {
+    const o = ((h.sweep % STEPS) + STEPS) % STEPS
+    const whole = Math.floor(o)
+    const frac = o - whole
+    for (let i = 0; i < STEPS; i++) {
+      const a = ((i - whole + STEPS) % STEPS) * 3
+      const b = ((i - whole - 1 + STEPS) % STEPS) * 3
+      const ch = (j: number) => {
+        const v = h.ramp[a + j]! * (1 - frac) + h.ramp[b + j]! * frac
+        return Math.round(neutral[j]! + (v - neutral[j]!) * h.color) & 255
+      }
+      words[HALVES[k]!.low + i] = ((255 << 24) | (ch(2) << 16) | (ch(1) << 8) | ch(0)) >>> 0
+    }
+  })
 }
 
 // Look every pixel of an indexed map up in the frame's palette.
