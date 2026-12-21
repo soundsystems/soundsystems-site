@@ -107,6 +107,7 @@ type Word = {
   speed: number // ramp steps a second (negative runs it back)
   filter: number // -1 low-pass .. 1 high-pass
   rollFrom: number | null // sweep where a roll began
+  cueFlash: number // explicit cue feedback can outlast the stopped platter
   flash: number // a deck move's white flash, 0 to 1
   hop: number // sweep still to whirl through after a beat jump
   loop: { from: number; len: number; n: number } | null // a roll pad held
@@ -116,7 +117,7 @@ let palette = loadPalette()
 const fixedRamp = () => buildPalette(palette === "track" ? FALLBACK : palette)
 const newWord = (): Word => {
   const r = fixedRamp()
-  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, hop: 0, loop: null, barRepeats: null }
+  return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, cueFlash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
 const px = buildWord()
@@ -136,7 +137,7 @@ let redraw = () => {}
 let raf = () => false // whether a bound word is animating
 
 // Something is still moving on a word even with no music.
-const busy = (w: Word) => w.color > 0 || w.flash > 0 || w.hop !== 0 || w.sparks.length > 0 || BAND_NAMES.some((b) => w.hits[b].level > 0)
+const busy = (w: Word) => w.color > 0 || w.cueFlash > 0 || w.flash > 0 || w.hop !== 0 || w.sparks.length > 0 || BAND_NAMES.some((b) => w.hits[b].level > 0)
 
 // A deck move: cue, beat jump, loop, instant double. Each shows on that
 // deck's word.
@@ -145,7 +146,7 @@ const onMove = (m: DeckMove) => {
   const w = word[m.deck]
   if (m.kind === "cue") {
     // Back to the cue: a flash, and the colors snap back to where they rest.
-    w.flash = 1
+    w.cueFlash = 1
     w.hop = 0
     w.sweep = Math.floor(w.sweep / STEPS) * STEPS
   } else if (m.kind === "jump") {
@@ -342,41 +343,43 @@ const bind = (h1: HTMLElement): (() => void) => {
     out.fillRect(0, Math.min(from, to), canvas.width, Math.abs(to - from))
   }
 
-  const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number]) => {
+  const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number], flash: number) => {
     if (!image) return
     const w = word[d]
     frameWord(w.ramp, w.shown, w.color, neutral, words)
     paint(map, words, dst)
     out.putImageData(image, 0, 0)
-    if (w.color <= 0.01) return
+    if (w.color <= 0.01 && flash <= 0.01) return
     out.save()
     out.globalCompositeOperation = "source-atop"
     const { kick, snare } = w.hits
-    // Kicks light the letters from the baseline up.
-    shade(out, "255,255,255", 0.55 * w.color * Math.min(1, kick.level * 4), baseline, baseline * (1 - 0.5 * kick.level))
-    // Snares light a band through the middle of the letters.
-    const mid = MID_ROW * cell
-    const half = (1.5 + 4 * snare.level) * cell
-    const a = 0.5 * w.color * Math.min(1, snare.level * 3)
-    shade(out, "255,255,255", a, mid, mid - half)
-    shade(out, "255,255,255", a, mid, mid + half)
-    // A low-pass darkens from the top, a high-pass from the bottom.
-    const reach = Math.abs(w.filter) * canvas.height * 1.1
-    if (w.filter < 0) shade(out, "0,0,0", 0.9 * w.color, 0, reach)
-    else shade(out, "0,0,0", 0.9 * w.color, canvas.height, canvas.height - reach)
-    // Trans gates the whole word.
-    if (dim > 0.01) {
-      out.fillStyle = `rgba(0,0,0,${0.8 * dim * w.color})`
-      out.fillRect(0, 0, canvas.width, canvas.height)
+    if (w.color > 0.01) {
+      // Kicks light the letters from the baseline up.
+      shade(out, "255,255,255", 0.55 * w.color * Math.min(1, kick.level * 4), baseline, baseline * (1 - 0.5 * kick.level))
+      // Snares light a band through the middle of the letters.
+      const mid = MID_ROW * cell
+      const half = (1.5 + 4 * snare.level) * cell
+      const a = 0.5 * w.color * Math.min(1, snare.level * 3)
+      shade(out, "255,255,255", a, mid, mid - half)
+      shade(out, "255,255,255", a, mid, mid + half)
+      // A low-pass darkens from the top, a high-pass from the bottom.
+      const reach = Math.abs(w.filter) * canvas.height * 1.1
+      if (w.filter < 0) shade(out, "0,0,0", 0.9 * w.color, 0, reach)
+      else shade(out, "0,0,0", 0.9 * w.color, canvas.height, canvas.height - reach)
+      // Trans gates the whole word.
+      if (dim > 0.01) {
+        out.fillStyle = `rgba(0,0,0,${0.8 * dim * w.color})`
+        out.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      // Hi-hats spark single dots along the tops of the letters.
+      for (const s of w.sparks) {
+        out.fillStyle = `rgba(255,255,255,${0.95 * w.color * (1 - s.age / SPARK_LIFE)})`
+        out.fillRect(Math.round(s.x * cell), Math.round(s.y * cell), Math.ceil(dot), Math.ceil(dot))
+      }
     }
-    // Hi-hats spark single dots along the tops of the letters.
-    for (const s of w.sparks) {
-      out.fillStyle = `rgba(255,255,255,${0.95 * w.color * (1 - s.age / SPARK_LIFE)})`
-      out.fillRect(Math.round(s.x * cell), Math.round(s.y * cell), Math.ceil(dot), Math.ceil(dot))
-    }
-    // Deck moves flash the whole word.
-    if (w.flash > 0.01) {
-      out.fillStyle = `rgba(255,255,255,${0.75 * w.flash * w.color})`
+    // Cue is explicit visual feedback even after the platter comes to rest.
+    if (flash > 0.01) {
+      out.fillStyle = `rgba(255,255,255,${0.75 * flash})`
       out.fillRect(0, 0, canvas.width, canvas.height)
     }
     out.restore()
@@ -384,11 +387,18 @@ const bind = (h1: HTMLElement): (() => void) => {
 
   const draw = () => {
     if (!image) return
-    const position = getEngine()?.visualMixer().position ?? 0.5
+    const mixer = getEngine()?.visualMixer()
+    const position = mixer?.position ?? 0.5
     const w = crossfadeWordmark(position)
-    if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color)) {
+    const deckFlash = (d: (typeof DECKS)[number]) => Math.max(
+      word[d].flash * word[d].color,
+      trackReady(d) ? word[d].cueFlash * (mixer?.channels[d] ?? 1) : 0
+    )
+    const flashA = deckFlash("a"), flashB = deckFlash("b")
+    if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color && flashA <= 0.01 && flashB <= 0.01)) {
       // At the endpoints (or when both layers are plain), draw just once.
-      drawLayer(ctx, w.b === 1 ? "b" : "a")
+      if (w.b === 1) drawLayer(ctx, "b", flashB)
+      else drawLayer(ctx, "a", flashA)
     } else {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.save()
@@ -396,7 +406,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       // a faded A with source-over. The opaque dots keep their coverage.
       ctx.globalCompositeOperation = "lighter"
       for (const d of DECKS) {
-        drawLayer(layerCtx, d)
+        drawLayer(layerCtx, d, d === "a" ? flashA : flashB)
         ctx.globalAlpha = w[d]
         ctx.drawImage(layer, 0, 0)
       }
@@ -493,6 +503,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       }
       w.shown = sweep
       w.flash = w.flash < 0.01 ? 0 : w.flash * Math.exp(-dt / FLASH)
+      w.cueFlash = w.cueFlash < 0.01 ? 0 : w.cueFlash * Math.exp(-dt / FLASH)
 
       // Filter: the channel filter, plus the filter fx swinging on its beat.
       let f = live.filter
@@ -532,6 +543,7 @@ const bind = (h1: HTMLElement): (() => void) => {
         w.filter = 0
         w.sparks = []
         w.flash = 0
+        w.cueFlash = 0
         w.hop = 0
         w.loop = null
         for (const b of BAND_NAMES) w.hits[b].level = 0
@@ -540,7 +552,12 @@ const bind = (h1: HTMLElement): (() => void) => {
       draw()
       return
     }
-    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) return
+    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
+      // The last moving frame may still be visible if a stop fell between
+      // draws just as the browser hid the wordmark. Repaint once on return.
+      draw()
+      return
+    }
     last = 0
     frame = requestAnimationFrame(tick)
   }
