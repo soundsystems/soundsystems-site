@@ -40,7 +40,7 @@ const toRgb = ([h, s, l]: HSL): RGB => {
 
 // The ramp's stops from a cover's RGBA pixels, or null when the cover has
 // too little color to build one from. No DOM, so it can be tested anywhere.
-export const stopsFromPixels = (data: ArrayLike<number>): RGB[] | null => {
+const coverColors = (data: ArrayLike<number>): { stops: RGB[]; tint: RGB } | null => {
   const weight = new Float64Array(BUCKETS)
   const sum = Array.from({ length: BUCKETS }, () => [0, 0, 0] as [number, number, number])
   let total = 0
@@ -90,13 +90,17 @@ export const stopsFromPixels = (data: ArrayLike<number>): RGB[] | null => {
     const turn = ((b[0] - a[0] + 540) % 360) - 180 // the shorter way round
     out.push([(a[0] + turn / 2 + 360) % 360, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2])
   })
-  return out.map(toRgb)
+  const [h, sat, light] = lift(picked[0]!)
+  return { stops: out.map(toRgb), tint: toRgb([h, sat * 0.82, Math.min(light, 0.56)]) }
 }
 
-const cache = new Map<string, Promise<Float32Array | null>>()
+export const stopsFromPixels = (data: ArrayLike<number>): RGB[] | null => coverColors(data)?.stops ?? null
+
+type CoverSample = { ramp: Float32Array; tint: RGB }
+const cache = new Map<string, Promise<CoverSample | null>>()
 
 // The ramp for a cover image, or null when it can't be read or has no color.
-export const artRamp = (src: string): Promise<Float32Array | null> => {
+const artSample = (src: string): Promise<CoverSample | null> => {
   let p = cache.get(src)
   if (!p) {
     p = new Promise((resolve) => {
@@ -110,8 +114,8 @@ export const artRamp = (src: string): Promise<Float32Array | null> => {
           const ctx = c.getContext("2d", { willReadFrequently: true })
           if (!ctx) return resolve(null)
           ctx.drawImage(img, 0, 0, SIZE, SIZE)
-          const stops = stopsFromPixels(ctx.getImageData(0, 0, SIZE, SIZE).data)
-          resolve(stops ? buildRamp(stops) : null)
+          const colors = coverColors(ctx.getImageData(0, 0, SIZE, SIZE).data)
+          resolve(colors ? { ramp: buildRamp(colors.stops), tint: colors.tint } : null)
         } catch {
           // The image host didn't allow reading its pixels.
           resolve(null)
@@ -124,3 +128,24 @@ export const artRamp = (src: string): Promise<Float32Array | null> => {
   }
   return p
 }
+
+// Wordmark and UI share one cover read per URL, including neutral failures.
+export const artRamp = async (src: string) => (await artSample(src))?.ramp ?? null
+export const artTint = async (src: string) => (await artSample(src))?.tint ?? null
+
+export const makeCoverTint = (sample = artTint) => {
+  const pending = new WeakMap<HTMLElement, { src: string }>()
+  return (element: HTMLElement, src: string) => {
+    if ((pending.get(element)?.src ?? "") === src) return
+    const current = { src }
+    pending.set(element, current)
+    element.style.removeProperty("--album-tint")
+    if (!src) return
+    void sample(src).then((tint) => {
+      // Even an A → B → A swap owns its own generation.
+      if (pending.get(element) !== current || !element.isConnected || !tint) return
+      element.style.setProperty("--album-tint", `rgb(${tint.join(" ")})`)
+    })
+  }
+}
+export const syncCoverTint = makeCoverTint()

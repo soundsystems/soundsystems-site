@@ -12,6 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { syncCoverTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
@@ -1131,6 +1132,7 @@ const rowTitle = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > 
 // Writes title + art into a row (or a ghost's content). artOkNow: the art is
 // decoded, so it can be shown.
 const writeRow = (row: HTMLElement, text: string, src: string, showArt: boolean) => {
+  syncCoverTint(row, showArt && !row.hidden && !row.classList.contains("is-skel") ? src : "")
   const label = rowTitle(row)
   if (label && readText(label) !== text) setTitle(label, text)
   const art = rowArt(row)
@@ -1223,6 +1225,7 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
     if (label && readText(label) !== text) setTitle(label, text)
     const art = rowArt(row)
     if (art && !st.waiting && artOk.get(src) !== false && (art.getAttribute("src") ?? "") === src) art.hidden = !src
+    syncCoverTint(row, art && !art.hidden && !row.hidden && !row.classList.contains("is-skel") ? src : "")
     return
   }
   const skel = row.classList.contains("is-skel")
@@ -1272,6 +1275,7 @@ const paintTrackRow = (row: HTMLElement, d: Deck, wasHidden: boolean) => {
       void preloadArt(src).then((late) => {
         if (!late || gen !== st!.gen || !row.isConnected) return
         liveArt.hidden = false
+        if (!row.hidden && !row.classList.contains("is-skel")) syncCoverTint(row, src)
         st!.artAnim = liveArt.animate(
           [
             { opacity: 0, filter: `blur(${XFADE_BLUR})` },
@@ -1362,6 +1366,7 @@ const syncUi = () => {
       setLabel(el, t ? `Choose a song for deck B: ${t.title}` : "Choose a song for deck B")
     }
     if (!t) {
+      syncCoverTint(el, "")
       if (!playlistSettled) el.classList.add("is-skel")
       return
     }
@@ -1505,7 +1510,8 @@ export const mixChanged = () => {
 // taking over): the same snapshot crossfade as the now-playing rows, laid over
 // the pill's disc and title. The pill is a fixed width, so nothing moves.
 const miniFade: RowFade = { shownId: null, targetId: null, waiting: false, skelWaiting: false, gen: 0, ghosts: [], artAnim: null }
-const miniWrite = (home: HTMLElement, text: string, src: string, showArt: boolean) => {
+const miniWrite = (mini: HTMLElement, home: HTMLElement, text: string, src: string, showArt: boolean) => {
+  syncCoverTint(mini, showArt && mini.dataset.mini === "full" ? src : "")
   const title = home.querySelector<HTMLElement>(":scope > .mini-title")
   if (title && readText(title) !== text) setTitle(title, text)
   const art = home.querySelector<HTMLImageElement>(".mini-art")
@@ -1626,17 +1632,23 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
     if (st.waiting) st.gen++
     st.waiting = false
     st.targetId = id
-    miniWrite(home, text, src, true)
+    miniWrite(mini, home, text, src, true)
     return
   }
-  if (id === st.targetId && st.waiting) return
+  if (id === st.targetId && st.waiting) {
+    // The title still shows the previous cover. Restore that tint if the
+    // pill just returned from offscreen while the incoming art was pending.
+    const shown = home.querySelector<HTMLImageElement>(".mini-art")
+    syncCoverTint(mini, mini.dataset.mini === "full" && shown && !shown.hidden ? shown.getAttribute("src") ?? "" : "")
+    return
+  }
   st.targetId = id
   const gen = ++st.gen
   if (!animate || !id || st.shownId === null || reduceMotionNow()) {
     st.waiting = false
     st.shownId = id
     clearGhosts(st)
-    miniWrite(home, text, src, true)
+    miniWrite(mini, home, text, src, true)
     return
   }
   const commit = (ok: boolean) => {
@@ -1651,7 +1663,7 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
     const ghost = st.ghosts[st.ghosts.length - 1]?.el.querySelector<HTMLElement>(".mini-disc")
     if (ghost && spin) ghost.style.animationDelay = `-${spin}ms`
     const artReady = ok && !!src
-    miniWrite(home, text, src, artReady)
+    miniWrite(mini, home, text, src, artReady)
     const art = home.querySelector<HTMLImageElement>(".mini-art")
     if (art && artReady) {
       st.artAnim = art.animate([{ filter: `blur(${XFADE_BLUR})` }, { filter: "blur(0px)" }], { duration: XFADE_MS, easing: XFADE_EASE })
@@ -1659,6 +1671,7 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
       void preloadArt(src).then((late) => {
         if (!late || gen !== st.gen || !home.isConnected) return
         art.hidden = false
+        if (mini.dataset.mini === "full") syncCoverTint(mini, src)
         st.artAnim = art.animate(
           [
             { opacity: 0, filter: `blur(${XFADE_BLUR})` },
@@ -1798,6 +1811,7 @@ const syncMini = () => {
   const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
   const wasFull = mini.dataset.mini === "full"
   if (mini.dataset.mini !== state) mini.dataset.mini = state
+  if (state !== "full") syncCoverTint(mini, "")
   document.documentElement.classList.toggle("has-mini", state !== "off")
   const on = playing || (miniTap && decks[d].loading)
   const btn = mini.querySelector<HTMLButtonElement>(".mini-sound")

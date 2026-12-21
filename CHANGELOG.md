@@ -4,6 +4,8 @@
 
 ### Changes
 
+- the floating player and each deck’s track strip pick up a soft tint from the cover art. the floating player follows the track it shows; the deck strips keep their own colors.
+
 - the **sound systems** wordmark comes alive with the music. slide the crossfader left for deck A across both words, right for deck B, or anywhere in between to blend them. kicks light the letters from the bottom, snares light their middle, and hi-hats sparkle along the tops. when neither deck is playing it stays plain.
 - by default each deck takes its colors from its track’s cover art. the colors wind up and down with each platter, following that deck’s **brake** setting. on mobile the words stack and stretch up to 88%; on desktop they stay side by side and stretch up to 133%. they settle back as the deck brakes. dot size stays the same and reduce motion keeps the height still.
 - cues, beat jumps, loop and roll pads, and instant doubles each flash or move that deck’s layer across the wordmark.
