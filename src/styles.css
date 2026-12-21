@@ -3680,10 +3680,16 @@ button.dj-track-btn::before {
    button is never clipped; while the pill is still narrower than its content
    the title's right end is clipped by the pill's edge. */
 .mini[data-mini="full"] {
+  background-image: radial-gradient(ellipse 7.5rem 110% at 2.45rem 50%,
+    color-mix(in srgb, var(--album-tint) 43%, transparent),
+    color-mix(in srgb, var(--album-tint) 18%, transparent) 42%, transparent 97%);
+  border-color: color-mix(in srgb, var(--album-tint) 24%, rgb(255 255 255 / 0.16));
   --mini-w: min(var(--mini-fit, var(--mini-max)), var(--mini-max));
   width: var(--mini-w);
   max-width: var(--mini-w);
   transition:
+    --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 280ms cubic-bezier(0.4, 0, 0.2, 1),
     width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
     max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
     opacity 0.3s ease,
@@ -4255,4 +4261,22 @@ html.has-mini footer {
   .copy-snippet-done {
     transition: none;
   }
+}
+
+/* Ambient color sits behind the artwork and title, never the controls. */
+@property --album-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+button.cd-track-btn:not(.is-skel),
+button.dj-track-btn:not(.is-skel) {
+  border-radius: 0.375rem;
+  background-image: radial-gradient(ellipse 8rem 115% at 1.4rem 50%,
+    color-mix(in srgb, var(--album-tint) 22%, transparent), transparent 98%);
+  transition: --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  button.cd-track-btn:not(.is-skel),
+  button.dj-track-btn:not(.is-skel) { transition: none; }
 }
