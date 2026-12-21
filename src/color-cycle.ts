@@ -342,7 +342,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     frameWord(w.ramp, w.shown, w.color, neutral, words)
     paint(map, words, dst)
     out.putImageData(image, 0, 0)
-    if (w.color <= 0.01 && w.flash <= 0.01) return
+    if (w.color <= 0.01) return
     out.save()
     out.globalCompositeOperation = "source-atop"
     const { kick, snare } = w.hits
@@ -370,7 +370,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     }
     // Deck moves flash the whole word.
     if (w.flash > 0.01) {
-      out.fillStyle = `rgba(255,255,255,${0.75 * w.flash})`
+      out.fillStyle = `rgba(255,255,255,${0.75 * w.flash * w.color})`
       out.fillRect(0, 0, canvas.width, canvas.height)
     }
     out.restore()
@@ -379,7 +379,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const draw = () => {
     if (!image) return
     const w = crossfadeWordmark(getEngine()?.visualMixer().position ?? 0.5)
-    if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color && !word.a.flash && !word.b.flash)) {
+    if (w.a === 1 || w.b === 1 || (!word.a.color && !word.b.color)) {
       // At the endpoints (or when both layers are plain), draw just once.
       drawLayer(ctx, w.b === 1 ? "b" : "a")
     } else {
@@ -563,7 +563,11 @@ const bind = (h1: HTMLElement): (() => void) => {
   const io =
     typeof IntersectionObserver === "function"
       ? new IntersectionObserver((entries) => {
-          onScreen = entries.some((e) => e.isIntersecting)
+          // One target can enter and exit in the same delivery. The last
+          // notification, not any earlier entry, reflects its current state.
+          const latest = entries.at(-1)
+          if (!latest) return
+          onScreen = latest.isIntersecting
           onScreen ? start() : stop()
         })
       : null
