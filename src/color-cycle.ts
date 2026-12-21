@@ -1,5 +1,6 @@
-import { buildPalette, buildWord, EM, frameWords, paint, PALETTES, scaleWord, type Offsets, type PaletteName } from "./color-cycle-word.ts"
+import { BASELINE_ROW, buildPalette, buildWord, EM, frameWords, paint, PALETTES, scaleWord, type Offsets, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { currentBpm, isPlaying, onPlayerChange } from "./player.ts"
+import { getEngine } from "./sound.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
 //
@@ -8,16 +9,16 @@ import { currentBpm, isPlaying, onPlayerChange } from "./player.ts"
 // exactly over the letters takes their place (`[data-cc-ready]`, set here and
 // not by the view, so a re-render keeps it).
 //
-// Idle, the colors drift slowly across the word. While a deck plays, they
-// follow the track: one full sweep of the ramp, white-hot band included,
-// passes every point on the word once per beat. Speeds ease toward their
-// targets so starting and stopping the music glides instead of jumping.
-// Rates are in palette steps per second.
+// With no music playing, the word is the plain wordmark color and nothing
+// moves. While a deck plays, the colors fade in and sweep across the word,
+// one full sweep of the ramp past every point per beat, and the audio's
+// peaks light the letters from the baseline up, like a level meter. When the
+// music stops, the colors fade back out and the loop stops.
 //
-// Reduced motion: one still frame, no loop. The loop also stops while the
-// word is off screen or the tab is hidden.
+// Reduced motion: no sweep and no meter. The word still turns colored while
+// music plays, as a still frame.
 
-// Visitors can switch palettes with the "colors" button under the wordmark,
+// Visitors can switch palettes with the "colors" button beside the tagline,
 // or by tapping the word itself. The choice is kept in localStorage.
 const NAMES = Object.keys(PALETTES) as PaletteName[]
 const STORE = "sndsys:palette"
@@ -28,21 +29,53 @@ const loadPalette = (): PaletteName => {
   } catch {}
   return "neon"
 }
+
 const STEPS = 48 // the face ramp
-const IDLE = { sweep: 5, spark: 2.2 }
 const FRAME_MS = 1000 / 30
+const FADE = 1.2 // seconds for the colors to fade in or out
+const RELEASE = 0.12 // seconds for the meter to fall back after a peak
+const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
 
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
-// Shared across page visits, so coming back to the home page picks up the
-// colors where they were.
-const o: Offsets = { sweep: 0, spark: 0 }
-const rate = { ...IDLE }
-const target = { ...IDLE }
-const px = buildWord()
+// Shared across page visits, so coming back to the home page picks up where
+// it left off.
+const o: Offsets = { sweep: 0 }
 let palette = loadPalette()
 let base = buildPalette(palette)
-let redraw = () => {}
+const px = buildWord()
+const work = new Float32Array(256 * 4)
+const words = new Uint32Array(256)
+let playing = false
+let bpm = 120
+let color = 0 // 0 plain, 1 full color
+let level = 0 // meter, 0 to 1
+let peakRef = 0.05
+let samples: Uint8Array<ArrayBuffer> | null = null
+let wake = () => {}
+
+// The loudest moment across both decks' outputs right now, 0 to 1.
+const peak = (): number => {
+  const engine = getEngine()
+  if (!engine) return 0
+  let p = 0
+  for (const d of ["a", "b"] as const) {
+    const an = engine.scopeAnalyser(d)
+    if (!samples || samples.length !== an.fftSize) samples = new Uint8Array(an.fftSize)
+    an.getByteTimeDomainData(samples)
+    for (let i = 0; i < samples.length; i++) {
+      const v = Math.abs(samples[i]! - 128)
+      if (v > p) p = v
+    }
+  }
+  return p / 128
+}
+
+const retarget = () => {
+  playing = isPlaying()
+  bpm = (playing && currentBpm()) || 120
+  wake()
+}
 
 // The button shows the palette's name through `data-name` (set here, not by
 // the view, so a re-render keeps it).
@@ -52,6 +85,7 @@ const label = () =>
     b.setAttribute("aria-label", `Wordmark colors: ${palette}. Tap for the next`)
   })
 
+let redraw = () => {}
 const nextPalette = () => {
   palette = NAMES[(NAMES.indexOf(palette) + 1) % NAMES.length]!
   base = buildPalette(palette)
@@ -61,18 +95,10 @@ const nextPalette = () => {
   label()
   redraw()
 }
-const work = new Float32Array(256 * 4)
-const words = new Uint32Array(256)
 
-const retarget = () => {
-  const bpm = isPlaying() ? currentBpm() : null
-  if (bpm && bpm > 0) {
-    target.sweep = (STEPS * bpm) / 60
-    target.spark = IDLE.spark * 2
-  } else {
-    target.sweep = IDLE.sweep
-    target.spark = IDLE.spark
-  }
+const parseColor = (css: string): RGB => {
+  const m = css.match(/[\d.]+/g)
+  return m && m.length >= 3 ? [+m[0]!, +m[1]!, +m[2]!] : [237, 237, 237]
 }
 
 // Binds one wordmark. Returns a function that unbinds it.
@@ -86,6 +112,9 @@ const bind = (h1: HTMLElement): (() => void) => {
   let dst = new Uint32Array(0)
   let map = new Uint8Array(0)
   let size = ""
+  let neutral: RGB = parseColor(getComputedStyle(text).color)
+  let meterBottom = 0 // canvas px: the baseline
+  let meterSpan = 0 // canvas px: baseline to the top of the tallest letters
 
   // Size the canvas to the text. On high-density screens that is one canvas
   // pixel per device pixel. Where a dot would be under 5 device pixels (a
@@ -93,7 +122,9 @@ const bind = (h1: HTMLElement): (() => void) => {
   // so the word is drawn at a multiple of that and scaled down smoothly,
   // the way the browser draws the font itself at that size.
   const layout = () => {
-    const font = parseFloat(getComputedStyle(text).fontSize)
+    const style = getComputedStyle(text)
+    neutral = parseColor(style.color)
+    const font = parseFloat(style.fontSize)
     const dpr = window.devicePixelRatio || 1
     const key = `${font}:${dpr}`
     if (!font || key === size) return
@@ -108,13 +139,30 @@ const bind = (h1: HTMLElement): (() => void) => {
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
+    meterBottom = (BASELINE_ROW + 1) * cell * k
+    meterSpan = meterBottom
   }
 
   const draw = () => {
     if (!image) return
-    frameWords(base, work, words, o)
+    frameWords(base, work, words, o, neutral, color)
     paint(map, words, dst)
     ctx.putImageData(image, 0, 0)
+    // The meter: light the dots from the baseline up to the current level,
+    // with a soft top edge. source-atop only touches dots already drawn.
+    if (level > 0.01 && color > 0.01) {
+      const top = meterBottom - meterSpan * level
+      const g = ctx.createLinearGradient(0, meterBottom, 0, Math.max(0, top - meterSpan * 0.12))
+      const a = 0.7 * color
+      g.addColorStop(0, `rgba(255,255,255,${a})`)
+      g.addColorStop(0.85, `rgba(255,255,255,${a * 0.6})`)
+      g.addColorStop(1, "rgba(255,255,255,0)")
+      ctx.save()
+      ctx.globalCompositeOperation = "source-atop"
+      ctx.fillStyle = g
+      ctx.fillRect(0, Math.max(0, top - meterSpan * 0.12), canvas.width, meterBottom - top + meterSpan * 0.12)
+      ctx.restore()
+    }
     h1.dataset.ccReady = ""
   }
 
@@ -124,24 +172,37 @@ const bind = (h1: HTMLElement): (() => void) => {
   let onScreen = true
   let alive = true
 
+  const settled = () => !playing && color <= 0 && level <= 0
+
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick)
     const dt = Math.min(0.1, last ? (now - last) / 1000 : 0)
     last = now
-    // Ease rates toward the target (about a second to settle).
-    const k = 1 - Math.exp(-dt * 3)
-    rate.sweep += (target.sweep - rate.sweep) * k
-    rate.spark += (target.spark - rate.spark) * k
-    o.sweep += rate.sweep * dt
-    o.spark += rate.spark * dt
+    color = Math.min(1, Math.max(0, color + (playing ? dt : -dt) / FADE))
+    o.sweep += ((STEPS * bpm) / 60) * dt * color
+    const p = playing ? peak() : 0
+    peakRef = Math.max(p, peakRef * Math.exp(-dt / GAIN_DECAY), 0.05)
+    // Show the part of each peak above a third of the recent loudest, so
+    // drum hits jump and the sustained body of the track stays low.
+    const target = Math.min(1, Math.max(0, (p - peakRef * 0.35) / (peakRef * 0.65)))
+    level = target > level ? target : level * Math.exp(-dt / RELEASE)
+    if (level < 0.005) level = 0
     acc += dt * 1000
     if (acc < FRAME_MS) return
     acc = 0
     draw()
+    if (settled()) stop()
   }
 
   const start = () => {
-    if (!alive || raf || !image || reduceMotion() || !onScreen || document.hidden) return
+    if (!alive || raf || !image || !onScreen || document.hidden) return
+    if (reduceMotion()) {
+      color = playing ? 1 : 0
+      level = 0
+      draw()
+      return
+    }
+    if (settled()) return
     last = 0
     raf = requestAnimationFrame(tick)
   }
@@ -152,13 +213,12 @@ const bind = (h1: HTMLElement): (() => void) => {
   const onVisibility = () => (document.hidden ? stop() : start())
   const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
   const onMotion = () => {
-    if (reduceMotion()) {
-      stop()
-      draw()
-    } else start()
+    stop()
+    start()
   }
 
   redraw = draw
+  wake = start
   const onWordClick = () => nextPalette()
   h1.addEventListener("click", onWordClick)
 
@@ -194,6 +254,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   return () => {
     alive = false
     redraw = () => {}
+    wake = () => {}
     h1.removeEventListener("click", onWordClick)
     stop()
     ro?.disconnect()
