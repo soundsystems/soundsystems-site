@@ -87,18 +87,24 @@ const bind = (h1: HTMLElement): (() => void) => {
   let map = new Uint8Array(0)
   let size = ""
 
-  // Size the canvas to the text: one canvas pixel per device pixel.
+  // Size the canvas to the text. On high-density screens that is one canvas
+  // pixel per device pixel. Where a dot would be under 5 device pixels (a
+  // 1x desktop screen), whole-pixel rounding makes the dots and gaps uneven,
+  // so the word is drawn at a multiple of that and scaled down smoothly,
+  // the way the browser draws the font itself at that size.
   const layout = () => {
     const font = parseFloat(getComputedStyle(text).fontSize)
     const dpr = window.devicePixelRatio || 1
     const key = `${font}:${dpr}`
     if (!font || key === size) return
     size = key
-    const scaled = scaleWord(px, EM.pitch * font * dpr, EM.dot * font * dpr)
+    const cell = EM.pitch * font * dpr
+    const k = cell < 5 ? Math.ceil(5 / cell) : 1
+    const scaled = scaleWord(px, cell * k, EM.dot * font * dpr * k)
     canvas.width = scaled.w
     canvas.height = scaled.h
-    canvas.style.width = `${scaled.w / dpr}px`
-    canvas.style.height = `${scaled.h / dpr}px`
+    canvas.style.width = `${scaled.w / dpr / k}px`
+    canvas.style.height = `${scaled.h / dpr / k}px`
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
