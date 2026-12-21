@@ -1003,7 +1003,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
     h.p.class("mb-12 cc-tagline").children(
       "i build cool tings pretty fast.",
       // Switches the wordmark's palette (src/color-cycle.ts shows the name).
-      h.button.class("cc-palette font-mono").attrs({ type: "button", "aria-label": "Wordmark colors. Tap for the next" }).children("colors")
+      h.button.class("cc-palette font-mono").attrs({ type: "button", disabled: "", "aria-label": "Wordmark colors. Tap for the next" }).children("colors")
     ),
     h.section.class("mb-16 projects").children(
       h.h2.class("mb-4 page-heading").children("selected works"),

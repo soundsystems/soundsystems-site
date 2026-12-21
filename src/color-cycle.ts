@@ -1,8 +1,9 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWords, paint, PALETTES, scaleWord, SPLIT, STEPS, type Half, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { deckMotion } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
-import { currentBpm, currentTrack, isPlaying, onPlayerChange } from "./player.ts"
+import { currentBpm, currentTrack, getPitch, isPlaying, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
@@ -57,9 +58,7 @@ const loadPalette = (): Choice => {
 }
 
 const DECKS = ["a", "b"] as const
-const NORMAL = 200 // platter deg/s at normal speed: 33 1/3 rpm
 const FRAME_MS = 1000 / 30
-const FADE = 1.2 // seconds for the colors to fade in or out
 const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
 const AVERAGE = 0.3 // seconds the meter's running average looks back
 const SMOOTH = 0.08 // seconds of smoothing on the sweep speed and filter
@@ -225,12 +224,12 @@ const onsetStep = (o: Onset, v: number, dt: number, release: number) => {
 
 // What one deck and its channel are doing this frame.
 const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | undefined) => {
-  const active = isPlaying(d) || isWorked(d)
+  const active = trackReady(d) && (isPlaying(d) || isWorked(d))
+  const motion = deckMotion(active, platterOmega(d), getPitch(d), levels?.[d] ?? 1)
   return {
     active,
-    // How much of it is heard: up-fader times crossfader.
-    heard: active ? Math.min(1, levels ? levels[d] : 1) : 0,
-    rate: active ? ((STEPS * (currentBpm(d) || 120)) / 60) * (platterOmega(d) / NORMAL) : 0,
+    color: motion.color,
+    rate: ((STEPS * (currentBpm(d) || 120)) / 60) * motion.speed,
     filter: active ? (dj?.mixState().filter[d] ?? 0) : 0
   }
 }
@@ -238,6 +237,7 @@ const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | un
 const retarget = () => {
   playing = isPlaying()
   if (playing) askDj()
+  syncPalette()
   pickRamps(!raf())
   wake()
 }
@@ -250,7 +250,19 @@ const label = () =>
     b.setAttribute("aria-label", `Wordmark colors: ${palette}. Tap for the next`)
   })
 
+// Disable immediately at stop, while CSS eases the control out. A render
+// before JS (or before the first valid canvas) never exposes the control.
+const syncPalette = () => {
+  const ready = document.querySelector("h1.cc-word[data-cc-ready]")
+  const enabled = Boolean(ready) && DECKS.some((d) => isPlaying(d) && trackReady(d))
+  document.querySelectorAll<HTMLButtonElement>(".cc-palette").forEach((button) => {
+    if (button.disabled === enabled) button.disabled = !enabled
+  })
+  if (ready) ready.toggleAttribute("data-cc-palette", enabled)
+}
+
 const nextPalette = () => {
+  if (!document.querySelector(".cc-palette:not(:disabled)")) return
   palette = NAMES[(NAMES.indexOf(palette) + 1) % NAMES.length]!
   for (const d of DECKS) word[d].art = null
   pickRamps(true)
@@ -372,7 +384,10 @@ const bind = (h1: HTMLElement): (() => void) => {
       }
       ctx.restore()
     })
-    h1.dataset.ccReady = ""
+    if (!h1.hasAttribute("data-cc-ready")) {
+      h1.dataset.ccReady = ""
+      syncPalette()
+    }
   }
 
   let frame = 0
@@ -404,14 +419,14 @@ const bind = (h1: HTMLElement): (() => void) => {
       const live = listen(d, levels)
       active ||= live.active
 
-      // Colors: in with what is heard of this deck, out when nothing is.
-      w.color += Math.max(-dt / FADE, Math.min(dt / FADE, live.heard - w.color))
-      w.color = Math.min(1, Math.max(0, w.color))
+      // The actual platter speed supplies the ramp, including the deck's
+      // brake knob, pitch and instant cut. Don't layer a second fade over it.
+      w.color = live.color
       // A new track's colors blend in.
       for (let i = 0; i < w.ramp.length; i++) w.ramp[i]! += (w.target[i]! - w.ramp[i]!) * bl
 
       // Sweep: follows the platter, smoothed against jitter from the hand.
-      w.speed += (live.rate - w.speed) * s
+      w.speed = live.rate === 0 ? 0 : w.speed + (live.rate - w.speed) * s
       w.sweep += w.speed * dt
       if (w.hop) {
         const move = Math.abs(w.hop) < 0.01 ? w.hop : w.hop * (1 - Math.exp(-dt / HOP))
@@ -471,7 +486,8 @@ const bind = (h1: HTMLElement): (() => void) => {
     if (reduceMotion()) {
       for (const d of DECKS) {
         const w = word[d]
-        w.color = isPlaying(d) ? 1 : 0
+        // No animation in reduced motion. Keep the still color mix-aware.
+        w.color = isPlaying(d) && trackReady(d) ? (getEngine()?.mixLevels()[d] ?? 1) : 0
         w.ramp = w.target.slice()
         w.filter = 0
         w.sparks = []
@@ -567,6 +583,7 @@ export const installColorCycle = () => {
   let unbind = () => {}
   const check = () => {
     label()
+    syncPalette()
     const el = document.querySelector<HTMLElement>("h1.cc-word")
     if (el === current) return
     unbind()

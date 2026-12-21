@@ -1,0 +1,22 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { deckMotion } from "../src/color-cycle-motion.ts"
+
+test("startup and braking follow the platter through the same speeds", () => {
+  const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
+  const startup = opacity([0, 50, 100, 150, 200])
+  const braking = opacity([200, 150, 100, 50, 0])
+  startup.forEach((color, i) => assert.ok(Math.abs(color - i * 0.2) < 1e-8))
+  assert.deepEqual(braking, [...startup].reverse())
+  assert.deepEqual(deckMotion(true, 0, 0, 1), { speed: 0, color: 0 })
+})
+
+test("full color is reached at pitched cruise without altering sweep direction", () => {
+  assert.deepEqual(deckMotion(true, 180, -0.1, 0.5), { speed: 0.9, color: 0.5 })
+  assert.deepEqual(deckMotion(true, -240, 0.2, 0.5), { speed: -1.2, color: 0.5 })
+  assert.deepEqual(deckMotion(true, -1440, 0, 0), { speed: -7.2, color: 0 })
+})
+
+test("decorative motion on an unloaded idle deck does not light the word", () => {
+  assert.deepEqual(deckMotion(false, 200, 0, 1), { speed: 0, color: 0 })
+})

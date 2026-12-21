@@ -105,12 +105,12 @@
 .cc-word[data-cc-ready] .cc-word-canvas {
   visibility: visible;
 }
-.cc-word[data-cc-ready] {
+.cc-word[data-cc-palette] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-/* The palette switch sits at the end of the tagline line. It only works with
-   the canvas, so it stays hidden until the script marks the wordmark ready. */
+/* Keep the tagline from shifting. The switch is disabled and hidden until
+   a loaded deck plays and the canvas is ready, then it eases into place. */
 .cc-tagline {
   display: flex;
   flex-wrap: wrap;
@@ -120,14 +120,28 @@
 }
 .cc-palette {
   visibility: hidden;
+  opacity: 0;
+  transform: translateY(0.25rem);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease, visibility 0s 220ms;
   font-size: 0.8125rem;
   color: #8a8a99;
   padding: 0.5rem 0;
   min-height: 2.75rem;
   cursor: pointer;
 }
-.cc-word[data-cc-ready] + .cc-tagline .cc-palette {
+.cc-palette:not(:disabled) {
   visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-palette {
+    transform: none;
+    transition: none;
+  }
 }
 .cc-palette[data-name]::after {
   content: ": " attr(data-name);
