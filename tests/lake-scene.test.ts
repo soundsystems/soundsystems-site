@@ -26,10 +26,10 @@ test("only colors move: a frame never changes the picture", () => {
 
 test("the monitors mirror each other", () => {
   const s = buildScene(480)
-  for (let y = HEIGHT - 58; y < HEIGHT - 16; y++) for (let x = 151; x < 199; x++) assert.equal(s.px[y * 480 + x], s.px[y * 480 + 479 - x], `${x},${y}`)
+  for (let y = HEIGHT - 74; y < HEIGHT - 32; y++) for (let x = 151; x < 199; x++) assert.equal(s.px[y * 480 + x], s.px[y * 480 + 479 - x], `${x},${y}`)
 })
 
-test("every hour is opaque and starts from the page's black", () => {
+test("every hour is opaque and comes from the page's black and returns to it", () => {
   const s = buildScene(200)
   const out = new Uint32Array(s.px.length)
   for (const name of Object.keys(HOURS) as HourName[]) {
@@ -38,6 +38,8 @@ test("every hour is opaque and starts from the page's black", () => {
     let top = 0
     for (let x = 0; x < s.w; x++) top = Math.max(top, out[x]! & 255, (out[x]! >> 8) & 255, (out[x]! >> 16) & 255)
     assert.ok(top < 24, `${name} starts at ${top}`)
+    // And goes back into it: nothing left on the last row.
+    assert.ok(out.subarray(-s.w).every((v) => v === 0xff000000), `${name} ends in black`)
   }
 })
 

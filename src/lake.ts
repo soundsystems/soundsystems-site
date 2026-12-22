@@ -7,7 +7,7 @@ import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
 import type { Screens, Signal } from "./lake-screens.ts"
 
-// Drives Lake Effect at the foot of the home page (src/lake-scene.ts, and the
+// Drives Lake Effect on the home page (src/lake-scene.ts, and the
 // rack's screens in src/lake-screens.ts; both are only fetched once the page is
 // scrolled near them).
 //

@@ -1,4 +1,4 @@
-// Lake Effect: Lake Michigan at the foot of the home page, as color-cycling
+// Lake Effect: Lake Michigan in the middle of the home page, as color-cycling
 // pixel art in the spirit of Mark Ferrari's 8-bit scenes.
 //
 // A sound system set up on the sand: two studio monitors and a mastering rack,
@@ -53,7 +53,8 @@ const SILVER = NAVY + NAVY_N, SILVER_N = 3
 const CONE = SILVER + SILVER_N, CONE_N = 12 // rings, center to surround
 const LED = CONE + CONE_N, LED_N = 8
 const TUBE = LED + LED_N
-export const COLORS = TUBE + 2
+const VOID = TUBE + 2 // the page's black
+export const COLORS = VOID + 1
 
 // ---------------------------------------------------------------------- noise
 
@@ -84,7 +85,9 @@ const bayer = (x: number, y: number) => (BAYER[(y & 3) * 4 + (x & 3)]! + 0.5) / 
 
 // -------------------------------------------------------------------- picture
 
-export const HEIGHT = 224
+export const HEIGHT = 240
+const SINK = 16 // rows below the picture's own floor, where the sand sinks into the page
+const DISSOLVE = 24 // rows it takes to go
 const HORIZON = 106
 const SUN_R = 30
 const MOON_R = 9
@@ -108,6 +111,7 @@ export type Scene = {
 
 export const buildScene = (w: number, h = HEIGHT): Scene => {
   const n = w * h
+  const floor = h - SINK
   const px = new Uint16Array(n)
   const sky = new Uint8Array(n)
   const sun = new Uint8Array(n)
@@ -223,7 +227,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
 
   // --- the shoreline, a slack curve that runs away toward the dune
-  const nearY = h - 61
+  const nearY = floor - 61
   const farY = HORIZON + 6
   const footX = duneW * 0.72
   const shoreY = (x: number) => {
@@ -567,7 +571,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
 
   // --- the rig: two monitors and a mastering rack, standing on the sand
-  const ground = h - 15
+  const ground = floor - 15
   const gap = small ? 3 : 13
   const rackW = 54
   const boxW = 50
@@ -698,7 +702,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   let prev: [number, number] | null = null
   for (let x = fenceX0; x < w + 6; ) {
     const u = (x - fenceX0) / (w - fenceX0)
-    const by = h - 27 + u * 25 + Math.sin(u * 8 + 1) * 1.6
+    const by = floor - 27 + u * 25 + Math.sin(u * 8 + 1) * 1.6
     const tall = 7 + u * 13
     const lean = Math.sin(x * 0.13) * 1.6 + (hash(x, 1, 80) - 0.5) * 1.2
     const rail = (f: number): [number, number] => [x + lean * f, by - tall * f]
@@ -729,7 +733,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
       const o = hash(i, seed, 84) * 2 - 1
       const r = hash(i, seed, 85)
       const tall = Math.round(size * (0.4 + 0.65 * r) * (1 - 0.35 * Math.abs(o)))
-      blade(x + o * size * 0.42, h - 1 + Math.floor(hash(i, seed, 86) * 2), Math.max(3, tall), o * size * 0.32 + size * (0.12 + 0.3 * r), hash(i, seed, 87) > 0.55 ? 1 : 0)
+      blade(x + o * size * 0.42, floor + 1 + Math.floor(hash(i, seed, 86) * 4), Math.max(3, tall), o * size * 0.32 + size * (0.12 + 0.3 * r), hash(i, seed, 87) > 0.55 ? 1 : 0)
     }
   }
   const patch = small ? w * 0.2 : Math.min(w * 0.24, 200)
@@ -739,6 +743,17 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     x += 4 + hash(i, 2, 88) * (6 + 16 * (1 - u))
   }
   for (let i = 0; i < (small ? 3 : 6); i++) clump(w - hash(i, 1, 89) * w * 0.07, 10 + hash(i, 2, 89) * 10, i + 60)
+
+  // The page carries on underneath, so the sand breaks up into its black, the way
+  // the sky comes out of it at the top.
+  for (let yy = h - DISSOLVE; yy < h; yy++) {
+    const t = (yy - (h - DISSOLVE) + 1) / DISSOLVE
+    for (let x = 0; x < w; x++) {
+      const at = yy * w + x
+      if (bayer(x, yy) < t ** 0.85) px[at] = VOID
+      else if (px[at]! >= SAND && px[at]! < SAND + SAND_N) px[at] = Math.max(SAND, px[at]! - Math.round(t * 7))
+    }
+  }
 
   // Boats sail only where the finished picture still shows open lake: the
   // water, the city's lights on it and the lamp's. Never over the dune.
@@ -1069,6 +1084,8 @@ const buildColors = (f: Frame) => {
   }
   set(TUBE, mix([70, 26, 18], [255, 132, 46], glowing * (0.5 + 0.35 * f.low + 0.06 * Math.sin(f.drift * 7))))
   set(TUBE + 1, mix([110, 50, 30], [255, 226, 160], glowing * (0.6 + 0.4 * f.low)))
+
+  set(VOID, BLACK)
 
   for (let i = 0; i < COLORS; i++) words[i] = pack(pal[i * 3]!, pal[i * 3 + 1]!, pal[i * 3 + 2]!)
 }
