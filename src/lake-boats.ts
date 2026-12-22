@@ -48,7 +48,7 @@ const lightOf = (f: Frame): Light => {
 }
 
 // Draws one boat into its canvas, and says where the canvas goes, in units.
-export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number } => {
+export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number; near: number } => {
   const line = HORIZON + LINE[b.kind]
   const x = Math.round((b.x - TILE.w / 2) * k) / k
   const y = line - TILE.h + 24
@@ -63,7 +63,7 @@ export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: 
   else if (b.kind === "yacht") yacht(g, f, l)
   else if (b.kind === "sail") sloop(g, f, l)
   else ski(g, f, l)
-  return { x, y }
+  return { x, y, near: LINE[b.kind] }
 }
 
 const box = (g: Pen, x: number, y: number, w: number, h: number, c: string) => {
@@ -168,7 +168,7 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
   g.scale(tall, tall)
   const lift = hop
   const hipX = into * swing * 0.62 + idle * 0.22
-  const hipY = -(3.5 - into * dip * 0.55) - lift
+  const hipY = -(4.05 - into * dip * 0.55) - lift
   const lean = into * swing * (h(12) > 0.5 ? 0.5 : -0.35)
   const neckX = hipX * 0.55 + lean, neckY = hipY - (woman ? 2.6 : 2.75)
   const broad = woman ? 0.76 : 1
@@ -293,11 +293,11 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
   // Head, nodding.
   const headY = neckY - 1.15 + into * dip * 0.22
   limb(g, 0.55, skin, neckX, neckY + 0.1, neckX, headY)
-  dot(g, neckX, headY, woman ? 0.86 : 0.92, skin)
+  dot(g, neckX, headY, woman ? 0.8 : 0.86, skin)
   const low = cut === "short" ? 1.02 : 0.9
   shape(g, hair, (p) => {
-    p.arc(neckX, headY - 0.1, woman ? 0.98 : 1, Math.PI * low, Math.PI * (3 - low))
-    p.quadraticCurveTo(neckX + 0.2, headY - 0.55, neckX - 0.98, headY - 0.05)
+    p.arc(neckX, headY - 0.1, woman ? 0.9 : 0.93, Math.PI * low, Math.PI * (3 - low))
+    p.quadraticCurveTo(neckX + 0.2, headY - 0.55, neckX - 0.9, headY - 0.05)
   })
   if (cut === "bun") dot(g, neckX - 0.25, headY - 1.35, 0.58, hair)
   if (cut === "long" || cut === "bob") for (const s of [-1, 1]) limb(g, 0.36, hair, neckX + s * 0.86, headY - 0.3, neckX + s * 0.9 - lag * 0.3, headY + (cut === "bob" ? 0.7 : 1.3))
@@ -312,6 +312,7 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
 // -------------------------------------------------------------- party boat
 
 const guest = (i: number) => -28.5 + i * 6.1 + (hash(i, 4, 244) - 0.5) * 1.6 // at the rail of the top deck
+const CREW = [121, 144] as const // the two on the sailboat
 const HATS = [0, 3, 6], POURS = 5
 const TOSS = 3.4 // beats a hat is in the air
 // Beats since the last drop. One comes every 16.
@@ -720,8 +721,8 @@ const sloop = (g: Pen, f: Frame, l: Light) => {
   limb(g, 0.1, css(low), 0, -34.4, 15, -3)
   limb(g, 0.1, css(low), 0, -34.4, -14.8, -2.6)
   // Crew: one at the tiller, one beside them.
-  person(g, f, l, { i: 120, x: -10, y: -2.4, size: 0.5 })
-  person(g, f, l, { i: 122, x: -6.4, y: -2.6, size: 0.48 })
+  person(g, f, l, { i: CREW[0], x: -10.4, y: -1.9, size: 0.62 })
+  person(g, f, l, { i: CREW[1], x: -6, y: -2.1, size: 0.58 })
   shape(g, css(hull), (p) => {
     p.moveTo(-14.4, -2.7)
     p.lineTo(16.2, -3.1)

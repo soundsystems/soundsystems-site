@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { buildFine, OPEN } from "../src/lake-fine.ts"
+import { buildFine, NEAR, OPEN } from "../src/lake-fine.ts"
 import { buildScene, COLORS, HEIGHT, HORIZON, WATER } from "../src/lake-scene.ts"
 
 test("the fine picture uses the same palette, at every size", () => {
@@ -8,8 +8,9 @@ test("the fine picture uses the same palette, at every size", () => {
     const f = buildFine(cols, k, buildScene(cols).screens)
     assert.equal(f.px.length, cols * k * HEIGHT * k)
     assert.equal(f.light.length, cols * k * HORIZON * k)
-    assert.ok(f.px.every((v) => (v & ~OPEN) > 0 && (v & ~OPEN) < COLORS))
-    // Boats only sail on water.
-    assert.ok(f.px.every((v) => !(v & OPEN) || (v & ~OPEN) >= WATER - 8))
+    assert.ok(f.px.every((v) => (v & 511) > 0 && (v & 511) < COLORS))
+    // Boats sail on water, and pass in front of what stands behind them.
+    assert.ok(f.px.every((v) => !(v & OPEN) || (v & 511) >= WATER - 8))
+    assert.ok(f.px.some((v) => (v >> NEAR) & 31))
   }
 })

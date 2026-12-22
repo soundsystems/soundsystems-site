@@ -4,7 +4,7 @@
 // boats, are laid over it in the same pass.
 
 import { drawBoat, passing, TILE } from "./lake-boats.ts"
-import { OPEN, type Fine } from "./lake-fine.ts"
+import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
 import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, WATER, type Frame } from "./lake-scene.ts"
 
 const TABLE = 512
@@ -23,6 +23,7 @@ uniform usampler2D uPx, uLight, uVeil;
 uniform highp sampler2D uTable;
 uniform sampler2D uTile0, uTile1;
 uniform ivec4 uBox[${TILES}];
+uniform ivec2 uNear; // how close each boat is, in rows under the horizon
 uniform ivec2 uSize; // height, rows of sky
 uniform float uSink;
 uniform vec3 uGlow, uSun, uSunLow, uMoon, uMare, uHalo, uLamp;
@@ -39,6 +40,7 @@ void main() {
   int index = int(raw & 511u);
   vec3 c = table(index, 0);
   bool open = (raw & ${OPEN}u) != 0u;
+  int deep = int(raw >> ${NEAR}) & 31;
 
   if (p.y < uSize.y) {
     open = open || index < ${WATER};
@@ -68,8 +70,9 @@ void main() {
   }
   c = min(c, 255.0) / 255.0;
 
-  if (open) {
+  if (open || deep > 0) {
     for (int i = 0; i < ${TILES}; i++) {
+      if (!open && uNear[i] <= deep) continue;
       ivec2 q = p - uBox[i].xy;
       if (q.x < 0 || q.y < 0 || q.x >= uBox[i].z || q.y >= uBox[i].w) continue;
       vec4 b = i == 0 ? texelFetch(uTile0, q, 0) : texelFetch(uTile1, q, 0);
@@ -140,13 +143,13 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     return t
   })
   const u = Object.fromEntries(["uSize", "uSink", "uGlow", "uSun", "uSunLow", "uMoon", "uMare", "uHalo", "uLamp", "uAmount", "uStar"].map((n) => [n, at(n)]))
-  const boxAt = at("uBox")
+  const boxAt = at("uBox"), nearAt = at("uNear")
   const table = new Float32Array(TABLE * 3 * 4)
   gl.activeTexture(gl.TEXTURE3)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TABLE, 3, 0, gl.RGBA, gl.FLOAT, table)
 
   const pens = Array.from({ length: TILES }, () => document.createElement("canvas").getContext("2d"))
-  const boxes = new Int32Array(TILES * 4)
+  const boxes = new Int32Array(TILES * 4), nears = new Int32Array(TILES)
   let k = 0, cols = 0, cell = 0, w = 0, h = 0
   let uneven = false
   const page = gl.createTexture(), frame = gl.createFramebuffer()
@@ -217,9 +220,11 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
       const place = drawBoat(pen, k, boat, f)
       gl.activeTexture(gl.TEXTURE4 + i)
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pen.canvas)
+      nears[i] = place.near
       boxes.set([Math.round(place.x * k), Math.round(place.y * k), TILE.w * k, TILE.h * k], i * 4)
     })
     gl.uniform4iv(boxAt, boxes)
+    gl.uniform2iv(nearAt, nears)
 
     for (const [name, v] of [["uGlow", o.glow], ["uSun", o.sun], ["uSunLow", o.sunLow], ["uMoon", o.moon], ["uMare", o.mare], ["uHalo", o.halo], ["uLamp", o.lamp]] as const) gl.uniform3f(u[name]!, v[0], v[1], v[2])
     gl.uniform4f(u.uAmount!, o.glowA * (1 + 0.5 * f.low * f.aurora), o.sunA, o.moonA, o.haloA)

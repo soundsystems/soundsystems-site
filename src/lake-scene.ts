@@ -340,7 +340,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   // Willis Tower: bundled tubes that step in as they rise, and its two masts.
   const wx = place(small ? -0.52 : -0.45)
   slab(wx - 9, 18, 36, 70, 0)
-  slab(wx - 9, 12, 45, 71, 0, 36)
+  slab(wx - 9, 14, 45, 71, 0, 36)
   slab(wx - 5, 10, 53, 72, 0, 45)
   slab(wx - 3, 6, 60, 73, 0, 53)
   mast(wx - 2, 60, 68, 0)
@@ -929,7 +929,8 @@ export const buildColors = (f: Frame) => {
   set(CITY + 2, mix(o.city, o.low, 0.42))
   for (let i = 0; i < 6; i++) {
     const v = o.windowA * (0.5 + 0.14 * Math.sin(f.drift * (0.23 + i * 0.07) + i * 2.1))
-    set(PANES + i, mix(o.city, i === 5 ? mix(o.window, [255, 255, 255], 0.4) : o.window, v))
+    // By day the glass is a little darker than the walls.
+    set(PANES + i, mix(mix(o.city, o.trough, 0.2 * (1 - o.windowA)), i === 5 ? mix(o.window, [255, 255, 255], 0.4) : o.window, v))
   }
   const heard = [f.low, f.mid, f.high]
   for (let b = 0; b < 3; b++) {
@@ -937,7 +938,7 @@ export const buildColors = (f: Frame) => {
       const rise = clamp(heard[b]! * (METER_N + 1.5) - i)
       const own = 0.14 + 0.2 * hash(i, b, 120)
       const color = mix(o.window, north, i / METER_N)
-      set(METER + b * METER_N + i, mix(o.city, color, clamp(o.windowA * own + rise * (0.35 + 0.65 * o.windowA))))
+      set(METER + b * METER_N + i, mix(mix(o.city, o.trough, 0.2 * (1 - o.windowA)), color, clamp(o.windowA * own + rise * (0.35 + 0.65 * o.windowA))))
     }
   }
   for (let i = 0; i < WHEEL_N; i++) {

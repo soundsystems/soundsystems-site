@@ -3,7 +3,7 @@
 // step, so `most` stops there.
 
 import { drawBoat, passing, TILE } from "./lake-boats.ts"
-import { OPEN, type Fine } from "./lake-fine.ts"
+import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
 import type { Lens } from "./lake-gl.ts"
 import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, WATER, type Frame } from "./lake-scene.ts"
 
@@ -97,7 +97,8 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
           const q = (y * tw + x) * 4, a = tile[q + 3]! / 255
           if (!a) continue
           const at = (top + y) * w + left + x, raw = px[at]!
-          if (!(raw & OPEN) && !(at < lit && (raw & 511) < WATER)) continue
+          const deep = (raw >> NEAR) & 31
+          if (!(raw & OPEN) && !(at < lit && (raw & 511) < WATER) && !(deep && place.near > deep)) continue
           const under = out[at]!
           out[at] = pack(
             (under & 255) * (1 - a) + tile[q]! * a,

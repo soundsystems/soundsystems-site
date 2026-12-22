@@ -27,6 +27,9 @@ export type Fine = {
   veil: Uint16Array // aurora 8 bits, star 8
 }
 export const OPEN = 0x8000
+// Some things stand out in the water, like the pier. For those, how many rows
+// under the horizon they meet it: a boat nearer than that sails in front.
+export const NEAR = 9 // the bits from here up, 5 of them
 
 // 8x8 ordered dither. At this size it reads as a smooth blend.
 const DITHER = (() => {
@@ -131,6 +134,18 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
       const by = Math.exp(-(((x - discX) / (w * 0.3)) ** 2))
       px[Y * W + X] = CLOUD + Math.min(CLOUD_N - 1, Math.floor(clamp(lit * (0.5 + 0.75 * by)) * (CLOUD_N - 1) + dith(X, Y) * 0.99))
       sky[Y * W + X] = 2
+    }
+  }
+  // Scraps too thin to read as cloud go back to being sky.
+  {
+    const was = sky.slice()
+    for (let Y = 2; Y < rows - 2; Y++) for (let X = 0; X < W; X++) {
+      if (was[Y * W + X] !== 2) continue
+      let kin = 0
+      for (let j = -1; j <= 1; j++) for (let i = -3; i <= 3; i++) if (X + i >= 0 && X + i < W && was[(Y + j) * W + X + i] === 2) kin++
+      if (kin >= 8) continue
+      sky[Y * W + X] = 1
+      px[Y * W + X] = SKY + Math.min(SKY_N - 1, Math.floor(((Y + 0.5) / rows) * (SKY_N - 1) + dith(X, Y)))
     }
   }
   done?.(0.2)
@@ -261,7 +276,7 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
     const x = (X + 0.5) / k
     const s = shoreY(x)
     const lobeA = (noise(x / 21, 7, 20) - 0.5) * 7
-    const crowd = 0.62 + 0.95 * noise(x / 13, 11, 41) * (0.6 + 0.8 * noise(x / 4.2, 12, 42))
+    const crowd = 0.62 + 0.85 * noise(x / 13, 11, 41) * (0.8 + 0.4 * noise(x / 5, 12, 42))
     const bay = x < duneW * 1.5
     for (let Y = Math.max((HORIZON + 2) * k, bay ? 0 : Math.floor((s - 26) * k)); Y < H; Y++) {
       const y = (Y + 0.5) / k
@@ -274,10 +289,10 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
       if (t > 14) {
         const dry = clamp((t - 14) / 16)
         // Wind ripples, closer together with distance, then grain by grain.
-        const ripple = noise(x / 11 + y * 0.25, y / 1.6, 22) - 0.5
+        const ripple = (noise(x / 11 + y * 0.25, y / 1.6, 22) - 0.5) * clamp(dry * 3.5)
         const comb = Math.sin((y / (0.35 + 0.5 * scale) + 2.6 * noise(x / 6, y / 4, 33)) * 4) * 0.55 * dry
         const grain = (hash(X, Y, 34) - 0.5) * 1.1
-        px[Y * W + X] = SAND + clamp(Math.floor(1 + dry * 5.6 + ripple * 3 + comb + grain + b - 0.5), 0, SAND_N - 1)
+        px[Y * W + X] = SAND + clamp(Math.floor(0.5 + 0.5 * clamp(dry * 5) + dry * 5.6 + ripple * 3 + comb + grain + b - 0.5), 0, SAND_N - 1)
         if (hash(X >> 1, Y >> 1, 35) > 0.9993) px[Y * W + X] = SAND + (hash(X >> 1, Y, 36) > 0.5 ? 0 : SAND_N - 1)
       } else if (t > 14 - SURF_N) {
         // Offshore the contours only show as broken lines among the waves.
@@ -370,7 +385,8 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
     slab(x + 1, 7, 31, 181, { base: 25, bay: 0.75, storey: 1 })
     slab(x + 2.5, 4, 35, 182, { base: 31, bay: 0.75, storey: 1 })
     stroke((v) => [x + 4.5, HORIZON - 35 - 8 * v], 8, 0.5, 0.14, CITY)
-    for (const [o, th] of [[0, 27], [5.4, 27]] as const) {
+    // No room for them on a phone, where the St. Regis stands here.
+    for (const [o, th] of small ? [] : ([[0, 27], [5.4, 27]] as const)) {
       const cx = place(0.17) + o + 2
       for (let i = -2; i < 3; i++) reach(cx + i, th)
       fill(cx - 2.6, HORIZON - th, cx + 2.6, HORIZON, (px0, y, X, Y) => {
@@ -390,10 +406,10 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   const wx = place(small ? -0.52 : -0.45)
   const tube: Look = { band: 0, bay: 0.75, storey: 1, face: 0.2 }
   slab(wx - 9, 18, 36, 70, tube)
-  slab(wx - 9, 12, 45, 71, { ...tube, base: 35.6 })
+  slab(wx - 9, 14, 45, 71, { ...tube, base: 35.6 })
   slab(wx - 5, 10, 53, 72, { ...tube, base: 44.6 })
   slab(wx - 3, 6, 60, 73, { ...tube, base: 52.6 })
-  for (const [a, b, up] of [[-9, 9, 16], [-9, 9, 33.5], [-9, 3, 43], [-5, 5, 51], [-3, 3, 57.6]] as const) {
+  for (const [a, b, up] of [[-9, 9, 16], [-9, 9, 33.5], [-9, 5, 43], [-5, 5, 51], [-3, 3, 57.6]] as const) {
     fill(wx + a, HORIZON - up - 1.1, wx + b, HORIZON - up, (x, _y, X, Y) => CITY + (dith(X, Y) < 0.18 + (mod(x * 1.34, 1) < 0.4 ? 0.3 : 0) ? 1 : 0))
   }
   for (const o of [-3, 3]) fill(wx + o - 0.1, HORIZON - 36, wx + o + 0.1, HORIZON, CITY + 1)
@@ -498,8 +514,6 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
 
   // Grass in single blades: each clump comes up out of the sand over a patch of
   // ground, leans off the lake wind, and has its shadow beside it.
-  const blade = (bx: number, by: number, tall: number, lean: number, shade: number, wide = 0.5) =>
-    stroke((t) => [bx + lean * t * t, by - tall * t], tall * 1.15, wide, 0.1, (t, X, Y) => tone(GRASS, GRASS_N, shade + 0.2 + t * 2.7, X, Y))
   for (const { x, y, size, seed, kind } of dune.tufts) {
     const spread = size * (kind < 0.3 ? 0.62 : 0.4)
     fill(x - size * 1.5, y - size * 0.22, x + spread, y + size * 0.3, (ax, ay, X, Y) => {
@@ -681,18 +695,16 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   const rackW = 54, boxW = 50
   const boxX = (side: number) => (side < 0 ? mid - rackW / 2 - gap - boxW : mid + rackW / 2 + gap)
   // Its shade falls toward us, softer with distance.
-  const shade = (x0: number, x1: number) =>
-    fill(x0 - 9, ground, x1 + 9, ground + 12, (x, y, X, Y) => {
-      const v = y - ground
-      const at = px[Y * W + X]!
-      if (at < SAND || at >= SAND + SAND_N) return -1
-      const side = Math.min(x - (x0 - v * 0.7), x1 + v * 0.7 - x)
-      const deep = step(-0.4 - v * 0.12, 0.5 + v * 0.16, side) * (1 - step(5, 12, v))
-      return Math.max(SAND, at - Math.floor(deep * 5.4 + dith(X, Y)))
-    })
-  shade(boxX(-1), boxX(-1) + boxW)
-  shade(boxX(1), boxX(1) + boxW)
-  shade(mid - rackW / 2, mid + rackW / 2)
+  const feet = [[boxX(-1), boxX(-1) + boxW], [boxX(1), boxX(1) + boxW], [mid - rackW / 2, mid + rackW / 2]] as const
+  fill(boxX(-1) - 9, ground, boxX(1) + boxW + 9, ground + 12, (x, y, X, Y) => {
+    const v = y - ground
+    const at = px[Y * W + X]!
+    if (at < SAND || at >= SAND + SAND_N) return -1
+    // Where two shadows cross it is no darker than one.
+    let deep = 0
+    for (const [x0, x1] of feet) deep = Math.max(deep, step(-0.4 - v * 0.12, 0.5 + v * 0.16, Math.min(x - (x0 - v * 0.7), x1 + v * 0.7 - x)))
+    return Math.max(SAND, at - Math.floor(deep * (1 - step(4, 12, v)) * 5.4 + dith(X, Y)))
+  })
 
   const grain = (u: number, v: number, seed: number) =>
     0.55 * Math.sin((v + 2.4 * noise(u / 13, v / 3.4, seed)) * 6.5) + 1.1 * (noise(u / 5, v * 2.6, seed + 1) - 0.5) + 0.5 * (noise(u / 1.5, v * 7, seed + 2) - 0.5)
@@ -873,17 +885,18 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
       line(rx + x + 1 + Math.cos(r) * 1.75, ry + y + 1 + Math.sin(r) * 1.75, rx + x + 1 + Math.cos(r) * 2.1, ry + y + 1 + Math.sin(r) * 2.1, 0.16, BLACKS + 2)
     }
   }
-  // Leads, half buried.
-  for (const side of [-1, 1]) {
+  // Leads, half buried. On a phone the boxes stand too close for any to show.
+  if (!small) for (const side of [-1, 1]) {
     const x0 = side < 0 ? rx : rx + rackW
-    stroke((t) => [x0 + side * t * (gap + 0.5), ground - 0.4 + 1.5 * Math.sin((t * (gap + 0.5)) / 3)], gap + 1.5, 0.75, 0.75, BLACKS)
-    stroke((t) => [x0 + side * t * (gap + 0.5), ground - 0.6 + 1.5 * Math.sin((t * (gap + 0.5)) / 3)], gap + 1.5, 0.2, 0.2, BLACKS + 3)
+    const lead = (lift: number) => (t: number) => [x0 + side * t * (gap + 0.5), ground - 0.6 - lift + 1.5 * Math.sin(Math.PI * t) + 0.5 * Math.sin(3 * Math.PI * t)] as const
+    stroke(lead(0), gap + 1.5, 0.75, 0.75, BLACKS)
+    stroke(lead(0.2), gap + 1.5, 0.2, 0.2, BLACKS + 3)
   }
   // Sand blown up against the feet.
   for (const [a, b] of [[boxX(-1), boxX(-1) + boxW], [boxX(1), boxX(1) + boxW], [rx, rx + rackW]] as const) {
-    fill(a, ground - 1.6, b, ground + 0.6, (x, y, X, Y) => {
-      const up = 0.25 + 1 * noise(x / 5, a, 116) ** 2 + 0.9 * Math.exp(-Math.min(x - a, b - x) / 2)
-      return ground + 0.6 - y < up ? tone(SAND, SAND_N, 1.6 + (hash(X, Y, 117) - 0.5) * 1.2 + (y - ground), X, Y) : -1
+    fill(a, ground - 2.2, b, ground + 0.6, (x, y, X, Y) => {
+      const up = 1.75 + 0.6 * noise(x / 7, a, 116) + 0.8 * Math.exp(-Math.min(x - a, b - x) / 2)
+      return ground + 0.6 - y < up ? tone(SAND, SAND_N, 0.9 + (hash(X, Y, 117) - 0.5) * 1.1 + (ground - y) * 1.5, X, Y) : -1
     })
   }
   done?.(0.93)
@@ -907,6 +920,15 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
     }
     if (hash(x, 2, 80) > 0.06) {
       const wide = 0.9 + u * 0.9
+      // Its shade falls toward us, and pools where it goes into the sand.
+      fill(x - tall * 0.4, by - 0.7, x + wide + 1, by + tall * 0.42, (sx, y, X, Y) => {
+        const is = px[Y * W + X]!
+        if (is < SAND || is >= SAND + SAND_N) return -1
+        const v = y - by, off = Math.abs(sx - x - wide / 2 + v * 0.7) - wide * 0.5
+        const deep = off < 0.25 && v > -0.2 ? 2.4 * (1 - v / (tall * 0.42)) : 0
+        const pool = 2.6 * (1 - Math.hypot((sx - x - wide / 2) / (wide * 1.3), v / 0.75))
+        return Math.max(SAND, is - Math.floor(Math.max(deep, pool, 0) + dith(X, Y)))
+      })
       fill(x - 3, by - tall - 1, x + 5, by + 0.4, (sx, y, X, Y) => {
         const up = by - y, at = sx - x - (lean * up) / tall
         if (at < 0 || at > wide || up > tall - 0.5 * hash(X, x, 118)) return -1
@@ -916,13 +938,25 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
     prev = [x, by]
     x += Math.round(3 + u * 3)
   }
+  // Tall grass closest to us. It comes up through the sand over a patch of
+  // ground, with short new blades among the long ones and its own shade.
   const clump = (x: number, size: number, seed: number) => {
-    const count = Math.round(12 + size * 1.9)
+    const wide = size * 0.46, by = floor + 2
+    fill(x - wide * 1.9, by - 3, x + wide * 1.4, by + 5, (ax, ay, X, Y) => {
+      const is = px[Y * W + X]! & 511
+      if (is < SAND || is >= SAND + SAND_N) return -1
+      const deep = 1 - ((ax - x + wide * 0.3) / (wide * 1.6)) ** 2 - ((ay - by - 1) / 4) ** 2 + (noise(ax / 1.6, ay, 121) - 0.5) * 0.5
+      return deep <= 0 ? -1 : Math.max(SAND, is - Math.floor(deep * 4 + dith(X, Y)))
+    })
+    const count = Math.round(16 + size * 2.4)
     for (let i = 0; i < count; i++) {
-      const o = hash(i, seed, 84) * 2 - 1
-      const r = hash(i, seed, 85)
-      const tall = size * (0.35 + 0.7 * r) * (1 - 0.35 * Math.abs(o))
-      blade(x + o * size * 0.42, floor + 1 + hash(i, seed, 86) * 4, Math.max(3, tall), o * size * 0.36 + size * (0.12 + 0.34 * r), hash(i, seed, 87) > 0.55 ? 0.9 : 0, 0.42 + size * 0.012)
+      const o = hash(i, seed, 84) * 2 - 1, r = hash(i, seed, 85), q = hash(i, seed, 86)
+      const young = i % 3 === 0
+      const tall = Math.max(2.4, size * (young ? 0.12 + 0.2 * r : 0.35 + 0.7 * r) * (1 - 0.35 * Math.abs(o)))
+      const lean = young ? (o * 0.7 + 0.2) * tall : o * size * 0.36 + size * (0.12 + 0.34 * r)
+      const root = by + (q - 0.5) * 4.4 * Math.sqrt(1 - o * o * 0.7), lit = hash(i, seed, 87) > 0.55 ? 0.9 : 0
+      stroke((t) => [x + o * wide + lean * t * t, root - tall * t], tall * 1.15, 0.5 + size * 0.01, 0.1, (t, X, Y) =>
+        t * tall < 1.3 && dith(X + i * 3, Y) > 0.2 + (t * tall) / 1.7 ? -1 : tone(GRASS, GRASS_N, lit + 0.35 + t * 2.7, X, Y))
     }
   }
   const patch = small ? w * 0.2 : Math.min(w * 0.24, 200)
@@ -933,10 +967,18 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   }
   for (let i = 0; i < (small ? 3 : 6); i++) clump(w - hash(i, 1, 89) * w * 0.07, 10 + hash(i, 2, 89) * 10, i + 60)
 
-  // Where boats can sail, then the light maps, packed.
+  // Where boats can sail, and what they can pass in front of, then the light
+  // maps, packed.
+  for (let X = Math.max(0, Math.floor((endX - 3) * k)); X < W; X++) {
+    const foot = pierFoot((X + 0.5) / k), deep = clamp(Math.ceil(foot - HORIZON), 1, 31)
+    for (let Y = 0; Y < (foot + 2) * k && Y < H; Y++) {
+      const v = px[Y * W + X]!
+      if ((Y >= rows || !sky[Y * W + X]) && !((v >= STREAK && v < SURF) || (v > LAMP && v < WOOD))) px[Y * W + X] = v | (deep << NEAR)
+    }
+  }
   for (let i = 0; i < n; i++) {
-    const v = px[i]!
-    if ((v >= STREAK && v < SURF) || (v > LAMP && v < WOOD)) px[i] = v | OPEN
+    const v = px[i]! & 511
+    if ((v >= STREAK && v < SURF) || (v > LAMP && v < WOOD)) px[i]! |= OPEN
     if (i < sky.length) light[i]! |= sky[i]!
   }
   done?.(1)

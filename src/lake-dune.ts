@@ -36,12 +36,13 @@ export const farShore = (x: number, y: number, duneW: number, horizon: number) =
   const foot = horizon + Math.max(0.6, (145.5 - (x / duneW) * WIDE) / 3) + 1.4
   const size = 0.12 + 0.3 * clamp((foot - horizon) / 60)
   // Past the point there is only lake.
-  return (foot - y) / size + 14 - 60 * Math.max(0, x / duneW - 0.97) + (noise(x / 5, 3, 204) - 0.5) * 5
+  return (foot - y) / size + 14 - 260 * Math.max(0, x / duneW - 0.97) + (noise(x / 5, 3, 204) - 0.5) * 5
 }
-// The nearer of two shores, rounded where they meet.
+// The nearer of two shores, rounded where they meet, so the bay has no corner.
+const ROUND = 70
 export const meet = (a: number, b: number) => {
-  const r = clamp(0.5 + (a - b) / 16)
-  return lerp(b, a, r) + 4 * r * (1 - r)
+  const r = clamp(0.5 + (a - b) / (2 * ROUND))
+  return lerp(b, a, r) + ROUND * r * (1 - r)
 }
 
 export const buildDune = (duneW: number, horizon: number, k: number, small: boolean): Dune => {
