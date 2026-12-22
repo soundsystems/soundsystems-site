@@ -1,6 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset } from "./color-cycle-bands.ts"
 import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
+import { onDeckMove } from "./deck-moves.ts"
 import { onPlatterWork, isWorked, platterOmega } from "./cd-drag.ts"
 import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
@@ -22,14 +23,16 @@ import type { Screens, Signal } from "./lake-screens.ts"
 //   the windows of the towers, one band to each, and move the meters in the rack;
 // - boats rock a beat to each side, and the jet ski jumps every other one;
 // - the rack's screens show the deck itself: a needle on its loudness, its
-//   spectrum and its waveform, at the display's full frame rate and resolution.
+//   spectrum and its waveform, at the display's full frame rate and resolution;
+// - and its effects: reverb, flanger, filters, rolls and the trans gate, each as
+//   far as it is turned up. The gate dims the rack's lamps too.
 //
 // The button steps through the hours by hand. A picked hour stays, music or not.
 //
 // Reduced motion: a still picture, repainted only when something changes.
 
 const PICKS = ["now", "dawn", "day", "sunset", "dusk", "night"] as const
-type Pick = (typeof PICKS)[number]
+type Choice = (typeof PICKS)[number]
 const DECKS = ["a", "b"] as const
 type Deck = (typeof DECKS)[number]
 
@@ -46,7 +49,21 @@ const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
 
 let art: typeof import("./lake-scene.ts") | null = null
 let glass: typeof import("./lake-screens.ts") | null = null
-let pick: Pick = "now"
+let pick: Choice = "now"
+
+// The mixer's effects, once its module is there (the player loads it too).
+let dj: typeof import("./dj.ts") | null = null
+let djAsked = false
+const askDj = () => {
+  if (djAsked) return
+  djAsked = true
+  import("./dj.ts").then(
+    (m) => (dj = m),
+    () => (djAsked = false)
+  )
+}
+// Beats in the roll pad held on each deck, 0 for none.
+const pads: Record<Deck, number> = { a: 0, b: 0 }
 
 // The wordmark's ramps carry a white-hot band at their start, for its sweep. In
 // the sky that shows as white specks, so close the loop over it here.
@@ -99,11 +116,14 @@ const bind = (root: HTMLElement): (() => void) => {
   let target: Float32Array | null = null
   let ramp: Float32Array | null = null
   const hits: Record<Band, Onset> = { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }
-  const now = { waves: 0, surf: 0.2, beam: 0.62, drift: 0, aurora: 0, curtain: 0, wheel: 0, sway: 0, sail: 0.12 }
+  const now = { waves: 0, surf: 0.2, beam: 0.62, drift: 0, aurora: 0, curtain: 0, wheel: 0, sway: 0, sail: 0.12, heat: 0 }
 
   let frame = 0
   let last = 0
   let acc = 0
+  let dark = 0 // the trans gate, softened
+  let wobble = 0 // the filter effect's sweep, in turns
+  let rolling: { deck: Deck; from: number } | null = null // where a roll began
   let screenAcc = 0
   let near = false
   let onScreen = false
@@ -164,8 +184,46 @@ const bind = (root: HTMLElement): (() => void) => {
     for (const p of panes) panelCtx.putImageData(p.image, p.x, p.y)
   }
 
+  // The effects on the followed deck, or on whatever still rings after it.
+  const effects = (dt: number): Pick<Signal, "filter" | "reverb" | "flanger" | "sweep" | "roll" | "dark"> => {
+    const state = dj?.fxState(), view = dj?.fxView()
+    const deck = on?.deck ?? null
+    const here = state && state.type !== "off" && (!deck || state.deck === "both" || state.deck === deck) ? state : null
+    const mix = here?.mix ?? 0, seconds = here?.seconds ?? 1
+    wobble = (wobble + dt / Math.max(0.0625, seconds)) % 1
+    let shut = 0
+    let roll: Signal["roll"] = null
+    const engine = getEngine()
+    if (deck && on && engine && view) {
+      const beat = 60 / (currentBpm(deck) || 120) // in the track's own time
+      const at = engine.trackTime(deck), grid = gridOffset(deck)
+      if (here?.type === "trans") {
+        const step = view.beats * beat
+        if (((((at - grid) / step) % 1) + 1) % 1 >= 0.5) shut = glass!.gateShade(mix, Math.abs(on.speed) / step)
+      }
+      const held = pads[deck] || (here?.type === "roll" ? view.beats : 0)
+      if (held) {
+        const length = held * beat
+        // A pad's loop starts on the grid, the effect's where it was turned on.
+        if (rolling?.deck !== deck) rolling = { deck, from: at }
+        const turn = (at - (pads[deck] ? grid : rolling.from)) / length
+        roll = { at: turn - Math.floor(turn), seconds: length }
+      } else rolling = null
+    } else rolling = null
+    dark += (shut - dark) * ease(dt, 0.03)
+    return {
+      filter: deck ? (dj?.mixState().filter[deck] ?? 0) : 0,
+      reverb: here?.type === "reverb" ? { mix, seconds: Math.min(32, Math.max(0.12, seconds)) } : null,
+      flanger: here?.type === "flanger" && deck ? { mix, seconds } : null,
+      // A fast wobble is drawn smaller, so the curve doesn't shiver.
+      sweep: here?.type === "filter" && deck && view ? { mix, pos: view.pos, wobble: view.wobble ? Math.sin(2 * Math.PI * wobble) * Math.min(1, seconds / 0.25) : 0 } : null,
+      roll,
+      dark
+    }
+  }
+
   // What the followed deck sounds like this instant.
-  const listen = (): Signal => {
+  const listen = (dt: number): Signal => {
     const an = on && on.level > 0.02 ? getEngine()?.scopeAnalyser(on.deck) : undefined
     if (an) {
       if (samples?.length !== an.fftSize) samples = new Float32Array(an.fftSize)
@@ -182,7 +240,8 @@ const bind = (root: HTMLElement): (() => void) => {
       wave: an ? samples : null,
       spectrum: an ? spectrum : null,
       hz: an ? an.context.sampleRate / an.fftSize : 47,
-      ramp
+      ramp,
+      ...effects(dt)
     }
   }
 
@@ -213,7 +272,7 @@ const bind = (root: HTMLElement): (() => void) => {
 
   const draw = () => {
     if (!art || !scene || !image || !hour) return
-    const f: Frame = { hour, ...now, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level }
+    const f: Frame = { hour, ...now, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
     art.renderScene(scene, f, dst)
     ctx.putImageData(image, 0, 0)
     root.dataset.lakeReady = ""
@@ -228,7 +287,11 @@ const bind = (root: HTMLElement): (() => void) => {
     now.drift += dt
     now.sail += dt / ROUND
     now.aurora += ((on?.level ?? 0) - now.aurora) * ease(dt, music ? 1.4 : 0.8)
-    if (on) readCover(on.deck, false)
+    now.heat += (hits.kick.level * 0.5 + (music ? 0.5 : 0) - now.heat) * ease(dt, 5)
+    if (on) {
+      askDj()
+      readCover(on.deck, false)
+    }
     // A new cover's colors come over the old ones; from none, wait for dark.
     if (target && (!ramp || now.aurora < 0.02)) ramp = target.slice()
     else if (target && ramp) for (let i = 0; i < ramp.length; i++) ramp[i]! += (target[i]! - ramp[i]!) * ease(dt, 0.8)
@@ -278,7 +341,7 @@ const bind = (root: HTMLElement): (() => void) => {
       draw()
     }
     if (screens && screenAcc * 1000 >= SCREEN_MS - 3) {
-      screens.step(screenAcc, listen())
+      screens.step(screenAcc, listen(screenAcc))
       screenAcc = 0
       screens.draw()
       showScreens()
@@ -290,6 +353,7 @@ const bind = (root: HTMLElement): (() => void) => {
     const music = Boolean(deck && isPlaying(deck.deck))
     if (deck && music) readCover(deck.deck, true)
     now.aurora = music ? 1 : 0
+    now.heat = dark = 0
     ramp = target
     for (const b of BAND_NAMES) hits[b].level = 0
     hour = wanted(performance.now(), music)
@@ -395,6 +459,9 @@ export const installLake = () => {
   if (typeof IntersectionObserver !== "function") return
   onPlayerChange(() => changed())
   onPlatterWork(() => changed())
+  onDeckMove((m) => {
+    if (m.kind === "loop") pads[m.deck] = m.beats
+  })
 
   // It only exists on the home page, and client-side navigation replaces it,
   // so (re)bind whenever a new one appears.

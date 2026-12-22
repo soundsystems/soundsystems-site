@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { buildScene, COLORS, HEIGHT, HOURS, hourAt, renderScene, sunTimes, type Frame, type HourName } from "../src/lake-scene.ts"
 
 const frame = (over: Partial<Frame> = {}): Frame => ({
-  hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, wheel: 2, sway: 0.3, sail: 0.4, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, ...over
+  hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, wheel: 2, sway: 0.3, sail: 0.4, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, heat: 0, dark: 0, ...over
 })
 
 test("every pixel of the picture has a color, at phone and desktop widths", () => {

@@ -910,6 +910,8 @@ export type Frame = {
   low: number // music, 0 to 1 each: kick, snare, hat
   mid: number
   high: number
+  heat: number // how warm the rack's tubes have got, 0 to 1
+  dark: number // how far the trans gate dims the rack's lamps, 0 to 1
 }
 
 const pal = new Float32Array(COLORS * 3)
@@ -1076,14 +1078,15 @@ const buildColors = (f: Frame) => {
     set(CONE + i, mix(sunk, mix(north, [255, 255, 255], 0.35), clamp(ring * 1.1)))
   }
   // Rack. Its lamps are their own light, a little brighter after dark.
-  const glowing = 0.62 + 0.38 * f.aurora
+  const glowing = (0.62 + 0.38 * f.aurora) * (1 - f.dark)
   const led = clamp(0.1 + 0.6 * f.low + 0.5 * f.mid) * LED_N
   for (let i = 0; i < LED_N; i++) {
     const color: RGB = i > 5 ? [255, 84, 70] : i > 3 ? [255, 200, 80] : [96, 240, 140]
     set(LED + i, mix([30, 26, 38], color, clamp(led - i) * glowing + (i ? 0 : 0.35)))
   }
-  set(TUBE, mix([70, 26, 18], [255, 132, 46], glowing * (0.5 + 0.35 * f.low + 0.06 * Math.sin(f.drift * 7))))
-  set(TUBE + 1, mix([110, 50, 30], [255, 226, 160], glowing * (0.6 + 0.4 * f.low)))
+  // The tubes warm up over a loud stretch, and take their time cooling.
+  set(TUBE, mix([70, 26, 18], [255, 132 + 40 * f.heat, 46 + 40 * f.heat], clamp(glowing * (0.42 + 0.3 * f.low + 0.34 * f.heat + 0.06 * Math.sin(f.drift * 7)))))
+  set(TUBE + 1, mix([110, 50, 30], [255, 226, 160 + 60 * f.heat], clamp(glowing * (0.5 + 0.35 * f.low + 0.3 * f.heat))))
 
   set(VOID, BLACK)
 
