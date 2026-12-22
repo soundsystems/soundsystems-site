@@ -4636,8 +4636,17 @@ button.dj-track-btn:not(.is-skel) {
   opacity: 1;
 }
 .lake-bar {
-  position: relative;
+  position: static;
   padding-top: 1rem;
+}
+.lake-bar > * {
+  position: relative;
+}
+.lake-bar > .lake-test {
+  position: static;
+}
+.lake-test > :not(.lake-moments) {
+  position: relative;
 }
 .lake-view {
   margin-left: 1.5rem;
@@ -4647,6 +4656,22 @@ button.dj-track-btn:not(.is-skel) {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 1.25rem;
+}
+.lake-said {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  color: #ededed;
+}
+/* One line along the foot of the picture, to swipe along on a phone. */
+.lake-moments {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  gap: 1.1rem;
+  padding: 0 1.5rem;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
 }
 .lake-rate {
   min-width: 4.5rem;

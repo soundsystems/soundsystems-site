@@ -51,7 +51,7 @@ const view = (w: number, bearing: number) => {
   return {
     small, mid, ground: FLOOR - 15, discX: Math.round(w * (small ? 0.55 : 0.5)) + 0.5, sunX, split: -1,
     lamp: { x: lightX + 0.5, y: deck - 27.6, wide: 2.6, reach: Math.min(w * 0.5, 170) },
-    stand: [rootX, rocks, Math.round(deck + 4)] as const, lake: SURF + SURF_N - 20,
+    party: Math.round(w * (small ? 0.62 : 0.56)), stand: [rootX, rocks, Math.round(deck + 4)] as const, lake: SURF + SURF_N - 20,
     duneW, lightX, cityX, cityW, deck, headX, rootX, come, pierTop, pierFoot, rocks, wall, wallY
   }
 }

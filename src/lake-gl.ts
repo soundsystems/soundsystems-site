@@ -3,7 +3,7 @@
 // looks one up for every pixel. The lights that fall across the sky, and the
 // boats, are laid over it in the same pass.
 
-import { drawBoat, KEEL, passing, placeBoat, TILE } from "./lake-boats.ts"
+import { boatInParts, KEEL, PARTS, passing, placeBoat, TILE } from "./lake-boats.ts"
 import { NEAR, OPEN, type Fine } from "./lake-view.ts"
 import {
   auroraLight, beamLight, BLOCK, buildColors, CITY, COLORS, DISSOLVE, HOUSE, HOUSE_N, LAMP, pal, PANES, PIER, STREAK, STREAK_N, WATER, type Frame
@@ -219,7 +219,8 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TABLE, 3, 0, gl.RGBA, gl.FLOAT, table)
 
   const pens = Array.from({ length: TILES }, () => document.createElement("canvas").getContext("2d", { willReadFrequently: true }))
-  const shown = Array.from({ length: TILES }, () => ({ name: "", at: 0 }))
+  const shown = Array.from({ length: TILES }, () => ({ name: "", at: 0, parts: null as Generator<void> | null }))
+  let drew = 0
   const boxes = new Int32Array(TILES * 4), nears = new Int32Array(TILES)
   let place: Fine["place"] = "raft", split = 0
   let k = 0, cols = 0, cell = 0, w = 0, h = 0
@@ -270,7 +271,7 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     place = picture.place
     pens.forEach((pen, i) => {
       if (!pen) return
-      shown[i] = { name: "", at: 0 }
+      shown[i] = { name: "", at: 0, parts: null }
       pen.canvas.width = TILE.w * k
       pen.canvas.height = TILE.h * k
       gl.activeTexture(gl.TEXTURE4 + i)
@@ -295,23 +296,40 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     boxes.fill(0)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     // A boat moves every frame. The drawing of it, with its crowd, is the most
-    // work in a frame, so that is done about 30 times a second, one boat at a time.
+    // work in a frame, so that is done about 30 times a second, one boat at a time
+    // and a part of it in each frame.
     const at = performance.now()
-    let drawn = false
+    let parts = Math.max(1, Math.ceil((PARTS * Math.min(34, at - drew)) / 34))
+    drew = at
+    const seat = (boat: ReturnType<typeof passing>[number], i: number) => {
+      const place = placeBoat(k, boat)
+      nears[i] = place.row
+      boxes.set([Math.round(place.x * k), Math.round(place.y * k), TILE.w * k, TILE.h * k], i * 4)
+    }
     passing(f, cols).slice(0, TILES).forEach((boat, i) => {
       const pen = pens[i], old = shown[i]!
       if (!pen) return
       const name = `${boat.kind}${boat.way}`, age = at - old.at
-      if (old.name !== name || age > 90 || (age > 30 && !drawn)) {
-        drawn = true
-        drawBoat(pen, k, boat, f)
+      const fresh = old.name !== name
+      if (fresh) old.parts = null
+      if (fresh || ((age > 30 || old.parts) && parts > 0)) {
+        if (!old.parts) {
+          old.parts = boatInParts(pen, k, boat, f)
+          old.at = at
+        }
+        if (fresh) old.name = ""
+        while (fresh || parts > 0) {
+          parts--
+          if (!old.parts.next().done) continue
+          old.parts = null
+          break
+        }
+        if (old.parts) return seat(boat, i)
         gl.activeTexture(gl.TEXTURE4 + i)
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pen.canvas)
-        shown[i] = { name, at }
+        shown[i] = { name, at: old.at, parts: null }
       }
-      const place = placeBoat(k, boat)
-      nears[i] = place.row
-      boxes.set([Math.round(place.x * k), Math.round(place.y * k), TILE.w * k, TILE.h * k], i * 4)
+      seat(boat, i)
     })
     gl.uniform2iv(nearAt, nears)
     gl.uniform4iv(boxAt, boxes)

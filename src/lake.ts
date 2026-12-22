@@ -3,11 +3,13 @@ import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset
 import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
 import { onDeckMove } from "./deck-moves.ts"
 import { onPlatterWork, isWorked, platterOmega } from "./cd-drag.ts"
-import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, trackReady } from "./player.ts"
+import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, stemView, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
 import type { Screens, Signal } from "./lake-screens.ts"
 import type { Lens } from "./lake-gl.ts"
+import type { Scene as Big } from "./lake-crowd.ts"
+import type { Desk, Heard, Reader } from "./lake-moves.ts"
 import type { Fine, Place } from "./lake-view.ts"
 
 // Drives Lake Effect on the home page (src/lake-scene.ts, and the
@@ -24,7 +26,9 @@ import type { Fine, Place } from "./lake-view.ts"
 // - kicks push the woofers and swell the aurora; kicks, snares and hi-hats climb
 //   the windows of the towers, one band to each, and move the meters in the rack;
 // - boats rock a beat to each side, the jet ski jumps every other one, and the
-//   party boat dances, on the beat where the track has a grid;
+//   party boat dances, on the beat where the track has a grid. That boat comes out
+//   when the music starts and stays while it plays, and its crowd answers the DJ
+//   (src/lake-moves.ts);
 // - the rack's screens show the deck itself: a needle on its loudness, its
 //   spectrum and its waveform, at the display's full frame rate and resolution;
 // - and its effects: reverb, flanger, filters, rolls and the trans gate, each as
@@ -128,6 +132,8 @@ const bind = (root: HTMLElement): (() => void) => {
   const waterButton = root.querySelector<HTMLButtonElement>(".lake-water")
   const viewButton = root.querySelector<HTMLButtonElement>(".lake-view")
   const rateText = root.querySelector<HTMLElement>(".lake-rate")
+  const saidText = root.querySelector<HTMLElement>(".lake-said")
+  const bigButtons = root.querySelector<HTMLElement>(".lake-moments")
   let mirror = true // the test preview can show the water with and without its reflections
   const ctx = canvas?.getContext("2d", { alpha: false })
   const panelCtx = panel?.getContext("2d")
@@ -156,6 +162,10 @@ const bind = (root: HTMLElement): (() => void) => {
   let dark = 0 // the trans gate, softened
   let wobble = 0 // the filter effect's sweep, in turns
   let rolling: { deck: Deck; from: number } | null = null // where a roll began
+  let crew: Reader | null = null // the party boat's ears
+  let party: number | undefined // where that boat is while it is off its round, in units
+  let idle = 0 // seconds since there was anything to dance to
+  let called = false // from the test preview
   let screenAcc = 0
   let easy = false // every other frame, for a phone that can't keep up
   let near = false
@@ -485,7 +495,7 @@ const bind = (root: HTMLElement): (() => void) => {
 
   const draw = () => {
     if (!art || !scene || !image || !hour) return
-    const f: Frame = { hour, ...now, bend: mirror ? 1 : 0, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
+    const f: Frame = { hour, ...now, bend: mirror ? 1 : 0, ...(crew ? { crowd: crew.crowd } : {}), ...(party === undefined ? {} : { party }), ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
     if (fineOn()) lens!.draw(f)
     else {
       art.renderScene(scene, f, dst)
@@ -494,6 +504,65 @@ const bind = (root: HTMLElement): (() => void) => {
     if (!("lakeReady" in root.dataset)) root.dataset.lakeReady = ""
   }
 
+  // Both decks, as the crowd hears them.
+  const heardOn = (d: Deck, share: number, gain: number): Heard | null => {
+    // A deck that was braked still turns for a bit.
+    const turning = Math.abs(platterOmega(d)) > 8
+    if (!trackReady(d) || !(isPlaying(d) || isWorked(d) || turning)) return null
+    const engine = getEngine(), track = currentTrack(d), bpm = currentBpm(d), pitch = 1 + getPitch(d)
+    const m = deckMotion(true, platterOmega(d), getPitch(d), gain)
+    const beat = engine && track?.grid && bpm ? ((engine.timelineTime(d) - gridOffset(d)) * bpm) / 60 : null
+    const stems = stemView(d), bar = beat === null ? 0 : beat / 4
+    return {
+      level: m.color * Math.min(1, share * 2),
+      bpm: (bpm || 120) * pitch,
+      beat,
+      speed: m.speed / pitch,
+      held: isWorked(d),
+      filter: dj?.mixState().filter[d] ?? 0,
+      vocals: stems.has ? stems.levels.v : 1,
+      drums: stems.has ? stems.levels.d : 1,
+      rest: stems.has ? stems.levels.o : 1,
+      roll: pads[d],
+      part: beat === null ? null : (track?.sections?.find((s) => bar >= s.start && bar < s.end) ?? null)
+    }
+  }
+  const desk = (): Desk => {
+    const mixer = getEngine()?.visualMixer()
+    const side = crossfadeWordmark(mixer?.position ?? 0.5)
+    const state = dj?.fxState(), view = dj?.fxView()
+    return {
+      decks: { a: heardOn("a", side.a, mixer?.channels.a ?? 1), b: heardOn("b", side.b, mixer?.channels.b ?? 1) },
+      lead: on?.deck ?? null,
+      fx: { type: state?.type ?? "off", mix: state?.mix ?? 0, seconds: state?.seconds ?? 1, pos: view?.pos ?? 0, beats: view?.beats ?? 1, on: (d) => state?.deck === "both" || state?.deck === d },
+      shut: dark
+    }
+  }
+  // The party boat comes out for the music and holds off the raft while it lasts.
+  // The rest of the time it keeps to its round.
+  const sail = (dt: number, music: boolean) => {
+    if (!scene || !crew) return
+    idle = music || crew.crowd.scene ? 0 : idle + dt
+    if (idle === 0) called ||= music
+    const spot = scene.spot.party + 1.6 * Math.sin(now.drift * 0.13), w = scene.w
+    const round = now.sail % 1
+    if (party === undefined) {
+      if (!called) return
+      party = round < 0.38 ? -40 + (w + 120) * (round / 0.38) : -60
+      if (party > w + 44) party = -60
+    }
+    if (idle > 14 && !crew.waiting()) {
+      called = false
+      party += dt * 5
+      if (party > w + 70) {
+        party = undefined
+        if (round < 0.4) now.sail += 0.4 - round // its turn has been
+      }
+      return
+    }
+    party += Math.max(-5, Math.min(crew.waiting() ? 34 : 20, (spot - party) * 0.8)) * dt
+  }
+  const moored = () => party !== undefined && scene !== null && Math.abs(party - scene.spot.party) < 12
   const step = (at: number, dt: number) => {
     on = lead()
     const music = Boolean(on && on.level > 0.02)
@@ -542,6 +611,16 @@ const bind = (root: HTMLElement): (() => void) => {
       now.wheel += IDLE.wheel * dt
       now.sway += IDLE.sway * dt
     }
+
+    if (crew) {
+      crew.step(desk(), dt, moored())
+      if (saidText) {
+        const text = crew.said || (crew.crowd.scene ? "" : "listening")
+        const line = `${text}${text ? ", " : ""}hype ${Math.min(100, Math.round(crew.hype * 100))}%`
+        if (saidText.textContent !== line) saidText.textContent = line
+      }
+    }
+    sail(dt, music)
 
     const heard = on && music ? bands(getEngine()?.scopeAnalyser(on.deck)) : null
     for (const b of BAND_NAMES) onsetStep(hits[b], heard ? heard[b] : 0, dt, RELEASES[b] * 1.6)
@@ -603,11 +682,12 @@ const bind = (root: HTMLElement): (() => void) => {
   const load = () => {
     if (asked) return
     asked = true
-    Promise.all([import("./lake-scene.ts"), import("./lake-screens.ts"), fetchPlace(view)]).then(
-      ([scenery, displays]) => {
+    Promise.all([import("./lake-scene.ts"), import("./lake-screens.ts"), import("./lake-moves.ts"), fetchPlace(view)]).then(
+      ([scenery, displays, moves]) => {
         art = scenery
         glass = displays
         if (!alive) return
+        if (!reduceMotion()) crew = moves.makeReader()
         layout()
         start()
       },
@@ -662,6 +742,16 @@ const bind = (root: HTMLElement): (() => void) => {
   label()
   button.addEventListener("click", onPick)
   viewButton?.addEventListener("click", onView)
+  // The test preview can call up any scene.
+  const onBig = (e: Event) => {
+    const name = (e.target as HTMLElement).closest<HTMLElement>("[data-moment]")?.dataset.moment
+    if (!name || !crew) return
+    called = true
+    idle = 0
+    if (name === "drop") crew.drop(2)
+    else crew.call(name as Big)
+  }
+  bigButtons?.addEventListener("click", onBig)
   fineCanvas?.addEventListener("webglcontextlost", onLost)
   fineCanvas?.addEventListener("webglcontextrestored", onRestored)
   detailButton?.addEventListener("click", onDetail)
@@ -701,6 +791,7 @@ const bind = (root: HTMLElement): (() => void) => {
     io.disconnect()
     button.removeEventListener("click", onPick)
     viewButton?.removeEventListener("click", onView)
+    bigButtons?.removeEventListener("click", onBig)
     fineCanvas?.removeEventListener("webglcontextlost", onLost)
     fineCanvas?.removeEventListener("webglcontextrestored", onRestored)
     detailButton?.removeEventListener("click", onDetail)

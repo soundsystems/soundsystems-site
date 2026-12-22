@@ -27,7 +27,7 @@ export const viewOf = (w: number) => {
   const ground = HEIGHT - SINK - 22 // what the rig stands on
   const front = ground + 11, face = 8.5 // the raft's near edge, and how much of it shows
   const half = (y: number) => ((small ? 93 : 124) * (y - HORIZON)) / (front - HORIZON)
-  return { small, mid, discX, sunX, split: (discX + sunX) / 2, left, lamp: { x: left + 197 * 0.36, y: HORIZON - 46, wide: 1.2, reach: Math.min(w * 0.4, 130) }, stand: [0, 0, 0] as const, lake: RING + RING_N, landX, inland, foot, ground, front, face, back: ground - 13, half }
+  return { small, mid, discX, sunX, split: (discX + sunX) / 2, left, lamp: { x: left + 197 * 0.36, y: HORIZON - 46, wide: 1.2, reach: Math.min(w * 0.4, 130) }, party: Math.round(w * (small ? 0.46 : 0.31)), stand: [0, 0, 0] as const, lake: RING + RING_N, landX, inland, foot, ground, front, face, back: ground - 13, half }
 }
 export type View = ReturnType<typeof viewOf>
 

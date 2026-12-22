@@ -1017,7 +1017,15 @@ const Lake = AppDef.fragment((h) =>
         h.button
           .attrs({ type: "button", class: "lake-water", "data-water": "mirror", "aria-label": "Water: mirror. Tap for color cycling only" })
           .children("water"),
-        h.button.attrs({ type: "button", class: "lake-detail", "data-detail": "1x", "aria-label": "Detail of the picture: 1x. Tap for the next" }).children("detail")
+        h.button.attrs({ type: "button", class: "lake-detail", "data-detail": "1x", "aria-label": "Detail of the picture: 1x. Tap for the next" }).children("detail"),
+        h.span.class("lake-said").children(""),
+        h.div
+          .class("lake-moments")
+          .children(
+            ...(
+              [["drop", "drop"], ["cannonball", "cannonball"], ["conga", "conga"], ["breaker", "breakdance"], ["swim", "all in"], ["shark", "shark"], ["leg", "leg"], ["monster", "monster"]] as const
+            ).map(([name, text]) => h.button.attrs({ type: "button", "data-moment": name, "aria-label": `Party boat: ${text}` }).children(text))
+          )
       )
     )
   )

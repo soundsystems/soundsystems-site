@@ -34,6 +34,7 @@ export type Spot = {
   sunX: number // where the sun goes down
   split: number // left of this the sun only rises, -1 where it never does
   lamp: { x: number; y: number; wide: number; reach: number } // the lighthouse's
+  party: number // where the party boat holds while there is music
   stand: readonly [number, number, number] // from here to here, what stands in the lake meets it at this row
   lake: number // palette indices from WATER up to here are open water, and mirror
 }
@@ -50,7 +51,7 @@ export type Place<V extends Spot = Spot> = {
 
 // The plain facts of a view, which can cross over from a worker. The rest of
 // what it knows about itself (functions, some of it) is its own business.
-export const spotOf = ({ small, mid, ground, discX, sunX, split, lamp, stand, lake }: Spot): Spot => ({ small, mid, ground, discX, sunX, split, lamp, stand, lake })
+export const spotOf = ({ small, mid, ground, discX, sunX, split, lamp, party, stand, lake }: Spot): Spot => ({ small, mid, ground, discX, sunX, split, lamp, party, stand, lake })
 export const placeOf = <V extends Spot>(p: Place<V>) => p as unknown as Place
 
 // A picture several fine pixels to a unit, as src/lake-fine.ts leaves it.

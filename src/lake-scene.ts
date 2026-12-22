@@ -19,6 +19,7 @@
 // src/lake.ts puts it on a canvas and drives the clock.
 
 import { clamp, fbm, hash, lerp, noise, smooth } from "./lake-noise.ts"
+import type { Crowd } from "./lake-crowd.ts"
 import { brushOf, type Place, type Spot } from "./lake-view.ts"
 
 export { clamp, fbm, hash, lerp, noise, smooth }
@@ -547,6 +548,8 @@ export type Frame = {
   low: number // music, 0 to 1 each: kick, snare, hat
   mid: number
   high: number
+  crowd?: Crowd // what the people on the party boat are up to
+  party?: number // where that boat is, in units from the left, when it isn't on its round
   heat: number // how warm the rack's tubes have got, 0 to 1
   dark: number // how far the trans gate dims the rack's lamps, 0 to 1
 }
@@ -938,7 +941,7 @@ export const BOATS = [
 ] as const
 
 // Where each meets the water, in rows under the horizon.
-export const LINE = { yacht: 8, party: 24, sail: 15, ski: 27 } as const
+export const LINE = { yacht: 8, party: 20, sail: 15, ski: 27 } as const
 
 const YACHT = [
   "...............k..................",
@@ -996,10 +999,11 @@ const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
   for (const kind of ["yacht", "sail", "party", "ski"] as const) {
     for (const b of BOATS) {
       const t = (at - b.from) / (b.to - b.from)
-      if (b.kind !== kind || t <= 0 || t >= 1) continue
+      const held = kind === "party" ? f.party : undefined
+      if (b.kind !== kind || (held === undefined && (t <= 0 || t >= 1))) continue
       row = LINE[kind]
       const room = kind === "ski" || kind === "party" ? 80 : 40 // to clear the edge, wake and all
-      const x = b.way > 0 ? lerp(-room / 2, s.w + room, t) : lerp(s.w + room / 2, -room, t)
+      const x = held !== undefined ? held : b.way > 0 ? lerp(-room / 2, s.w + room, t) : lerp(s.w + room / 2, -room, t)
       if (kind === "yacht") yacht(f, x, dot, light)
       else if (kind === "sail") sloop(f, x, b.way, dot, light)
       else if (kind === "party") party(f, x, dot, light)
