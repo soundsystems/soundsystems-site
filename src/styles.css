@@ -4386,3 +4386,74 @@ button.dj-track-btn:not(.is-skel) {
 @media (prefers-reduced-motion: reduce) {
   .queue-deck { transition: none; }
 }
+
+/* Lake Michigan at the foot of the home page (src/lake.ts). Its height is set
+   here from first paint, so nothing moves when the picture arrives. The top of
+   the sky is the page's own black, so it slides up under the footer. */
+.lake {
+  position: relative;
+  height: 23rem;
+  margin-top: -1rem;
+  overflow: hidden;
+  background: #000;
+}
+@media (min-width: 48rem) {
+  .lake {
+    height: 34.5rem;
+    margin-top: -2rem;
+  }
+}
+@media (min-width: 125rem) {
+  .lake {
+    height: 46rem;
+  }
+}
+.lake-canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: none;
+  image-rendering: pixelated;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+.lake[data-lake-ready] .lake-canvas {
+  opacity: 1;
+}
+.lake-bar {
+  position: relative;
+  padding-top: 1rem;
+}
+.lake-hour {
+  padding: 0.5rem 0;
+  font-size: 0.8125rem;
+  color: #a3a3b2;
+  -webkit-tap-highlight-color: transparent;
+}
+.lake-hour::after {
+  content: ", " attr(data-hour);
+  color: #ededed;
+}
+@media (hover: hover) {
+  .lake-hour:hover {
+    color: #ededed;
+  }
+}
+.lake-hour:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 0.25rem;
+}
+/* The footer stays above the sky it overlaps, and the lake already leaves
+   room under it for the floating player. */
+.site-footer {
+  position: relative;
+  z-index: 1;
+}
+html.has-mini :has(> .lake) footer {
+  padding-bottom: 2rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lake-canvas {
+    transition: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset } from "./color-cycle-bands.ts"
 import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
@@ -57,8 +58,6 @@ const loadPalette = (): Choice => {
 
 const DECKS = ["a", "b"] as const
 const FRAME_MS = 1000 / 30
-const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
-const AVERAGE = 0.3 // seconds the meter's running average looks back
 const SMOOTH = 0.08 // seconds of smoothing on the filter
 const BLEND = 0.5 // seconds for a layer to change ramps when a new track loads
 
@@ -77,17 +76,6 @@ const askDj = () => {
   )
 }
 
-// Hits, heard per deck in three bands of its spectrum: a kick down low, a
-// snare's crack in the upper mids, hi-hats and cymbals up top. Each band
-// lights its own part of the letters.
-const BANDS = { kick: [40, 140], snare: [1500, 5000], hat: [7000, 16000] } as const
-type Band = keyof typeof BANDS
-const BAND_NAMES = Object.keys(BANDS) as Band[]
-const RELEASES: Record<Band, number> = { kick: 0.14, snare: 0.12, hat: 0.08 }
-// A band's hit tracker: how far it jumps above its recent average, against
-// its loudest recent jump. A loud but steady sound stays low; a hit shoots up.
-type Onset = { level: number; ref: number; avg: number }
-const onsetNew = (): Onset => ({ level: 0, ref: 1e-4, avg: 0 })
 type Spark = { x: number; y: number; age: number }
 const SPARK_LIFE = 0.18 // seconds
 const FLASH = 0.18 // seconds for a deck move's flash to fade
@@ -131,7 +119,6 @@ for (let y = 0; y <= BASELINE_ROW; y++)
 const words = new Uint32Array(STEPS + 1)
 let playing = false
 let dim = 0 // trans gate, 0 to 1
-let spectrum: Float32Array<ArrayBuffer> | null = null
 let wake = () => {}
 let redraw = () => {}
 let raf = () => false // whether a bound word is animating
@@ -189,36 +176,6 @@ const pickRamps = (now = false) => {
     })
   }
 }
-// How loud each band of one deck is right now, as linear magnitude.
-const bands = (d: (typeof DECKS)[number]): Record<Band, number> | null => {
-  const engine = getEngine()
-  if (!engine) return null
-  const an = engine.scopeAnalyser(d)
-  if (!spectrum || spectrum.length !== an.frequencyBinCount) spectrum = new Float32Array(an.frequencyBinCount)
-  an.getFloatFrequencyData(spectrum)
-  const hz = an.context.sampleRate / an.fftSize
-  const out = { kick: 0, snare: 0, hat: 0 }
-  for (const b of BAND_NAMES) {
-    const lo = Math.max(1, Math.floor(BANDS[b][0] / hz))
-    const hi = Math.min(spectrum.length - 1, Math.max(lo, Math.ceil(BANDS[b][1] / hz)))
-    let sum = 0
-    for (let i = lo; i <= hi; i++) sum += 10 ** (spectrum[i]! / 20)
-    out[b] = sum / (hi - lo + 1)
-  }
-  return out
-}
-
-const onsetStep = (o: Onset, v: number, dt: number, release: number) => {
-  o.ref = Math.max(v, o.ref * Math.exp(-dt / GAIN_DECAY), 1e-4)
-  o.avg += (v - o.avg) * (1 - Math.exp(-dt / AVERAGE))
-  const floor = o.avg * 1.15
-  const t = Math.min(1, Math.max(0, (v - floor) / Math.max(o.ref * 0.1, o.ref - floor)))
-  const was = o.level
-  o.level = t > o.level ? t : o.level * Math.exp(-dt / release)
-  if (o.level < 0.005) o.level = 0
-  return t - was // how sharply it rose this frame
-}
-
 // What one deck and its channel are doing this frame.
 const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | undefined) => {
   const active = trackReady(d) && (isPlaying(d) || isWorked(d))
@@ -528,7 +485,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       w.filter += (Math.max(-1, Math.min(1, f)) - w.filter) * s
 
       // Hits. Reverb lengthens their fall.
-      const heard = live.active ? bands(d) : null
+      const heard = live.active ? bands(engine?.scopeAnalyser(d)) : null
       const tail = fx?.type === "reverb" ? 0.9 * wet : 0
       for (const b of BAND_NAMES) {
         const rise = onsetStep(w.hits[b], heard ? heard[b] : 0, dt, RELEASES[b] + tail)

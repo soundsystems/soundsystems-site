@@ -1,0 +1,61 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { buildScene, COLORS, HEIGHT, HOURS, hourAt, renderScene, sunTimes, type Frame, type HourName } from "../src/lake-scene.ts"
+
+const frame = (over: Partial<Frame> = {}): Frame => ({
+  hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, ...over
+})
+
+test("the picture fits one 256 color palette with no holes, at phone and desktop widths", () => {
+  assert.ok(COLORS <= 256)
+  for (const w of [160, 195, 256, 480, 853]) {
+    const s = buildScene(w)
+    assert.equal(s.px.length, w * HEIGHT)
+    s.px.forEach((v, i) => assert.ok(v > 0 && v < COLORS, `index ${v} at ${i % w},${Math.floor(i / w)} (${w} wide)`))
+  }
+})
+
+test("only colors move: a frame never changes the picture", () => {
+  const s = buildScene(240)
+  const before = s.px.slice()
+  const a = new Uint32Array(s.px.length), b = new Uint32Array(s.px.length)
+  renderScene(s, frame(), a)
+  renderScene(s, frame({ waves: 9, surf: 0.7, beam: 0.6 }), b)
+  assert.deepEqual(s.px, before)
+  assert.ok(a.some((v, i) => v !== b[i]))
+})
+
+test("every hour is opaque and starts from the page's black", () => {
+  const s = buildScene(200)
+  const out = new Uint32Array(s.px.length)
+  for (const name of Object.keys(HOURS) as HourName[]) {
+    renderScene(s, frame({ hour: HOURS[name] }), out)
+    assert.ok(out.every((v) => v >>> 24 === 255))
+    let top = 0
+    for (let x = 0; x < s.w; x++) top = Math.max(top, out[x]! & 255, (out[x]! >> 8) & 255, (out[x]! >> 16) & 255)
+    assert.ok(top < 24, `${name} starts at ${top}`)
+  }
+})
+
+test("the waves and the surf loop without a jump, and run backward for a scratch", () => {
+  const s = buildScene(200)
+  const at = (o: Partial<Frame>) => {
+    const out = new Uint32Array(s.px.length)
+    renderScene(s, frame(o), out)
+    return out
+  }
+  assert.deepEqual(at({ waves: 3 }), at({ waves: 19 }))
+  assert.deepEqual(at({ waves: 3 }), at({ waves: -13 }))
+  assert.deepEqual(at({ surf: 0.25 }), at({ surf: -0.75 }))
+})
+
+test("the clock follows the sun at the lake", () => {
+  const { rise, set } = sunTimes(new Date("2026-12-21T18:00:00Z"))
+  // Michigan City on the solstice: up about 7:10, down about 4:21 Central.
+  assert.ok(Math.abs(rise - (13 + 10 / 60)) < 0.1)
+  assert.ok(Math.abs(set - (22 + 21 / 60)) < 0.1)
+  assert.equal(hourAt(new Date("2026-12-22T06:00:00Z")), HOURS.night)
+  assert.deepEqual(hourAt(new Date("2026-12-21T18:00:00Z")), HOURS.day)
+  // A summer evening is past midnight UTC and still light.
+  assert.notEqual(hourAt(new Date("2026-06-22T00:00:00Z")), HOURS.night)
+})

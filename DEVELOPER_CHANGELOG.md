@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the Lake Michigan scene under the home footer. `src/lake-scene.ts` draws one indexed picture per width (at most 256 colors, no DOM) and renders frames by changing the palette, plus additive maps for the moon, beam, aurora and stars. `src/lake.ts` drives it: 30 fps, only while visible, scene code fetched one screen early, still under reduced motion. It follows the louder deck's platter speed and beat grid, and reuses the wordmark's band meters and cover ramps.
+
 ## 0.15.69 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->
 

@@ -1031,6 +1031,24 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
   )
 )
 
+// Lake Michigan, where the home page ends: a full-width pixel art scene that
+// rises out of the page's black under the footer (src/lake.ts). The button
+// changes the time of day; src/lake.ts owns its label.
+const Lake = AppDef.fragment((h) =>
+  h.div.attrs({ class: "lake", id: "lake" }).children(
+    h.canvas.attrs({
+      class: "lake-canvas",
+      role: "img",
+      "aria-label": "Pixel art of Lake Michigan: a dune, a red-roofed lighthouse on its pier, and Chicago on the horizon"
+    }),
+    h.div.class("lake-bar mx-auto max-w-3xl px-6").children(
+      h.button
+        .attrs({ type: "button", class: "lake-hour font-mono", "data-hour": "now", "aria-label": "Time of day at the lake: now. Tap for the next" })
+        .children("lake michigan")
+    )
+  )
+)
+
 const StackPage = AppDef.fragment((h) =>
   h.div.children(
     h.h1.class("mb-4 page-heading").children("stack"),
@@ -1253,39 +1271,48 @@ export const App = AppDef.make({
     ]
   },
   view: (h, { contactOpen, flipped, route }) =>
-    h.div.class("mx-auto max-w-3xl px-6 min-h-screen flex flex-col").children(
-      Header(h, contactOpen),
-      h.main.class("grow").children(
-        AppRoute.match(route, {
-          Home: () => Home(h, flipped),
-          Stack: () => StackPage(h),
-          Changelog: () => ChangelogPage(h),
-          Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
-          NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
-        })
-      ),
-      h.footer.class("site-footer grid items-baseline gap-x-6 gap-y-3 py-8 font-mono").children(
-        h.p.class("footer-contact").children(
-          "contact: ",
-          h.a.attr("href", `mailto:${contactEmail}`).class("underline")
-            .children(contactEmail)
+    h.div.children(
+      h.div.class("mx-auto max-w-3xl px-6 min-h-screen flex flex-col").children(
+        Header(h, contactOpen),
+        h.main.class("grow").children(
+          AppRoute.match(route, {
+            Home: () => Home(h, flipped),
+            Stack: () => StackPage(h),
+            Changelog: () => ChangelogPage(h),
+            Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
+            NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
+          })
         ),
-        CopySnippet(h),
-        h.p.class("footer-links flex gap-6").children(
-          h.a.attr("href", AppRoute.Changelog.href()).class("underline").children("changelog"),
-          h.a.attrs({
-            href: "https://github.com/soundsystems",
-            target: "_blank",
-            rel: "me noopener noreferrer"
-          }).class("underline").children("github"),
-          h.a.attrs({
-            href: "https://x.com/aisleoneio",
-            target: "_blank",
-            rel: "me noopener noreferrer"
-          }).class("underline").children("x")
-        )
+        h.footer.class("site-footer grid items-baseline gap-x-6 gap-y-3 py-8 font-mono").children(
+          h.p.class("footer-contact").children(
+            "contact: ",
+            h.a.attr("href", `mailto:${contactEmail}`).class("underline")
+              .children(contactEmail)
+          ),
+          CopySnippet(h),
+          h.p.class("footer-links flex gap-6").children(
+            h.a.attr("href", AppRoute.Changelog.href()).class("underline").children("changelog"),
+            h.a.attrs({
+              href: "https://github.com/soundsystems",
+              target: "_blank",
+              rel: "me noopener noreferrer"
+            }).class("underline").children("github"),
+            h.a.attrs({
+              href: "https://x.com/aisleoneio",
+              target: "_blank",
+              rel: "me noopener noreferrer"
+            }).class("underline").children("x")
+          )
+        ),
+        MiniPlayer(h),
+        MiniPeek(h)
       ),
-      MiniPlayer(h),
-      MiniPeek(h)
+      AppRoute.match(route, {
+        Home: () => Lake(h),
+        Stack: () => null,
+        Changelog: () => null,
+        Work: () => null,
+        NotFound: () => null
+      })
     )
 })
