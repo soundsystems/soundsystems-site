@@ -151,7 +151,6 @@ const bind = (root: HTMLElement): (() => void) => {
   let cellNow = 1
   let wantedK = 1 // fine pixels to a picture pixel, each way
   let failed = false
-  let took = 0 // seconds the last fine picture took to draw
   let frames = 0, busy = 0, since = 0
   let stats = ""
   const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w)
@@ -196,9 +195,8 @@ const bind = (root: HTMLElement): (() => void) => {
       failed = true
       detailLabel()
     }
-    worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine; ms: number }>) => {
+    worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine }>) => {
       if (!alive || e.data.id !== order || !lens) return
-      took = e.data.ms / 1000
       failed = !lens.load(e.data.picture)
       stats = ""
       frames = busy = 0
@@ -214,9 +212,9 @@ const bind = (root: HTMLElement): (() => void) => {
     if (!frames) since = at
     frames++
     busy += ms
-    if (at - since < 2000 || !fineOn()) return
-    const soft = lens!.most < FINEST ? ", no GPU" : ""
-    stats = `${soft}, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms, drawn in ${took.toFixed(1)} s`
+    if (at - since < 2000 || (wantedK > 1 && !fineOn())) return
+    const soft = wantedK > 1 && lens && lens.most < FINEST ? ", no GPU" : ""
+    stats = `${soft}, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms`
     frames = busy = 0
     detailLabel()
   }
@@ -225,6 +223,8 @@ const bind = (root: HTMLElement): (() => void) => {
     const at = steps()
     detail = ((detail + 1) % 3) as 0 | 1 | 2
     if (detail === 2 && at[1] === at[2]) detail = 0
+    stats = ""
+    frames = busy = 0
     refine()
     if (hour) draw()
     if (reduceMotion()) start()
