@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-### lake michigan
+### lake effect
 
-- the home page now ends at **lake michigan**: a pixel art beach with a dune, a red-roofed lighthouse and chicago on the horizon. it shows the lake's real time of day.
-- press play and night falls. the northern lights come out in your track's cover colors, and the waves come in with the music. scratch, and they run backward.
-- tap **lake michigan** to change the time of day.
+- the home page now ends at **lake effect**: a sound system on the sand, with chicago across lake michigan. it shows the city's real time of day.
+- press play and night falls. the woofers push, the towers turn into meters, the yacht rocks, and the northern lights come out in your track's cover colors. waves come in with the music, and run backward when you scratch.
+- tap **lake effect** to change the time of day.
 
 ## 0.15.69 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->

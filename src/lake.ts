@@ -6,8 +6,8 @@ import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChan
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
 
-// Drives Lake Michigan at the foot of the home page (src/lake-scene.ts, which
-// is only fetched once the page is scrolled near it).
+// Drives Lake Effect at the foot of the home page (src/lake-scene.ts, which is
+// only fetched once the page is scrolled near it).
 //
 // Left alone, it shows the lake at its own time of day, moving slowly. When a
 // deck plays, night falls, the aurora comes out in the colors of the track's
@@ -16,8 +16,9 @@ import type { Frame, Hour, Scene } from "./lake-scene.ts"
 //   nearest an unhurried pace), on the downbeat when the track has a beat grid;
 // - it all runs off the platter, so pitch, brake, holds and scratches carry
 //   over, backward included;
-// - kicks swell the aurora and the lamp, and kicks, snares and hi-hats light
-//   the windows in Chicago.
+// - kicks push the woofers and swell the aurora; kicks, snares and hi-hats climb
+//   the windows of the towers, one band to each, and move the meters in the rack;
+// - the yacht rocks a beat to each side.
 //
 // The button steps through the hours by hand. A picked hour stays, music or not.
 //
@@ -29,7 +30,8 @@ const DECKS = ["a", "b"] as const
 type Deck = (typeof DECKS)[number]
 
 const FRAME_MS = 1000 / 30
-const IDLE = { waves: 3.2, surf: 1 / 9, beam: 1 / 11, curtain: 2 } // a second
+const IDLE = { waves: 3.2, surf: 1 / 9, beam: 1 / 11, curtain: 2, wheel: 1.6, sway: 0.4 } // a second
+const CROSSING = 110 // seconds for the yacht to cross and come round again
 const WASH_SECONDS = 4.6 // the pace a wave is fitted to when music plays
 const FADE = 0.9 // seconds for one hour to ease into another
 
@@ -70,7 +72,7 @@ const bind = (root: HTMLElement): (() => void) => {
   let target: Float32Array | null = null
   let ramp: Float32Array | null = null
   const hits: Record<Band, Onset> = { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }
-  const now = { waves: 0, surf: 0.2, beam: 0.62, drift: 0, aurora: 0, curtain: 0 }
+  const now = { waves: 0, surf: 0.2, beam: 0.62, drift: 0, aurora: 0, curtain: 0, wheel: 0, sway: 0, sail: 0.3 }
 
   let frame = 0
   let last = 0
@@ -144,6 +146,7 @@ const bind = (root: HTMLElement): (() => void) => {
     if (hour !== goal) hour = hour ? art!.mixHours(hour, goal, ease(dt, FADE)) : goal
 
     now.drift += dt
+    now.sail += dt / CROSSING
     now.aurora += ((on?.level ?? 0) - now.aurora) * ease(dt, music ? 1.4 : 0.8)
     if (on) readCover(on.deck, false)
     // A new cover's colors come over the old ones; from none, wait for dark.
@@ -160,9 +163,12 @@ const bind = (root: HTMLElement): (() => void) => {
       now.surf += (beats * dt) / per
       now.beam += (beats * dt) / 16
       now.curtain += beats * dt * 3
+      now.wheel += beats * dt * 1.5
+      now.sway += beats * dt
       // With a beat grid, bring each wave in on the downbeat.
       const engine = getEngine()
-      if (engine && currentTrack(on.deck)?.grid && Math.abs(on.speed) > 0.5) {
+      const grid = currentTrack(on.deck)?.grid
+      if (engine && grid && (grid.conf ?? 1) >= 0.55 && Math.abs(on.speed) > 0.5) {
         const beat = ((engine.trackTime(on.deck) - gridOffset(on.deck)) * bpm) / 60
         const off = beat / per - now.surf
         now.surf += (off - Math.round(off)) * ease(dt, 0.6)
@@ -172,6 +178,8 @@ const bind = (root: HTMLElement): (() => void) => {
       now.surf += IDLE.surf * dt
       now.beam += IDLE.beam * dt
       now.curtain += IDLE.curtain * dt
+      now.wheel += IDLE.wheel * dt
+      now.sway += IDLE.sway * dt
     }
 
     const heard = on && music ? bands(getEngine()?.scopeAnalyser(on.deck)) : null

@@ -3,11 +3,10 @@ import { test } from "node:test"
 import { buildScene, COLORS, HEIGHT, HOURS, hourAt, renderScene, sunTimes, type Frame, type HourName } from "../src/lake-scene.ts"
 
 const frame = (over: Partial<Frame> = {}): Frame => ({
-  hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, ...over
+  hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, wheel: 2, sway: 0.3, sail: 0.4, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, ...over
 })
 
-test("the picture fits one 256 color palette with no holes, at phone and desktop widths", () => {
-  assert.ok(COLORS <= 256)
+test("every pixel of the picture has a color, at phone and desktop widths", () => {
   for (const w of [160, 195, 256, 480, 853]) {
     const s = buildScene(w)
     assert.equal(s.px.length, w * HEIGHT)
@@ -23,6 +22,11 @@ test("only colors move: a frame never changes the picture", () => {
   renderScene(s, frame({ waves: 9, surf: 0.7, beam: 0.6 }), b)
   assert.deepEqual(s.px, before)
   assert.ok(a.some((v, i) => v !== b[i]))
+})
+
+test("the monitors mirror each other", () => {
+  const s = buildScene(480)
+  for (let y = HEIGHT - 58; y < HEIGHT - 16; y++) for (let x = 151; x < 199; x++) assert.equal(s.px[y * 480 + x], s.px[y * 480 + 479 - x], `${x},${y}`)
 })
 
 test("every hour is opaque and starts from the page's black", () => {
@@ -41,7 +45,7 @@ test("the waves and the surf loop without a jump, and run backward for a scratch
   const s = buildScene(200)
   const at = (o: Partial<Frame>) => {
     const out = new Uint32Array(s.px.length)
-    renderScene(s, frame(o), out)
+    renderScene(s, frame({ sail: 0, ...o }), out)
     return out
   }
   assert.deepEqual(at({ waves: 3 }), at({ waves: 19 }))

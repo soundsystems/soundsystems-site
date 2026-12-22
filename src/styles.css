@@ -4387,25 +4387,25 @@ button.dj-track-btn:not(.is-skel) {
   .queue-deck { transition: none; }
 }
 
-/* Lake Michigan at the foot of the home page (src/lake.ts). Its height is set
+/* Lake Effect at the foot of the home page (src/lake.ts). Its height is set
    here from first paint, so nothing moves when the picture arrives. The top of
    the sky is the page's own black, so it slides up under the footer. */
 .lake {
   position: relative;
-  height: 23rem;
+  height: 28rem;
   margin-top: -1rem;
   overflow: hidden;
   background: #000;
 }
 @media (min-width: 48rem) {
   .lake {
-    height: 34.5rem;
+    height: 42rem;
     margin-top: -2rem;
   }
 }
 @media (min-width: 125rem) {
   .lake {
-    height: 46rem;
+    height: 56rem;
   }
 }
 .lake-canvas {

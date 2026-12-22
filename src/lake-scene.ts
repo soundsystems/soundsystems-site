@@ -1,11 +1,13 @@
-// Lake Michigan at the foot of the home page, as color-cycling pixel art in
-// the spirit of Mark Ferrari's 8-bit scenes.
+// Lake Effect: Lake Michigan at the foot of the home page, as color-cycling
+// pixel art in the spirit of Mark Ferrari's 8-bit scenes.
 //
-// The view is west from the Indiana end of the lake: a dune, the harbor pier
-// with its catwalk and red-roofed light, and Chicago low on the horizon.
+// A sound system set up on the sand: two studio monitors and a mastering rack,
+// with Chicago across the water behind them (the skyline, the wheel on the
+// pier, the harbor light, a yacht going by). The rig, skyline and yacht come
+// from the first Lake Effect mural (PR 95), redrawn here on one pixel grid.
 //
-// The picture is drawn once per width as palette indices (one byte a pixel)
-// and never redrawn. Everything that moves is the palette moving: waves run
+// The picture is drawn once per width as palette indices and never
+// redrawn. Everything that moves is the palette moving: waves run
 // down a ramp, surf climbs a set of contours up the sand, windows and stars
 // have their own entries. The same picture is dawn, day, sunset, dusk or
 // night depending only on the colors looked up.
@@ -24,7 +26,13 @@ export const CYCLE = 16
 const ZONES = 4
 const SKY = 1, SKY_N = 24
 const CLOUD = SKY + SKY_N, CLOUD_N = 8
-const CITY = CLOUD + CLOUD_N, CITY_N = 8 // 2 of body, 6 of windows
+const CITY = CLOUD + CLOUD_N
+const PANES = CITY + 3 // 6 kinds of window that keep their own hours
+const METER = PANES + 6, METER_N = 8 // windows that climb with the music, 3 bands
+const WHEEL = METER + 3 * METER_N, WHEEL_N = 12
+const BEACON = WHEEL + WHEEL_N // 2, on the masts
+const STREAK = BEACON + 2, STREAK_N = 8 // the city's lights on the water
+const CITY_N = STREAK + STREAK_N - CITY
 const WATER = CITY + CITY_N
 const GLINT = WATER + ZONES * CYCLE
 const SURF = GLINT + ZONES * CYCLE, SURF_N = 34
@@ -36,7 +44,20 @@ const PIER = GRASS + GRASS_N, PIER_N = 6
 const HOUSE = PIER + PIER_N, HOUSE_N = 9
 const LAMP = HOUSE + HOUSE_N // the lamp, then its reflection
 const LAMP_N = 3
-export const COLORS = LAMP + LAMP_N // 256 at most
+// The rig. Each material is a few shades, lit by the hour; the rest glows.
+const WOOD = LAMP + LAMP_N, WOOD_N = 5
+const BLACKS = WOOD + WOOD_N, BLACKS_N = 4
+const GREY = BLACKS + BLACKS_N, GREY_N = 5
+const NAVY = GREY + GREY_N, NAVY_N = 3
+const SILVER = NAVY + NAVY_N, SILVER_N = 3
+const CONE = SILVER + SILVER_N, CONE_N = 12 // rings, center to surround
+const SWIRL = CONE + CONE_N, SWIRL_N = 16
+const NEEDLE = SWIRL + SWIRL_N, NEEDLE_N = 12
+const DIAL = NEEDLE + NEEDLE_N // its lit face, and the scale on it
+const LED = DIAL + 2, LED_N = 8
+const TUBE = LED + LED_N
+const BARS = TUBE + 2, BARS_N = 8 // 3 rows
+export const COLORS = BARS + 3 * BARS_N
 
 // ---------------------------------------------------------------------- noise
 
@@ -67,27 +88,32 @@ const bayer = (x: number, y: number) => (BAYER[(y & 3) * 4 + (x & 3)]! + 0.5) / 
 
 // -------------------------------------------------------------------- picture
 
-export const HEIGHT = 184
-const HORIZON = 92
-const DISC_R = 10
+export const HEIGHT = 224
+const HORIZON = 106
+const SUN_R = 30
+const MOON_R = 9
 
 export type Star = { at: number; phase: number; size: number }
 export type Scene = {
   w: number
   h: number
-  px: Uint8Array // the picture, one palette index a pixel
+  px: Uint16Array // the picture, one palette index a pixel
   sky: Uint8Array // 1 where the open sky shows (lights fall only there)
-  disc: Uint8Array // sun or moon: 1 to 3 its face, 4 and up rings of glow
+  sun: Uint8Array // 1 to 6 bands of its face, 7 and up rings of glow
+  moon: Uint8Array // 1 or 2 its face, 7 and up rings of glow
   beam: Uint8Array // the lamp's light: 1..16 shells to the left, 17..32 right
   aurora: Uint8Array // column phase (0..31) * 8 + brightness step (1..7), 0 none
   stars: Star[]
+  water: Uint8Array // 1 where the yacht can sail
 }
 
 export const buildScene = (w: number, h = HEIGHT): Scene => {
   const n = w * h
-  const px = new Uint8Array(n)
+  const px = new Uint16Array(n)
   const sky = new Uint8Array(n)
-  const disc = new Uint8Array(n)
+  const sun = new Uint8Array(n)
+  const moon = new Uint8Array(n)
+  const water = new Uint8Array(n)
   const beam = new Uint8Array(n)
   const aurora = new Uint8Array(n)
   const stars: Star[] = []
@@ -104,11 +130,12 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
 
   const small = w < 280
   // Where things stand. Sizes are fixed in pixels, places follow the width.
-  const discX = Math.round(w * (small ? 0.62 : 0.56))
-  const discY = HORIZON - DISC_R - 5
-  const cityX = Math.round(w * (small ? 0.385 : 0.33))
-  const lightX = Math.round(w * (small ? 0.83 : 0.77))
-  const duneW = small ? w * 0.37 : Math.min(w * 0.36, 230)
+  const mid = Math.round(w / 2)
+  const discX = mid
+  const sunY = HORIZON - 12
+  const moonY = HORIZON - 64
+  const lightX = Math.round(small ? w - 9 : w * 0.88)
+  const duneW = small ? w * 0.3 : Math.min(w * 0.27, 190)
 
   // --- sky
   for (let y = 0; y < HORIZON; y++) {
@@ -149,24 +176,24 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   for (let y = 2; y < HORIZON - 14; y++) {
     for (let x = 0; x < w; x++) {
       if (hash(x, y, 77) > 0.0105 * (1 - y / HORIZON) ** 0.8) continue
-      if (Math.hypot(x - discX, y - discY) < DISC_R + 14) continue
+      if (Math.hypot(x - discX, y - moonY) < MOON_R + 9) continue
       stars.push({ at: y * w + x, phase: Math.floor(hash(x, y, 78) * 32), size: hash(x, y, 79) })
     }
   }
 
-  // --- sun or moon, and its glow
+  // --- the sun, wide and low behind the towers, and the moon well above them
   for (let y = 0; y < HORIZON; y++) {
     for (let x = 0; x < w; x++) {
-      const dx = x - discX, dy = y - discY
-      const r = Math.hypot(dx, dy)
+      const dx = x - discX
       const at = y * w + x
-      if (r <= DISC_R + 0.35) {
-        const mare = noise(dx / 4 + 30, dy / 4 + 30, 5) * 0.75 + noise(dx / 2 + 9, dy / 2, 6) * 0.25
-        disc[at] = mare > 0.6 && r < DISC_R - 1 ? 2 : dy > 2 + (bayer(x, y) - 0.5) * 5 ? 3 : 1
-      } else {
-        const g = 1 - (r - DISC_R) / 34
-        if (g > 0) disc[at] = 4 + Math.min(7, Math.floor((1 - g) * 7 + bayer(x, y)))
-      }
+      const rs = Math.hypot(dx, y - sunY)
+      if (rs <= SUN_R + 0.3) sun[at] = 1 + clamp(Math.floor(((y - sunY + SUN_R) / (SUN_R + 12)) * 6 + (bayer(x, y) - 0.5) * 0.9), 0, 5)
+      else if (rs < SUN_R + 44) sun[at] = 7 + Math.min(7, Math.floor(((rs - SUN_R) / 44) * 7 + bayer(x, y)))
+      const rm = Math.hypot(dx, y - moonY)
+      if (rm <= MOON_R + 0.35) {
+        const mare = noise(dx / 4 + 30, (y - moonY) / 4 + 30, 5) * 0.75 + noise(dx / 2 + 9, (y - moonY) / 2, 6) * 0.25
+        moon[at] = mare > 0.58 && rm < MOON_R - 1 ? 2 : 1
+      } else if (rm < MOON_R + 30) moon[at] = 7 + Math.min(7, Math.floor(((rm - MOON_R) / 30) * 7 + bayer(x, y)))
     }
   }
 
@@ -197,51 +224,54 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
 
   // --- the shoreline, a slack curve that runs away toward the dune
-  const nearY = h - 43
+  const nearY = h - 61
   const farY = HORIZON + 6
   const footX = duneW * 0.72
   const shoreY = (x: number) => {
     const u = (x - footX * 0.55) / (w - footX * 0.55)
     if (u < 0) return farY + u * 30
-    return farY + (nearY - farY) * (1 - Math.exp(-u * (small ? 3.4 : 4.6))) + 3 * Math.sin(u * 6.2 + 0.8) * clamp(u * 3)
+    return farY + (nearY - farY) * (1 - Math.exp(-u * (small ? 5 : 6))) + 3 * Math.sin(u * 6.2 + 0.8) * clamp(u * 3)
   }
   const depth = (y: number) => clamp((y - HORIZON) / (nearY - HORIZON), 0, 1.3)
 
   // --- water: rows of short dashes, longer and thicker toward the viewer
   let y = HORIZON
-  let slab = 0
+  let band = 0
   while (y < h) {
     const d = y - HORIZON + 0.5
     const thick = 1 + Math.floor(d / 17)
     // Crests crowd together at the horizon and open out toward the shore.
     const front = Math.log(1 + d * 0.16) * 30
-    let x = -Math.floor(hash(slab, 1, 10) * 12)
+    let x = -Math.floor(hash(band, 1, 10) * 12)
     while (x < w) {
-      const len = Math.max(2, Math.round((2.5 + d * 0.2) * (0.45 + hash(x, slab, 11) * 1.5)))
+      const len = Math.max(2, Math.round((2.5 + d * 0.2) * (0.45 + hash(x, band, 11) * 1.5)))
       const mid = x + len / 2
-      const wobble = noise(mid / (9 + d * 0.9), slab * 0.45, 12) * 17 + hash(x, slab, 13) * 3.2
-      const zone = clamp(Math.floor(depth(y) * (ZONES - 0.6) + hash(x, slab, 14) * 0.9 - 0.15), 0, ZONES - 1)
+      const wobble = noise(mid / (9 + d * 0.9), band * 0.45, 12) * 17 + hash(x, band, 13) * 3.2
+      const zone = clamp(Math.floor(depth(y) * (ZONES - 0.6) + hash(x, band, 14) * 0.9 - 0.15), 0, ZONES - 1)
       const spread = 3.5 + d * 0.34
-      const inPath = Math.exp(-(((mid - discX) / spread) ** 2)) > hash(x, slab, 15) * 0.9 + 0.08
+      const inPath = Math.exp(-(((mid - discX) / spread) ** 2)) > hash(x, band, 15) * 0.9 + 0.08
       const i = inPath
-        ? GLINT + zone * CYCLE + (Math.floor(front * 1.5 + hash(x, slab, 16) * CYCLE) % CYCLE)
+        ? GLINT + zone * CYCLE + (Math.floor(front * 1.5 + hash(x, band, 16) * CYCLE) % CYCLE)
         : WATER + zone * CYCLE + (((Math.floor(front + wobble) % CYCLE) + CYCLE) % CYCLE)
       for (let k = 0; k < thick; k++) {
         // Lower rows of a dash start a pixel early, which rounds its ends. Every
         // pixel up to its end is laid, so no gap is left between two dashes.
         const early = k > 0 && k === thick - 1 ? 1 : 0
         for (let q = x - early; q < x + len; q++) {
-          if (q >= 0 && q < w && y + k < h) px[(y + k) * w + q] = i
+          if (q >= 0 && q < w && y + k < h) {
+            px[(y + k) * w + q] = i
+            water[(y + k) * w + q] = 1
+          }
         }
       }
       x += len
     }
     y += thick
-    slab++
+    band++
   }
 
   // --- beach and surf
-  const lace = new Uint8Array(n)
+  const lace = new Uint16Array(n)
   for (let x = 0; x < w; x++) {
     const s = shoreY(x)
     for (let yy = Math.max(HORIZON + 2, Math.floor(s) - 26); yy < h; yy++) {
@@ -265,7 +295,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
         // Foam breaks into a net of threads, stretched along the shore.
         const net = Math.abs(noise(x / 8 + noise(x / 15, yy / 6, 28) * 1.5, yy / 2.3, 26) - 0.5)
         const net2 = Math.abs(noise(x / 4.5 + 40, yy / 1.9, 27) - 0.5)
-        if (t > -2 && t < 10 && Math.min(net, net2 * 1.8) < 0.03 + 0.012 * scale) lace[yy * w + x] = LACE + clamp(Math.floor(t + 2), 0, LACE_N - 1)
+        if (scale > 0.42 && t > -2 && t < 10 && Math.min(net, net2 * 1.8) < 0.03 + 0.012 * scale) lace[yy * w + x] = LACE + clamp(Math.floor(t + 2), 0, LACE_N - 1)
         px[yy * w + x] = SURF + clamp(Math.floor(out + (SURF_N - 14)), 0, SURF_N - 1)
       }
     }
@@ -278,58 +308,126 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     for (const d of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) if (lace[i + d]) kin++
     if (kin >= 2) px[i] = lace[i]!
   }
+  for (let i = 0; i < n; i++) if (px[i]! < WATER || px[i]! >= SURF) water[i] = 0
 
-  // --- Chicago, sixty-odd kilometers off: only the tops clear the horizon
-  const base = HORIZON - 1
-  const tower = (x: number, tw: number, th: number, group: number, tone = 0) => {
+  // --- Chicago: a low wall of blocks, then the towers everyone knows
+  const span = Math.min(w * 0.5, 215)
+  const place = (t: number) => Math.round(mid + t * span)
+  const tops = new Int16Array(w) // how high the city stands in each column
+  const body = (x: number, y: number, tone: number) => {
+    put(x, y, CITY + tone)
+    if (x >= 0 && x < w) tops[x] = Math.max(tops[x]!, HORIZON - y)
+  }
+  // One slab: dark, a shade lighter down the side away from the sunset, with
+  // rows of windows. `band` makes some of them a meter for that band.
+  const slab = (x: number, tw: number, th: number, seed: number, band = -1, base = 0) => {
+    const step = tw > 5 ? 2 : 1
     for (let i = 0; i < tw; i++) {
-      for (let k = 0; k < th; k++) {
-        const lit = k > 0 && k < th - 1 && hash(cityX + x + i, k, 60) > 0.76
-        put(cityX + x + i, base - k, lit ? CITY + 2 + (group % 6) : CITY + tone)
+      for (let k = base; k < th; k++) {
+        const y = HORIZON - 1 - k
+        body(x + i, y, k === th - 1 ? 2 : i === tw - 1 && tw > 3 ? 1 : 0)
+        if (i === 0 || i === tw - 1 || k >= th - 1 || k < 2 || (i - 1) % step || k % 2) continue
+        const on = hash(x + i - mid, k, seed)
+        if (band >= 0 && on > 0.42) put(x + i, y, METER + band * METER_N + Math.min(METER_N - 1, Math.floor((k / 52) * METER_N)))
+        else if (on > 0.66) put(x + i, y, PANES + Math.floor(hash(k, x + i - mid, seed + 1) * 6))
       }
     }
   }
-  // A low hem of blocks, then the towers.
-  for (let i = -26; i < 32; i++) {
-    const m = 1 + Math.floor(3.4 * noise(i / 2.4, 1, 61) * Math.exp(-((i / 20) ** 2)) + 0.4)
-    tower(i, 1, Math.max(1, m), i + 60, 0)
+  const mast = (x: number, from: number, to: number, light = -1) => {
+    for (let k = from; k <= to; k++) body(x, HORIZON - 1 - k, 0)
+    if (light >= 0) put(x, HORIZON - 2 - to, BEACON + light)
   }
-  tower(-15, 3, 5, 0, 1)
-  tower(-11, 3, 8, 1)
-  // The tall stepped one, with its two masts.
-  tower(-7, 5, 9, 2, 1)
-  tower(-6, 4, 12, 2, 1)
-  tower(-6, 2, 15, 2, 1)
-  put(cityX - 6, base - 15, CITY)
-  put(cityX - 6, base - 16, CITY)
-  put(cityX - 5, base - 15, CITY)
-  put(cityX - 5, base - 16, CITY)
-  put(cityX - 5, base - 17, CITY)
-  tower(0, 3, 7, 3)
-  tower(4, 2, 10, 4, 1)
-  put(cityX + 4, base - 10, CITY)
-  tower(7, 3, 12, 5) // the plain white slab
-  tower(11, 2, 6, 0, 1)
-  tower(14, 3, 8, 1)
-  // The tapered one, two masts again.
-  tower(18, 5, 5, 3, 1)
-  tower(19, 4, 9, 3, 1)
-  tower(19, 3, 12, 3, 1)
-  put(cityX + 19, base - 12, CITY)
-  put(cityX + 19, base - 13, CITY)
-  put(cityX + 21, base - 12, CITY)
-  put(cityX + 21, base - 13, CITY)
-  put(cityX + 21, base - 14, CITY)
-  tower(25, 2, 5, 4)
+  for (let x = Math.round(mid - span * 1.02), i = 0; x < mid + span; i++) {
+    const t = (x - mid) / span
+    const tw = 4 + Math.floor(hash(i, 1, 61) * 7)
+    const th = 3 + (4 + 15 * hash(i, 2, 61)) * (1 - Math.abs(t) ** 2.4)
+    slab(x, tw, Math.round(th), 62)
+    x += tw + (hash(i, 3, 61) > 0.72 ? 2 : hash(i, 3, 61) > 0.5 ? 1 : 0)
+  }
+  for (const [t, tw, th] of [[-0.72, 7, 21], [-0.6, 9, 27], [-0.29, 8, 31], [-0.18, 7, 24], [0.06, 9, 25], [0.17, 7, 33], [0.52, 8, 26], [0.6, 7, 20]] as const) {
+    slab(place(t), tw, th, 63 + Math.round(t * 50))
+  }
+  // Willis Tower: bundled tubes that step in as they rise, and its two masts.
+  const wx = place(small ? -0.52 : -0.45)
+  slab(wx - 9, 18, 36, 70, 0)
+  slab(wx - 9, 12, 45, 71, 0, 36)
+  slab(wx - 5, 10, 53, 72, 0, 45)
+  slab(wx - 3, 6, 60, 73, 0, 53)
+  mast(wx - 2, 60, 68, 0)
+  mast(wx + 1, 60, 71, 1)
+  // Aon Center: one plain shaft, ribbed.
+  const ax = place(-0.08)
+  slab(ax - 5, 10, 47, 74, 1)
+  for (let k = 3; k < 46; k++) for (const i of [-3, 0, 3]) if (k % 2) put(ax + i, HORIZON - 1 - k, CITY + 1)
+  // St. Regis: three stems of different heights, each swelling and narrowing.
+  const sx = place(small ? 0.17 : 0.27)
+  for (const [o, th, seed] of [[-7, 34, 75], [-1, 49, 76], [5, 41, 77]] as const) {
+    for (let k = 0; k < th; k++) {
+      const swell = Math.round(1.1 * Math.sin((k / 12) * Math.PI))
+      for (let i = -3 - Math.max(0, swell); i <= 3 + Math.min(0, swell); i++) {
+        const lit = k > 2 && k < th - 1 && k % 2 === 0 && Math.abs(i) < 3 && hash(i, k, seed)
+        put(sx + o + i, HORIZON - 1 - k, CITY + (k === th - 1 ? 2 : i === 3 ? 1 : 0))
+        if (lit && lit > 0.5) put(sx + o + i, HORIZON - 1 - k, lit > 0.72 ? METER + METER_N + Math.min(METER_N - 1, Math.floor((k / 52) * METER_N)) : PANES + Math.floor(lit * 60) % 6)
+        const cx = sx + o + i
+        if (cx >= 0 && cx < w) tops[cx] = Math.max(tops[cx]!, k)
+      }
+    }
+  }
+  // The Hancock: tapered, cross-braced, two masts.
+  const kx = place(small ? 0.43 : 0.45)
+  for (let k = 0; k < 51; k++) {
+    const half = 9 - (k / 50) * 4
+    const y = HORIZON - 1 - k
+    for (let i = -Math.round(half); i <= Math.round(half); i++) {
+      const edge = Math.abs(i) === Math.round(half)
+      const cross = Math.abs(Math.abs(((k % 13) / 12) * 2 - 1) * half - Math.abs(i)) < 0.62
+      body(kx + i, y, k === 50 ? 2 : edge ? 1 : cross ? 1 : 0)
+      if (!edge && !cross && k > 2 && k < 47 && k % 2 === 0 && (i + 20) % 2 === 0 && hash(i, k, 78) > 0.4) {
+        put(kx + i, y, METER + 2 * METER_N + Math.min(METER_N - 1, Math.floor((k / 52) * METER_N)))
+      }
+    }
+  }
+  for (let i = -5; i <= 5; i++) put(kx + i, HORIZON - 48, PANES + 5) // the lit crown
+  mast(kx - 3, 51, 62, 1)
+  mast(kx + 3, 51, 64, 0)
+  // The wheel on Navy Pier. Its lamps are a ring of colors that turns.
+  const fx = place(small ? 0.7 : 0.72)
+  const fy = HORIZON - 13
+  slab(fx - 15, 31, 3, 79)
+  for (let k = 0; k < 11; k++) for (const o of [-1, 1]) put(fx + o * Math.round(k * 0.55), fy + k + 1, CITY + 1)
+  for (let a = 0; a < 120; a++) {
+    const q = (a / 120) * 2 * Math.PI
+    put(fx + Math.cos(q) * 10, fy + Math.sin(q) * 10, WHEEL + (Math.floor(a / 5) % WHEEL_N))
+  }
+  for (let a = 0; a < 8; a++) for (let k = 2; k < 10; k++) {
+    const q = (a / 8) * 2 * Math.PI
+    put(fx + Math.cos(q) * k, fy + Math.sin(q) * k, k % 3 === 0 ? WHEEL + ((a * 3) % WHEEL_N) : CITY + 1)
+  }
+  put(fx, fy, WHEEL)
+
+  // The city stands on the water too: its dark, then its lights in streaks.
+  for (let yy = HORIZON; yy < HORIZON + 40; yy++) {
+    const d = yy - HORIZON
+    for (let x = 0; x < w; x++) {
+      const at = yy * w + x
+      const i = px[at]!
+      if (i < WATER || i >= WATER + ZONES * CYCLE) continue
+      const off = Math.round((hash(yy, 4, 64) - 0.5) * (1 + d * 0.16))
+      const tall = tops[clamp(x + off, 0, w - 1)]!
+      const run = hash(Math.floor((x + hash(yy, 1, 65) * 9) / (2 + d * 0.12)), yy, 66)
+      if (tall > 20 && d < tall * 0.75 && run > 0.72 + d * 0.0045) px[at] = STREAK + (Math.floor(run * 97 + yy * 1.7) % STREAK_N)
+      else if (d * 1.5 < tall && i < WATER + 2 * CYCLE && run > 0.18) px[at] = i + CYCLE
+    }
+  }
 
   // --- the dune
   const ridge = (x: number) => {
     const u = clamp(1 - x / duneW)
-    return HORIZON + 5 - (small ? 40 : 50) * smooth(u) ** 0.85 - 3.5 * Math.sin(x / 17 + 1) * u + (noise(x / 5, 1, 30) - 0.5) * 2.2 * u
+    return HORIZON + 5 - (small ? 26 : 36) * smooth(u) ** 0.85 - 3.5 * Math.sin(x / 17 + 1) * u + (noise(x / 5, 1, 30) - 0.5) * 2.2 * u
   }
   const foot = (x: number) => {
     const u = clamp(1 - x / duneW)
-    return HORIZON + 5 + 36 * u ** 1.25 + (noise(x / 9, 4, 31) - 0.5) * 5 * u
+    return HORIZON + 5 + 44 * u ** 1.25 + (noise(x / 9, 4, 31) - 0.5) * 5 * u
   }
   for (let x = 0; x < duneW; x++) {
     const top = ridge(x), bot = foot(x)
@@ -456,7 +554,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   for (let yy = 0; yy < HORIZON; yy++) {
     for (let x = 0; x < w; x++) {
       const at = yy * w + x
-      if (!sky[at] || (disc[at] && disc[at]! < 4)) continue
+      if (!sky[at] || (moon[at] && moon[at]! < 3)) continue
       const dx = x - tx
       const r = Math.abs(dx)
       if (r < 4) continue
@@ -470,12 +568,143 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     }
   }
 
+  // --- the rig: two monitors and a mastering rack, standing on the sand
+  const ground = h - 15
+  const gap = small ? 3 : 13
+  const rackW = 54
+  const boxW = 50
+  // Its shade falls toward us, with the light behind it.
+  const shade = (x0: number, x1: number) => {
+    for (let k = 0; k < 11; k++) {
+      for (let x = Math.round(x0 - k * 0.7); x < x1 + k * 0.7; x++) {
+        const at = (ground + k) * w + x
+        if (x < 0 || x >= w || px[at]! < SAND || px[at]! >= SAND + SAND_N) continue
+        px[at] = SAND + Math.max(0, px[at]! - SAND - (k < 4 || bayer(x, k) < 1 - (k - 3) / 8 ? 5 : 0))
+      }
+    }
+  }
+  const boxX = (side: number) => (side < 0 ? mid - rackW / 2 - gap - boxW : mid + rackW / 2 + gap)
+  shade(boxX(-1), boxX(-1) + boxW)
+  shade(boxX(1), boxX(1) + boxW)
+  shade(mid - rackW / 2, mid + rackW / 2)
+  const monitor = (side: number) => {
+    const x0 = boxX(side), y0 = ground - 47
+    // Drawn once, facing right, and mirrored for the other side.
+    const q = (x: number, y: number, c: number) => put(side < 0 ? x0 + x : x0 + boxW - 1 - x, y0 + y, c)
+    const box = (x: number, y: number, bw: number, bh: number, c: number) => {
+      for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) q(x + i, y + j, c)
+    }
+    // Cabinet: top catching the sky, grain along the wood, a dark baffle.
+    for (let k = 0; k < 4; k++) for (let i = 4 - k; i < boxW - 4 + k; i++) q(i, k, WOOD + (noise(i / 9, k, 100) > 0.52 ? 4 : 3))
+    box(0, 4, boxW, 43, WOOD + 1)
+    for (let i = 0; i < boxW; i++) {
+      q(i, 4, WOOD + 4)
+      for (let k = 5; k < 47; k++) if ((i < 3 || i > boxW - 4 || k > 43) && noise(i / 7, k / 1.4, 101) > 0.55) q(i, k, WOOD + 2)
+    }
+    box(3, 6, boxW - 6, 38, BLACKS + 1)
+    box(3, 6, boxW - 6, 1, BLACKS)
+    box(3, 6, 1, 38, BLACKS)
+    box(0, 46, boxW, 1, WOOD)
+    // Horn: a flared grey mouth with vanes.
+    for (let k = 0; k < 13; k++) {
+      const inset = Math.round(k * 0.5)
+      for (let i = 11 + inset; i < boxW - 11 - inset; i++) {
+        const rim = k === 0 || i === 11 + inset || i === boxW - 12 - inset || k === 12
+        q(i, 9 + k, rim ? GREY + (k === 0 ? 4 : 3) : k < 3 ? GREY + 2 : GREY + 1)
+      }
+    }
+    box(17, 13, 16, 6, BLACKS)
+    for (let i = 19; i < 32; i += 3) box(i, 13, 1, 6, GREY + 2)
+    box(17, 12, 16, 1, GREY)
+    // Two woofers: rings of color from the dust cap to the surround.
+    for (const cx of [13.5, 35.5]) {
+      for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) {
+        const d = Math.hypot(x, y)
+        if (d > 10.2) continue
+        if (d > 9.2) q(cx - 0.5 + x, 33 + y, y < -3 ? GREY + 3 : GREY + 1)
+        else q(cx - 0.5 + x, 33 + y, CONE + Math.min(CONE_N - 1, Math.floor((d / 9.2) * CONE_N + (x + y) * 0.05)))
+      }
+    }
+    for (const [x, y] of [[4, 8], [45, 8], [4, 42], [45, 42]] as const) q(x, y, GREY + 3)
+    box(5, 10, 4, 2, SILVER + 1)
+  }
+  monitor(-1)
+  monitor(1)
+
+  const rx = mid - rackW / 2, ry = ground - 54
+  const knob = (x: number, y: number) => {
+    put(rx + x, ry + y, SILVER + 2)
+    put(rx + x + 1, ry + y, GREY + 3)
+    put(rx + x, ry + y + 1, GREY + 2)
+    put(rx + x + 1, ry + y + 1, BLACKS)
+  }
+  // The mixer on top, tilted toward us: strips of faders and small lamps.
+  for (let k = 0; k < 9; k++) {
+    for (let i = 5 - Math.floor(k * 0.6); i < rackW - 5 + Math.floor(k * 0.6); i++) put(rx + i, ry + k, k === 0 ? GREY + 4 : k === 8 ? GREY : GREY + 1)
+  }
+  for (let i = 0; i < 9; i++) {
+    const x = 8 + i * 4 + (i > 4 ? 2 : 0)
+    put(rx + x, ry + 2, LED + (i % LED_N))
+    for (let k = 3; k < 7; k++) put(rx + x, ry + k, BLACKS)
+    put(rx + x, ry + 4 + (Math.floor(hash(i, 1, 102) * 3)), SILVER + 2)
+    if (i % 2) put(rx + x + 2, ry + 5, GREY + 3)
+  }
+  rect(rx, ry + 9, rackW, 45, BLACKS)
+  const unit = (y: number, uh: number, dark: number, face: number, lip: number) => {
+    rect(rx + 1, ry + y, rackW - 2, uh, face)
+    rect(rx + 1, ry + y, rackW - 2, 1, lip)
+    rect(rx + 1, ry + y + uh - 1, rackW - 2, 1, dark)
+    for (const x of [2, rackW - 3]) put(rx + x, ry + y + (uh >> 1), SILVER + 1)
+  }
+  // 1: a deep blue box with a window onto something turning.
+  unit(10, 10, NAVY, NAVY + 1, NAVY + 2)
+  for (const [x, y] of [[6, 12], [12, 12], [18, 12], [9, 16], [15, 16], [21, 16]] as const) knob(x, y)
+  rect(rx + 27, ry + 11, 20, 8, WOOD + 4)
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 18; x++) {
+    const dx = (x - 8.5) / 2.1, dy = y - 2.5
+    const d = Math.hypot(dx, dy)
+    put(rx + 28 + x, ry + 12 + y, d < 0.9 ? BLACKS : SWIRL + (((Math.floor((Math.atan2(dy, dx) / (2 * Math.PI)) * SWIRL_N + d * 2.4) % SWIRL_N) + SWIRL_N) % SWIRL_N))
+  }
+  put(rx + 49, ry + 13, LED)
+  // 2: black, with one wide warm meter.
+  unit(21, 10, BLACKS, BLACKS + 2, BLACKS + 3)
+  for (const [x, y] of [[6, 23], [12, 23], [18, 23], [9, 27], [15, 27]] as const) knob(x, y)
+  rect(rx + 27, ry + 22, 20, 8, BLACKS)
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 18; x++) {
+    const dx = x - 8.5, dy = 7.5 - y
+    const a = Math.atan2(dx, dy * 1.5), d = Math.hypot(dx / 1.5, dy)
+    const k = Math.round(((a + 0.98) / 1.96) * (NEEDLE_N - 1))
+    const onLine = Math.abs(a + 0.98 - (k * 1.96) / (NEEDLE_N - 1)) * d < 0.42
+    put(rx + 28 + x, ry + 23 + y, d > 6 && d < 7.1 && x % 2 === 0 ? DIAL + 1 : d < 6.4 && onLine && k >= 0 && k < NEEDLE_N ? NEEDLE + k : DIAL)
+  }
+  for (let k = 0; k < 4; k++) put(rx + 23, ry + 28 - k, LED + k * 2)
+  // 3: two tubes glowing either side of a pair of small ladders.
+  unit(32, 7, BLACKS, BLACKS + 3, GREY)
+  for (const x of [6, 11, 40, 45]) knob(x, 34)
+  for (const x of [17, 33]) {
+    rect(rx + x, ry + 33, 4, 5, BLACKS)
+    rect(rx + x + 1, ry + 34, 2, 3, TUBE)
+    put(rx + x + 1, ry + 34, TUBE + 1)
+  }
+  for (const x of [25, 28]) for (let k = 0; k < 4; k++) put(rx + x, ry + 37 - k, LED + k * 2 + (x === 28 ? 1 : 0))
+  // 4: brushed silver, with a wide display of three moving bars.
+  unit(40, 12, GREY + 2, SILVER + 1, SILVER + 2)
+  rect(rx + 6, ry + 42, 26, 8, BLACKS)
+  for (let b = 0; b < 3; b++) for (let k = 0; k < BARS_N; k++) rect(rx + 7 + k * 3, ry + 43 + b * 2, 2, 1, BARS + b * BARS_N + k)
+  for (const [x, y] of [[35, 42], [40, 42], [45, 42], [35, 47], [40, 47], [45, 47]] as const) knob(x, y)
+  rect(rx, ry + 53, rackW, 1, BLACKS)
+  // Leads, half buried.
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? rx - 1 : rx + rackW
+    for (let k = 0; k < gap + 5; k++) put(x0 + side * k, ground - 1 + Math.round(1.5 * Math.sin(k / 3)) + (k > 1 ? 1 : 0), BLACKS)
+  }
+
   // --- foreground: a run of snow fence, a drift log, and grass in the corners
-  const fenceX0 = Math.round(w * (small ? 0.6 : 0.72))
+  const fenceX0 = small ? w + 9 : Math.round(w * 0.78) // no room for it on phones
   let prev: [number, number] | null = null
   for (let x = fenceX0; x < w + 6; ) {
     const u = (x - fenceX0) / (w - fenceX0)
-    const by = h - 21 + u * 19 + Math.sin(u * 8 + 1) * 1.6
+    const by = h - 27 + u * 25 + Math.sin(u * 8 + 1) * 1.6
     const tall = 7 + u * 13
     const lean = Math.sin(x * 0.13) * 1.6 + (hash(x, 1, 80) - 0.5) * 1.2
     const rail = (f: number): [number, number] => [x + lean * f, by - tall * f]
@@ -509,7 +738,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
       blade(x + o * size * 0.42, h - 1 + Math.floor(hash(i, seed, 86) * 2), Math.max(3, tall), o * size * 0.32 + size * (0.12 + 0.3 * r), hash(i, seed, 87) > 0.55 ? 1 : 0)
     }
   }
-  const patch = small ? w * 0.42 : Math.min(w * 0.33, 230)
+  const patch = small ? w * 0.2 : Math.min(w * 0.24, 200)
   for (let x = -4, i = 0; x < patch; i++) {
     const u = 1 - x / patch
     clump(x, 7 + 23 * u ** 1.5 * (0.55 + 0.6 * hash(i, 1, 88)), i + 1)
@@ -517,7 +746,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
   for (let i = 0; i < (small ? 3 : 6); i++) clump(w - hash(i, 1, 89) * w * 0.07, 10 + hash(i, 2, 89) * 10, i + 60)
 
-  return { w, h, px, sky, disc, beam, aurora, stars }
+  return { w, h, px, sky, sun, moon, beam, aurora, stars, water }
 }
 
 // ------------------------------------------------------------------- the hours
@@ -525,15 +754,16 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
 export type Hour = Record<
   | "zenith" | "high" | "low" | "horizon"
   | "cloud" | "cloudLit"
-  | "disc" | "discLow" | "mare" | "glow"
+  | "sun" | "sunLow" | "glow" | "moon" | "mare" | "halo"
   | "city" | "window"
   | "far" | "mid" | "near" | "shore" | "crest" | "trough" | "glint"
   | "foam" | "wet" | "sandDark" | "sand"
   | "duneDark" | "dune" | "grass" | "grassTip"
   | "stone" | "stoneDark" | "iron" | "ironLit"
+  | "light" // what the rig stands in
   | "wall" | "wallDark" | "roof" | "roofDark" | "lamp",
   RGB
-> & Record<"discA" | "glowA" | "windowA" | "glintA" | "crestA" | "starA" | "beamA" | "auroraA", number>
+> & Record<"sunA" | "glowA" | "moonA" | "haloA" | "windowA" | "glintA" | "crestA" | "starA" | "beamA" | "auroraA", number>
 
 const c = (s: string): RGB => [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)]
 
@@ -541,62 +771,62 @@ export const HOURS = {
   dawn: {
     zenith: c("0d1536"), high: c("33457f"), low: c("b98bb0"), horizon: c("ffcdb4"),
     cloud: c("6a6596"), cloudLit: c("ffc3b8"),
-    disc: c("fff0e2"), discLow: c("ffd9c8"), mare: c("e8c4c0"), glow: c("ffb7a6"),
+    sun: c("ffd9c8"), sunLow: c("ffd9c8"), glow: c("ffb7a6"), moon: c("fff0e2"), mare: c("e8c4c0"), halo: c("ffd9d0"),
     city: c("7d6f9c"), window: c("ffe2ae"),
     far: c("c39ab4"), mid: c("7079ab"), near: c("3b5789"), shore: c("3f6f93"), crest: c("ffd6cc"), trough: c("2b3f72"), glint: c("ffe9dc"),
     foam: c("ffeae4"), wet: c("6d6386"), sandDark: c("8d7787"), sand: c("cfa99c"),
     duneDark: c("4f486e"), dune: c("b08e98"), grass: c("2f3a50"), grassTip: c("8d9a80"),
     stone: c("a898b0"), stoneDark: c("3f4068"), iron: c("2b2b4c"), ironLit: c("8a7c9c"),
-    wall: c("f3dcd8"), wallDark: c("7d759c"), roof: c("c4504e"), roofDark: c("6e2f4b"), lamp: c("fff1c4"),
-    discA: 0.75, glowA: 0.16, windowA: 0.5, glintA: 0.55, crestA: 0.6, starA: 0.25, beamA: 0.18, auroraA: 0
+    light: c("d6bcc4"), wall: c("f3dcd8"), wallDark: c("7d759c"), roof: c("c4504e"), roofDark: c("6e2f4b"), lamp: c("fff1c4"),
+    sunA: 0, glowA: 0.2, moonA: 0.7, haloA: 0.08, windowA: 0.5, glintA: 0.55, crestA: 0.6, starA: 0.25, beamA: 0.18, auroraA: 0
   },
   day: {
     zenith: c("0b3f86"), high: c("2b83cc"), low: c("86c6ea"), horizon: c("dcf0f4"),
     cloud: c("b9d4e6"), cloudLit: c("ffffff"),
-    disc: c("ffffff"), discLow: c("ffffff"), mare: c("ffffff"), glow: c("ffffff"),
+    sun: c("ffffff"), sunLow: c("ffffff"), glow: c("ffffff"), moon: c("ffffff"), mare: c("d8ecf6"), halo: c("ffffff"),
     city: c("8fb2cc"), window: c("b4cfe0"),
     far: c("3d86bd"), mid: c("2173ae"), near: c("1a86a8"), shore: c("4fb8b2"), crest: c("c9f1f2"), trough: c("125a92"), glint: c("f4ffff"),
     foam: c("ffffff"), wet: c("b39a72"), sandDark: c("cdb07e"), sand: c("f3dfae"),
     duneDark: c("b0915f"), dune: c("f0d9a2"), grass: c("3f6a35"), grassTip: c("b4c46a"),
     stone: c("d5d6cc"), stoneDark: c("6d7f8b"), iron: c("33434f"), ironLit: c("8496a0"),
-    wall: c("fffaf0"), wallDark: c("a9bccb"), roof: c("d8372b"), roofDark: c("94221f"), lamp: c("e8f4f4"),
-    discA: 0, glowA: 0, windowA: 0.35, glintA: 0.4, crestA: 0.55, starA: 0, beamA: 0, auroraA: 0
+    light: c("fff8ec"), wall: c("fffaf0"), wallDark: c("a9bccb"), roof: c("d8372b"), roofDark: c("94221f"), lamp: c("e8f4f4"),
+    sunA: 0, glowA: 0.06, moonA: 0.13, haloA: 0, windowA: 0.35, glintA: 0.4, crestA: 0.55, starA: 0, beamA: 0, auroraA: 0
   },
   sunset: {
     zenith: c("1a1242"), high: c("6a2a72"), low: c("e2583c"), horizon: c("ffc04f"),
     cloud: c("6e2c5e"), cloudLit: c("ffb25a"),
-    disc: c("fff6c4"), discLow: c("ffd862"), mare: c("fff2b0"), glow: c("ff9a3a"),
-    city: c("7e2f4e"), window: c("ffcf6a"),
+    sun: c("fff3b8"), sunLow: c("ff9440"), glow: c("ff8a34"), moon: c("ffffff"), mare: c("ffffff"), halo: c("ffffff"),
+    city: c("4b1d47"), window: c("ffcf6a"),
     far: c("e8894a"), mid: c("9a4a68"), near: c("43366f"), shore: c("2d3a68"), crest: c("ffc27a"), trough: c("2c1f52"), glint: c("ffe58a"),
     foam: c("ffe0bd"), wet: c("7a4456"), sandDark: c("7c4a52"), sand: c("dc9a62"),
     duneDark: c("4d2a4c"), dune: c("dd8f58"), grass: c("241a36"), grassTip: c("b8803e"),
     stone: c("b86a58"), stoneDark: c("341f44"), iron: c("1c1230"), ironLit: c("a85a4a"),
-    wall: c("ffd09a"), wallDark: c("6b3c66"), roof: c("d83a2c"), roofDark: c("6a1b36"), lamp: c("fff0a8"),
-    discA: 1, glowA: 0.3, windowA: 0.55, glintA: 1, crestA: 0.75, starA: 0.1, beamA: 0.12, auroraA: 0
+    light: c("f0b08c"), wall: c("ffd09a"), wallDark: c("6b3c66"), roof: c("d83a2c"), roofDark: c("6a1b36"), lamp: c("fff0a8"),
+    sunA: 1, glowA: 0.36, moonA: 0, haloA: 0, windowA: 0.55, glintA: 1, crestA: 0.75, starA: 0.1, beamA: 0.12, auroraA: 0
   },
   dusk: {
     zenith: c("090b2c"), high: c("221f60"), low: c("6e3380"), horizon: c("ef6f62"),
     cloud: c("2a2154"), cloudLit: c("d4567a"),
-    disc: c("ef6f62"), discLow: c("ef6f62"), mare: c("ef6f62"), glow: c("ff7a5c"),
+    sun: c("ff8a66"), sunLow: c("ff8a66"), glow: c("ff7a5c"), moon: c("f6d3cb"), mare: c("cf9fae"), halo: c("e8a0b8"),
     city: c("2e1c4c"), window: c("ffd27a"),
     far: c("a24d78"), mid: c("4a2f74"), near: c("1d2452"), shore: c("182a50"), crest: c("e88a92"), trough: c("121540"), glint: c("ff9a86"),
     foam: c("d8bed2"), wet: c("33284e"), sandDark: c("3a2e50"), sand: c("7a5a72"),
     duneDark: c("1d1838"), dune: c("6b4a68"), grass: c("0e0c22"), grassTip: c("5a4a5c"),
     stone: c("6a4e74"), stoneDark: c("17142f"), iron: c("0c0a1e"), ironLit: c("5c426a"),
-    wall: c("b893b0"), wallDark: c("3a2f5c"), roof: c("8f2c42"), roofDark: c("3c1536"), lamp: c("fff0b0"),
-    discA: 0, glowA: 0.14, windowA: 0.95, glintA: 0.7, crestA: 0.55, starA: 0.6, beamA: 0.42, auroraA: 0.7
+    light: c("8a6c92"), wall: c("b893b0"), wallDark: c("3a2f5c"), roof: c("8f2c42"), roofDark: c("3c1536"), lamp: c("fff0b0"),
+    sunA: 0, glowA: 0.24, moonA: 0.92, haloA: 0.12, windowA: 0.95, glintA: 0.7, crestA: 0.55, starA: 0.6, beamA: 0.42, auroraA: 0.7
   },
   night: {
     zenith: c("03061a"), high: c("081434"), low: c("10305c"), horizon: c("245a80"),
     cloud: c("0d1f42"), cloudLit: c("3b6c92"),
-    disc: c("fbf7e2"), discLow: c("efe8cc"), mare: c("cfcab4"), glow: c("8fc0dc"),
+    sun: c("3f7fa8"), sunLow: c("3f7fa8"), glow: c("4a86b4"), moon: c("fbf7e2"), mare: c("cfcab4"), halo: c("8fc0dc"),
     city: c("0a1a38"), window: c("ffcf74"),
     far: c("1f4f78"), mid: c("0f3056"), near: c("081d3c"), shore: c("0c2a44"), crest: c("5d9cc2"), trough: c("050f28"), glint: c("f2f0d4"),
     foam: c("b4d4e4"), wet: c("142640"), sandDark: c("1a2840"), sand: c("46566e"),
     duneDark: c("0a142a"), dune: c("3f526c"), grass: c("050a18"), grassTip: c("3c5560"),
     stone: c("3e5876"), stoneDark: c("0a1630"), iron: c("040916"), ironLit: c("34506c"),
-    wall: c("93adc2"), wallDark: c("223a5a"), roof: c("6c2434"), roofDark: c("2a1026"), lamp: c("fff4d6"),
-    discA: 1, glowA: 0.17, windowA: 1, glintA: 0.95, crestA: 0.5, starA: 1, beamA: 0.5, auroraA: 1
+    light: c("6b86a8"), wall: c("93adc2"), wallDark: c("223a5a"), roof: c("6c2434"), roofDark: c("2a1026"), lamp: c("fff4d6"),
+    sunA: 0, glowA: 0.14, moonA: 1, haloA: 0.17, windowA: 1, glintA: 0.95, crestA: 0.5, starA: 1, beamA: 0.5, auroraA: 1
   }
 } as const satisfies Record<string, Hour>
 export type HourName = keyof typeof HOURS
@@ -654,6 +884,9 @@ export type Frame = {
   waves: number // steps the waves have run (16 to a cycle)
   surf: number // the wash up the sand, whole numbers are arrivals
   beam: number // turns of the lamp
+  wheel: number // steps of the ferris wheel (12 to a turn of its colors)
+  sway: number // the yacht's rock, in half beats
+  sail: number // how far along the yacht is, 0 to 1, then round again
   drift: number // seconds, for the stars' twinkle and the windows
   aurora: number // 0 off, 1 full
   curtain: number // steps the aurora's folds have run (32 to a cycle)
@@ -663,8 +896,8 @@ export type Frame = {
   high: number
 }
 
-const pal = new Float32Array(256 * 3)
-const words = new Uint32Array(256)
+const pal = new Float32Array(COLORS * 3)
+const words = new Uint32Array(COLORS)
 const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const pack = (r: number, g: number, b: number) =>
   ((255 << 24) | (Math.min(255, b) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)) >>> 0
@@ -697,19 +930,38 @@ const buildColors = (f: Frame) => {
   }
   for (let i = 0; i < CLOUD_N; i++) set(CLOUD + i, mix(o.cloud, o.cloudLit, (i / (CLOUD_N - 1)) ** 1.2))
 
-  // City. Its windows breathe a little, and follow the bands of the music.
-  set(CITY, o.city)
-  set(CITY + 1, mix(o.city, o.horizon, 0.14))
-  const heard = [f.low, f.mid, f.high]
-  for (let i = 0; i < 6; i++) {
-    const idle = 0.5 + 0.12 * Math.sin(f.drift * (0.23 + i * 0.07) + i * 2.1)
-    const v = o.windowA * clamp(idle + 0.6 * heard[i % 3]!)
-    set(CITY + 2 + i, mix(o.city, o.window, v))
-  }
-
   // The aurora's own color, laid along the shoulders of the waves.
   const sheen = clamp(f.aurora * o.auroraA) * 0.42
   const north: RGB = f.ramp ? rampAt(f.ramp, f.curtain / 64) : [60, 230, 150]
+
+  // City. Some windows keep their own hours; the rest climb with the music,
+  // one band to a tower: kick, snare, hat.
+  set(CITY, o.city)
+  set(CITY + 1, mix(o.city, o.horizon, 0.13))
+  set(CITY + 2, mix(o.city, o.low, 0.42))
+  for (let i = 0; i < 6; i++) {
+    const v = o.windowA * (0.5 + 0.14 * Math.sin(f.drift * (0.23 + i * 0.07) + i * 2.1))
+    set(PANES + i, mix(o.city, i === 5 ? mix(o.window, [255, 255, 255], 0.4) : o.window, v))
+  }
+  const heard = [f.low, f.mid, f.high]
+  for (let b = 0; b < 3; b++) {
+    for (let i = 0; i < METER_N; i++) {
+      const rise = clamp(heard[b]! * (METER_N + 1.5) - i)
+      const own = 0.14 + 0.2 * hash(i, b, 120)
+      const color = mix(o.window, north, i / METER_N)
+      set(METER + b * METER_N + i, mix(o.city, color, clamp(o.windowA * own + rise * (0.35 + 0.65 * o.windowA))))
+    }
+  }
+  for (let i = 0; i < WHEEL_N; i++) {
+    const v = Math.exp(-((near(i, f.wheel, WHEEL_N) / 1.6) ** 2)) + 0.8 * Math.exp(-((near(i, f.wheel + 6, WHEEL_N) / 1.6) ** 2))
+    set(WHEEL + i, mix(mix(o.city, o.horizon, 0.3), mix(o.window, north, 0.35 + 0.35 * Math.sin(i)), clamp(o.windowA * (0.25 + v))))
+  }
+  for (let i = 0; i < 2; i++) set(BEACON + i, mix(o.city, [255, 74, 60], clamp(0.2 + 0.8 * Math.max(0, Math.sin(f.drift * 2.1 + i * Math.PI)) ** 2)))
+  for (let i = 0; i < STREAK_N; i++) {
+    const v = Math.max(0, Math.sin((2 * Math.PI * (i + f.waves)) / STREAK_N)) ** 1.5
+    set(STREAK + i, mix(mix(o.mid, o.trough, 0.35), mix(o.window, north, sheen * 0.8), clamp(o.windowA * (0.12 + 0.55 * v) + 0.2 * f.low * v)))
+  }
+
   // Water: a thin bright crest, a shoulder, a dark trough.
   const zones = [o.far, o.mid, o.near, o.shore]
   for (let z = 0; z < ZONES; z++) {
@@ -784,6 +1036,52 @@ const buildColors = (f: Frame) => {
     const flick = 0.5 + 0.5 * Math.sin((Math.PI * f.waves) / 4 + k * 2.6)
     set(LAMP + 1 + k, mix(k ? o.near : o.mid, o.lamp, clamp(o.beamA * (0.18 + 0.28 * flick + 0.75 * flash))))
   }
+
+  // The rig, in the light of the hour, and warmer on its top edges.
+  const lit = (v: RGB, up = 0): RGB => {
+    const l = (k: 0 | 1 | 2) => v[k] * (o.light[k] / 255)
+    return mix([l(0), l(1), l(2)], o.horizon, up)
+  }
+  const shades = (at: number, list: RGB[], up = 0) => list.forEach((v, i) => set(at + i, lit(v, up * (i / Math.max(1, list.length - 1)))))
+  shades(WOOD, [[58, 30, 26], [112, 62, 46], [142, 82, 58], [186, 118, 82], [226, 160, 112]], 0.22)
+  shades(BLACKS, [[12, 11, 18], [30, 28, 38], [40, 38, 50], [70, 68, 84]], 0.06)
+  shades(GREY, [[52, 50, 66], [88, 84, 104], [120, 116, 136], [164, 160, 176], [206, 200, 210]], 0.14)
+  shades(NAVY, [[24, 32, 62], [44, 60, 108], [92, 116, 172]], 0.1)
+  shades(SILVER, [[128, 124, 134], [190, 184, 184], [240, 236, 228]], 0.1)
+
+  // Woofers: the cone sinks and a bright rim runs out from the middle.
+  const push = clamp(f.low)
+  for (let i = 0; i < CONE_N; i++) {
+    const t = i / (CONE_N - 1)
+    const base = i < 3 ? 46 + i * 8 : i > CONE_N - 3 ? 104 : 62 + 30 * Math.sin(t * Math.PI) - (i % 3 === 0 ? 14 : 0)
+    const ring = push * Math.exp(-(((t - 0.1 - 0.95 * (1 - push)) / 0.16) ** 2))
+    const v = lit([base, base * 0.95, base * 1.12])
+    const sunk = mix(v, [10, 8, 16], push * 0.5 * (1 - t))
+    set(CONE + i, mix(sunk, mix(north, [255, 255, 255], 0.35), clamp(ring * 1.1)))
+  }
+  // Rack. Its lamps are their own light, a little brighter after dark.
+  const glowing = 0.62 + 0.38 * f.aurora
+  for (let i = 0; i < SWIRL_N; i++) {
+    const v = 0.5 + 0.5 * Math.sin((2 * Math.PI * (i - f.curtain * 0.5)) / SWIRL_N)
+    set(SWIRL + i, mix([22, 18, 60], mix([90, 190, 255], [255, 110, 190], v), glowing * (0.18 + 0.7 * v ** 2 + 0.2 * f.mid)))
+  }
+  const vu = clamp(0.12 + 0.55 * f.low + 0.35 * f.mid) * (NEEDLE_N - 1)
+  const face: RGB = mix([150, 84, 40], [255, 190, 104], glowing)
+  for (let i = 0; i < NEEDLE_N; i++) set(NEEDLE + i, mix(face, [48, 20, 20], clamp(1.15 - Math.abs(i - vu))))
+  set(DIAL, face)
+  set(DIAL + 1, mix(face, [72, 30, 24], 0.75))
+  const led = clamp(0.1 + 0.6 * f.low + 0.5 * f.mid) * LED_N
+  for (let i = 0; i < LED_N; i++) {
+    const color: RGB = i > 5 ? [255, 84, 70] : i > 3 ? [255, 200, 80] : [96, 240, 140]
+    set(LED + i, mix([30, 26, 38], color, clamp(led - i) * glowing + (i ? 0 : 0.35)))
+  }
+  set(TUBE, mix([70, 26, 18], [255, 132, 46], glowing * (0.5 + 0.35 * f.low + 0.06 * Math.sin(f.drift * 7))))
+  set(TUBE + 1, mix([110, 50, 30], [255, 226, 160], glowing * (0.6 + 0.4 * f.low)))
+  for (let b = 0; b < 3; b++) {
+    const reach = (0.16 + 0.07 * Math.sin(f.drift * (0.9 + b * 0.37) + b * 2) + 0.85 * heard[b]!) * BARS_N
+    for (let i = 0; i < BARS_N; i++) set(BARS + b * BARS_N + i, mix([16, 24, 46], mix([90, 170, 230], north, i / BARS_N), clamp(reach - i) * (0.45 + 0.5 * glowing)))
+  }
+
   for (let i = 0; i < COLORS; i++) words[i] = pack(pal[i * 3]!, pal[i * 3 + 1]!, pal[i * 3 + 2]!)
 }
 
@@ -791,11 +1089,12 @@ const buildColors = (f: Frame) => {
 export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
   buildColors(f)
   const o = f.hour
-  const { px, sky, disc, beam, aurora } = s
+  const { px, sky, sun, moon, beam, aurora } = s
   for (let i = 0; i < px.length; i++) dst[i] = words[px[i]!]!
 
   const night = o.starA
-  const glow = o.glowA
+  // The kick warms the horizon behind the towers.
+  const glow = o.glowA * (1 + 0.5 * f.low * f.aurora)
   const curtain = f.aurora * o.auroraA
 
   // Lamp light by shell: longest side on, nothing as it points at us or away.
@@ -847,32 +1146,36 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
       b += cur[j + 2]! * veil
       touched = true
     }
-    const d = disc[i]
-    if (d) {
-      if (d < 4) {
-        if (o.discA > 0.01) {
-          const v = d === 1 ? o.disc : d === 2 ? o.mare : o.discLow
-          const a = o.discA * (at === 2 ? 0.35 : 1)
-          r = lerp(r, v[0], a)
-          g = lerp(g, v[1], a)
-          b = lerp(b, v[2], a)
-          touched = true
-        }
-        if (o.discA < 0.99 && glow > 0.01) {
-          // With nothing in the sky there, the afterglow fills the place.
-          const a = glow * (1 - o.discA)
-          r += o.glow[0] * a
-          g += o.glow[1] * a
-          b += o.glow[2] * a
-          touched = true
-        }
-      } else if (glow > 0.01) {
-        const a = glow * (1 - (d - 4) / 7.5) ** 1.6
-        r += o.glow[0] * a
-        g += o.glow[1] * a
-        b += o.glow[2] * a
-        touched = true
-      }
+    const thin = at === 2 ? 0.4 : 1 // clouds pass in front
+    const d = sun[i]!
+    if (d && glow > 0.01) {
+      const a = glow * (d < 7 ? 1 - o.sunA : (1 - (d - 7) / 7.5) ** 1.6)
+      r += o.glow[0] * a
+      g += o.glow[1] * a
+      b += o.glow[2] * a
+      touched = true
+    }
+    if (d && d < 7 && o.sunA > 0.01) {
+      const t = at === 2 ? 1 : (d - 1) / 5
+      r = lerp(r, lerp(o.sun[0], o.sunLow[0], t), o.sunA * thin)
+      g = lerp(g, lerp(o.sun[1], o.sunLow[1], t), o.sunA * thin)
+      b = lerp(b, lerp(o.sun[2], o.sunLow[2], t), o.sunA * thin)
+      touched = true
+    }
+    const e2 = moon[i]!
+    if (e2 >= 7 && o.haloA > 0.01) {
+      const a = o.haloA * (1 - (e2 - 7) / 7.5) ** 1.6
+      r += o.halo[0] * a
+      g += o.halo[1] * a
+      b += o.halo[2] * a
+      touched = true
+    } else if (e2 && e2 < 7 && o.moonA > 0.01) {
+      const v = e2 === 1 ? o.moon : o.mare
+      const a = o.moonA * thin
+      r = lerp(r, v[0], a)
+      g = lerp(g, v[1], a)
+      b = lerp(b, v[2], a)
+      touched = true
     }
     const m = beam[i]
     if (m && shell[m]! > 0.01) {
@@ -895,4 +1198,74 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
       dst[st.at] = pack(lerp(r, st.phase % 3 ? 226 : 255, a), lerp(g, 236, a), lerp(b, st.phase % 3 ? 255 : 220, a))
     }
   }
+
+  sail(s, f, dst)
+}
+
+// The yacht, the one thing that really crosses the picture. Light and dark
+// hull, cabin windows, party lights, and people on deck once there is music.
+const YACHT = [
+  "...............k..................",
+  "...............k..................",
+  "............hhhkhh................",
+  ".........hhhhhhhhhhh..............",
+  "........wdwdwdwdwdwww.............",
+  "......hhhhhhhhhhhhhhhhhh..........",
+  "....wwdwwdwwdwwdwwdwwdwwww........",
+  "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  ".wwwwwwwwwwwwwwwwwwwwwwwwwwwwwww..",
+  "..sssssssssssssssssssssssssssss...",
+  "....sssssssssssssssssssssssss....."
+]
+const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
+  const o = f.hour
+  const long = YACHT[0]!.length
+  const x0 = Math.round(loop(f.sail, 1) * (s.w + long * 2)) - long
+  const y0 = HORIZON + 8
+  const roll = Math.sin(Math.PI * f.sway) * (0.5 + 1.3 * f.aurora)
+  const bob = Math.cos(2 * Math.PI * f.sway) * 0.55
+  const lightOf = (v: RGB): RGB => [v[0] * (o.light[0] / 255), v[1] * (o.light[1] / 255), v[2] * (o.light[2] / 255)]
+  const hull = mix(lightOf([250, 246, 238]), [255, 255, 255], 0.22)
+  const side = mix(lightOf([190, 186, 200]), o.trough, 0.12)
+  const low = lightOf([110, 96, 130])
+  const north: RGB = f.ramp ? rampAt(f.ramp, f.curtain / 64) : [60, 230, 150]
+  const dot = (x: number, y: number, v: RGB, a = 1) => {
+    if (x < 0 || x >= s.w || y < 0 || y >= s.h) return
+    const at = y * s.w + x
+    // It sails on open water and passes behind everything on the shore.
+    if (!s.water[at] && !(y < HORIZON && s.px[at]! < WATER)) return
+    const q = dst[at]!
+    dst[at] = pack(lerp(q & 255, v[0], a), lerp((q >> 8) & 255, v[1], a), lerp((q >> 16) & 255, v[2], a))
+  }
+  const tilt = (x: number) => Math.round(bob + (roll * (x - long / 2)) / (long / 2))
+  YACHT.forEach((row, y) => {
+    for (let x = 0; x < long; x++) {
+      const k = row[x]
+      if (k === ".") continue
+      const v = k === "h" ? hull : k === "w" ? side : k === "s" ? low : k === "k" ? low : mix(low, o.window, clamp(o.windowA * 0.9 + 0.1))
+      dot(x0 + x, y0 - 11 + y + tilt(x), v)
+    }
+  })
+  // Guests, dancing in time, and a string of lights.
+  if (f.aurora > 0.05) {
+    for (let i = 0; i < 5; i++) {
+      const x = 25 + i * 2 - (i > 2 ? 18 : 0)
+      const up = Math.sin(Math.PI * (f.sway * 2 + i * 0.7)) > 0 ? 1 : 0
+      const y = y0 - 11 + (x > 22 ? 6 : 4) + tilt(x) - up
+      dot(x0 + x, y - 1, mix(north, [255, 220, 190], 0.4), f.aurora)
+      dot(x0 + x, y, lightOf([60, 40, 80]), f.aurora)
+    }
+    for (let i = 0; i < 8; i++) {
+      const on = Math.floor(f.waves / 2 + i) % 3 === 0
+      dot(x0 + 3 + i * 4, y0 - 4 + tilt(3 + i * 4), mix(north, [255, 240, 200], (i % 3) / 2), f.aurora * (on ? 0.95 : 0.4))
+    }
+  }
+  // Its reflection and wake.
+  for (let y = 0; y < 7; y++) {
+    for (let x = 2 + y; x < long - 2 - y; x++) {
+      if (hash(Math.floor((x + Math.floor(f.waves / 2)) / 2), y, 130) < 0.34 + y * 0.08) continue
+      dot(x0 + x + (y & 1), y0 + y, y < 3 ? low : side, 0.42 - y * 0.045)
+    }
+  }
+  for (let k = 0; k < 26; k++) if (hash(k + Math.floor(f.waves), 1, 131) > 0.35 + k * 0.02) dot(x0 - k, y0 - 1 + (k > 9 ? 1 : 0), o.foam, 0.6 * (1 - k / 26))
 }

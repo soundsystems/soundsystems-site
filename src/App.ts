@@ -1031,20 +1031,20 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
   )
 )
 
-// Lake Michigan, where the home page ends: a full-width pixel art scene that
-// rises out of the page's black under the footer (src/lake.ts). The button
+// Lake Effect, where the home page ends: a full-width pixel art scene that rises
+// out of the page's black under the decks and plays along (src/lake.ts). The button
 // changes the time of day; src/lake.ts owns its label.
 const Lake = AppDef.fragment((h) =>
   h.div.attrs({ class: "lake", id: "lake" }).children(
     h.canvas.attrs({
       class: "lake-canvas",
       role: "img",
-      "aria-label": "Pixel art of Lake Michigan: a dune, a red-roofed lighthouse on its pier, and Chicago on the horizon"
+      "aria-label": "Pixel art of two studio monitors and a rack of audio gear on a beach, with Chicago across Lake Michigan behind them"
     }),
     h.div.class("lake-bar mx-auto max-w-3xl px-6").children(
       h.button
         .attrs({ type: "button", class: "lake-hour font-mono", "data-hour": "now", "aria-label": "Time of day at the lake: now. Tap for the next" })
-        .children("lake michigan")
+        .children("lake effect")
     )
   )
 )
