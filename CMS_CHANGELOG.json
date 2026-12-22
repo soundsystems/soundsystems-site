@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "iphone-mixer-selection",
+      "date": "2026-12-21",
+      "version": "0.15.70",
+      "kind": "release",
+      "title": "Keep iPhone gestures on Mixer controls",
+      "summary": "Prevents page selection and the long-press menu on deck and Mixer controls without altering playback.",
+      "changes": [
+        "Track titles and regular page text stay selectable.",
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "waveform-scratching",
       "date": "2026-12-21",
       "version": "0.15.69",
