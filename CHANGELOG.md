@@ -2,24 +2,20 @@
 
 ## Unreleased
 
-### Changes
+## 0.15.68 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
 
-- the selected mixer deck button keeps its cover-colored rim, with a darker charcoal face so the label and outline do the work.
-- white, gray and black covers now bring out silver or graphite lighting on the player and platters. missing covers still use the original styling.
+### wordmark
 
-- the selected A/B button in the mixer picks up its own cover color. the other button and mixer controls stay neutral.
+- the whole **sound systems** wordmark follows the crossfader. slide left for deck A, right for deck B, or blend both decks in between. kicks, snares, hi-hats, scratching and mixer moves shape what you see.
+- the wordmark winds up and settles down with the decks. it stacks on mobile and stays side by side on desktop; reduce motion keeps the height still. the **brake** setting controls how quickly it ramps up and slows down.
+- the **colors** control appears when music starts. choose **track** to use cover art or switch to one of seven palettes. your choice is remembered.
 
-- each platter reflects its own track’s cover color. the big disc fades back to its stock rainbow if the cover has no usable color.
+### player and mixer
 
-- in the playlist, the two loaded deck rows pick up their own album colors. the color is a soft, short wash behind the start of the title. up next and the deck badges stay neutral.
-
-- the floating player and each deck’s track strip pick up a soft tint from the cover art. the floating player follows the track it shows; the deck strips keep their own colors.
-
-- the **sound systems** wordmark comes alive with the music. slide the crossfader left for deck A across both words, right for deck B, or anywhere in between to blend them. kicks light the letters from the bottom, snares light their middle, and hi-hats sparkle along the tops. when neither deck is playing it stays plain.
-- by default each deck takes its colors from its track’s cover art. the colors wind up and down with each platter, following that deck’s **brake** setting. on mobile the words stack and stretch up to 88%; on desktop they stay side by side and stretch up to 133%. they settle back as the deck brakes. dot size stays the same and reduce motion keeps the height still.
-- cues, beat jumps, loop and roll pads, and instant doubles each flash or move that deck’s layer across the wordmark.
-- the wordmark follows the decks and the mixer: scratch or hold a disc and the colors run back and forth or freeze with it, the pitch fader speeds them up, faders and the crossfader fade them, a low-pass or high-pass darkens the letters from the top or the bottom, and each fx has its own look (reverb glows longer, flanger wobbles, trans strobes, roll loops, filter sweeps).
-- while music plays, tap the wordmark or **colors** beside the tagline to switch palettes: track, neon, sunset, ice, syst, earth, rain or rust. your pick is remembered.
+- each deck's cover lights its own platter, track strip and loaded playlist row. the floating player follows the song it shows; **up next** stays neutral.
+- the selected A/B button in the mixer gets a cover-colored rim and a charcoal face. the other button stays neutral.
+- white, gray and black artwork casts a silver or graphite reflection instead of a made-up hue. a missing or unreadable cover keeps the original look.
 
 ## 0.15.67 - 2026-12-18
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-18T23:59:28+00:00" -->
