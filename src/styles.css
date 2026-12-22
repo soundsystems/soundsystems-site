@@ -4521,10 +4521,12 @@ button.dj-track-btn:not(.is-skel) {
   image-rendering: pixelated;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 500ms ease;
 }
+/* It fades in, and goes at once: a picture drawn for the old width must not
+   show through while the page changes size. */
 .lake[data-lake-fine] .lake-fine {
   opacity: 1;
+  transition: opacity 500ms ease;
 }
 /* The rack's screens, smooth where the rest is pixels. src/lake.ts lays this
    canvas over the openings. */
@@ -4572,7 +4574,7 @@ button.dj-track-btn:not(.is-skel) {
 }
 @media (prefers-reduced-motion: reduce) {
   .lake-canvas,
-  .lake-fine,
+  .lake[data-lake-fine] .lake-fine,
   .lake-screens {
     transition: none;
   }
