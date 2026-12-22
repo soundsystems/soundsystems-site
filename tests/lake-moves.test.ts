@@ -97,6 +97,36 @@ test("a track that breaks down and comes back counts for someone who only presse
   assert.ok(s.count().biggest >= 2)
 })
 
+test("what they earn down at the decks waits until they look", () => {
+  const s = set()
+  const { reader, desk } = s
+  const down = (beats: number, each: (b: number) => void = () => {}) => {
+    for (let b = 0; b < beats; b += 0.105) {
+      each(b)
+      desk.decks.a!.beat! += 0.105
+      reader.step(desk, 0.05, false, true)
+    }
+  }
+  down(16)
+  down(18, (b) => (desk.decks.a!.filter = -Math.min(0.9, 0.35 + b / 6)))
+  desk.decks.a!.filter = 0
+  down(120)
+  assert.equal(reader.crowd.scene, null)
+  assert.ok(reader.waiting())
+  s.play(2)
+  assert.deepEqual(s.scenes, ["cannonball"])
+})
+
+test("nobody throws confetti at the monster", () => {
+  const s = set()
+  s.reader.call("monster")
+  s.play(4)
+  s.play(9, (_b, d) => (d.decks.a!.filter = -0.8))
+  s.desk.decks.a!.filter = 0
+  s.play(4)
+  assert.equal(s.count().drops, 0)
+})
+
 test("a clean blend starts the conga line, once", () => {
   const s = set()
   s.play(16)

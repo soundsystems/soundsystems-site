@@ -45,10 +45,12 @@ export type Desk = {
 const SIDES = ["a", "b"] as const
 const off = (x: number) => Math.abs(x - Math.round(x)) // beats from the nearest beat
 
-const HYPE = { drop: 0.13, blend: 0.34, breaker: 0.26, sing: 0.14 } as const
+const HYPE = { drop: 0.13, track: 0.05, blend: 0.34, breaker: 0.26, sing: 0.14 } as const
 const COOL = 170 // seconds for hype to fall to a third
 const REST = 48 // beats before the same scene comes round again
 const SET = 11 * 60 // seconds of a clean set before anything stirs in the deep
+const RANK: readonly Scene[] = ["breaker", "conga", "cannonball", "swim", "shark", "leg", "monster"]
+const GRAVE: readonly Scene[] = ["shark", "leg", "monster"]
 export const ODDS = { shark: 0.25, leg: 0.05, monster: 0.15 } // of the times the whole boat jumps in
 
 export const makeReader = (chance: () => number = Math.random) => {
@@ -62,7 +64,7 @@ export const makeReader = (chance: () => number = Math.random) => {
   let hype = 0, clean = 0
   // The wind-up.
   let wait = 0, kinds = new Set<string>(), shortest = 9, fading = 0, gone = 0
-  let due: { big: number; in: number } | null = null
+  let due: { big: number; in: number; own: boolean } | null = null
   // The blend.
   let over = 0, share = 0, moved = 0, blended = false
   let bad = 0
@@ -81,16 +83,21 @@ export const makeReader = (chance: () => number = Math.random) => {
   const cheer = (by: number) => {
     hype = Math.min(1.6, hype + by)
   }
-  const drop = (big: number) => {
-    say(big > 2 ? "long tease, big drop" : big > 1 ? "tease and drop" : "drop")
+  // `own` is the track coming back from its own breakdown, with no hand in it.
+  const drop = (big: number, own: boolean) => {
+    say(own ? "the track's own drop" : big > 2 ? "long tease, big drop" : big > 1 ? "tease and drop" : "drop")
+    cheer((own ? HYPE.track : HYPE.drop) * big)
+    // Nobody throws confetti at a shark.
+    if (c.scene && GRAVE.includes(c.scene.name)) return
     c.big = big
     c.drop = 0
-    cheer(HYPE.drop * big)
     if (big > 2) ask("cannonball")
   }
 
-  // `ready` says whether the boat is where it can be seen.
-  const step = (desk: Desk, dt: number, ready = true) => {
+  // `ready` says whether the boat has come out. `away` is a visitor who is down at
+  // the decks with the lake off their screen: it still listens, and what they earn
+  // waits until they look.
+  const step = (desk: Desk, dt: number, ready = true, away = false) => {
     const lead = desk.lead ? desk.decks[desk.lead] : null
     const beats = lead ? (dt * lead.bpm) / 60 : (dt * 110) / 60 // the clock of the scenes keeps going
     clock += beats
@@ -185,7 +192,7 @@ export const makeReader = (chance: () => number = Math.random) => {
             const late = lead.beat === null || kinds.has("brake") ? 0 : off(lead.beat - fading)
             const big = (alone ? (wait >= 30 ? 3 : wait >= 15 ? 2 : 1) : wait >= 15 ? 3 : wait >= 7 ? 2 : 1) - (late > 0.3 && wait < 15 ? 1 : 0)
             // They land on the beat, whenever the hand let go.
-            if (big > 0 && c.boo < 0.4) due = { big, in: lead.beat === null ? 0 : (Math.ceil(lead.beat - 0.12) - lead.beat + 1) % 1 }
+            if (big > 0 && c.boo < 0.4) due = { big, own: alone, in: lead.beat === null ? 0 : (Math.ceil(lead.beat - 0.12) - lead.beat + 1) % 1 }
           }
           wait = 0
           kinds = new Set()
@@ -206,7 +213,7 @@ export const makeReader = (chance: () => number = Math.random) => {
     }
     c.drop = Math.min(99, c.drop + beats)
     if (due && (due.in -= beats) <= 0) {
-      drop(due.big)
+      drop(due.big, due.own)
       due = null
     }
 
@@ -266,7 +273,11 @@ export const makeReader = (chance: () => number = Math.random) => {
     }
 
     // ---- one scene at a time, starting on the beat
-    if (c.scene) {
+    if (away) {
+      // One thing to come back to, the best of them.
+      wanted.sort((x, y) => RANK.indexOf(y.name) - RANK.indexOf(x.name)).splice(1)
+      if (wanted[0]) wanted[0].until = clock + 24
+    } else if (c.scene) {
       c.scene.t += beats
       if (c.scene.t >= LENGTH[c.scene.name]) {
         if (c.scene.name === "leg") c.peg = true

@@ -678,6 +678,17 @@ const bind = (root: HTMLElement): (() => void) => {
     cancelAnimationFrame(frame)
     frame = 0
   }
+  // On a phone the decks and the lake don't share a screen. Mixing down there still
+  // counts: nothing is drawn, but the boat hears it.
+  let ears = 0, heardAt = 0
+  const overhear = () => {
+    const at = performance.now(), dt = Math.min(0.2, (at - heardAt) / 1000)
+    heardAt = at
+    if (frame || document.hidden || !crew) return
+    on = lead()
+    if (on) called = true
+    crew.step(desk(), dt, false, true)
+  }
 
   const load = () => {
     if (asked) return
@@ -779,6 +790,9 @@ const bind = (root: HTMLElement): (() => void) => {
   const io = new IntersectionObserver((entries) => {
     onScreen = entries.at(-1)?.isIntersecting ?? onScreen
     onScreen ? start() : stop()
+    clearInterval(ears)
+    heardAt = performance.now()
+    ears = onScreen ? 0 : window.setInterval(overhear, 50)
   })
   io.observe(root)
 
@@ -786,6 +800,7 @@ const bind = (root: HTMLElement): (() => void) => {
     alive = false
     changed = () => {}
     stop()
+    clearInterval(ears)
     ro?.disconnect()
     early.disconnect()
     io.disconnect()
