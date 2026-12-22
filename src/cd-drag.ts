@@ -481,11 +481,10 @@ const finishWaveformDrag = (deck: Deck, settle: boolean, finish?: WaveformReleas
   p.waveformRelease = null
   p.dragging = false
   p.worked = false
-  // No fling on the waveform. Resume the deck's selected transport speed
-  // (zero when paused); the engine still smooths the rate transition.
+  // No fling: land the audio at transport speed before Slip rejoins.
   snapPlatter(deck, idleVelocity(p))
-  workListeners.forEach((fn) => fn())
   done?.(settle)
+  workListeners.forEach((fn) => fn())
 }
 
 export const endWaveformDrag = (deck: Deck, finish?: WaveformRelease["finish"]) => {

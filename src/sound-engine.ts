@@ -39,7 +39,7 @@ class Deck extends AudioWorkletProcessor {
     this.v = []
     for (let i = 0; i < this.nv; i++) {
       this.v.push({
-        pos: 0, r: 0, ended: false, waveformHold: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
+        pos: 0, r: 0, ended: false, waveformHold: false, waveformResume: null, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
@@ -81,11 +81,14 @@ class Deck extends AudioWorkletProcessor {
         one.r = 0
         one.ended = false
         one.waveformHold = false
+        one.waveformResume = null
         this.noStems(one)
       } else if (d.unload) {
         if (!one) return
         one.buf = null
         one.len = 0
+        one.waveformHold = false
+        one.waveformResume = null
         this.noStems(one)
         one.sq = -1
         one.sa = false
@@ -135,8 +138,30 @@ class Deck extends AudioWorkletProcessor {
         one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
         one.sb = Math.max(0.05, d.slice.beat || 0.5)
         one.sc = -1
-      } else if (d.waveformHold !== undefined) {
-        if (one) one.waveformHold = !!d.waveformHold
+      } else if (d.waveformHold) {
+        if (one) {
+          one.waveformHold = true
+          one.waveformResume = null
+        }
+      } else if (d.waveformRelease) {
+        if (one && one.len && one.waveformHold) {
+          const { seconds, rate } = d.waveformRelease
+          if (seconds !== null) {
+            one.sp = one.pos
+            one.sn = 128
+            one.pos = Math.max(0, Math.min(one.len - 1, seconds * one.sr))
+            one.bg = one.pos
+            one.ended = false
+            one.sq = -1
+            one.sa = false
+            one.bl = false
+          }
+          // Resume at transport speed in the same worklet message as the
+          // landing. A stale k-rate parameter must not nudge the new position.
+          one.r = rate
+          one.waveformResume = { rate, blocks: 3 }
+          one.waveformHold = false
+        }
       } else if (d.seek !== undefined) {
         for (let i = 0; i < this.nv; i++) {
           if (d.voice === undefined || d.voice === i) {
@@ -195,6 +220,8 @@ class Deck extends AudioWorkletProcessor {
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
+          t.waveformHold = false
+          t.waveformResume = null
           for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
           t.rolling = false
           t.tn = 0
@@ -330,6 +357,15 @@ class Deck extends AudioWorkletProcessor {
   }
   render(v, vi, target, L, R) {
     const n = L.length
+    const resume = v.waveformResume
+    if (resume) {
+      if (Math.abs(target - resume.rate) < 1e-4) {
+        v.waveformResume = null
+      } else {
+        target = resume.rate
+        if (--resume.blocks === 0) v.waveformResume = null
+      }
+    }
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
     const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
     const kk = 1 - Math.exp(-1 / (sampleRate * 0.008)) // key lock blend in and out
@@ -741,7 +777,8 @@ export type Engine = {
   unloadTrack(deck: DeckId): void
   /** Seek one deck. */
   seekTrack(seconds: number, deck: DeckId): void
-  setWaveformHold(deck: DeckId, held: boolean): void
+  beginWaveformHold(deck: DeckId): void
+  releaseWaveformHold(deck: DeckId, seconds: number | null, rate: number): void
   /** Jump a deck's playhead by seconds (negative = back). */
   skip(deck: DeckId, seconds: number): void
   /** Instant doubles: deck "to" takes deck "from" 's track, playhead and
@@ -1264,8 +1301,17 @@ export const createEngine = async (
       track.port.postMessage({ seek: s, voice: deck === "b" ? 1 : 0 })
       pos[deck] = s
     },
-    setWaveformHold(deck, held) {
-      track.port.postMessage({ waveformHold: held, voice: deck === "b" ? 1 : 0 })
+    beginWaveformHold(deck) {
+      track.port.postMessage({ waveformHold: true, voice: deck === "b" ? 1 : 0 })
+    },
+    releaseWaveformHold(deck, seconds, rate) {
+      if (!loaded[deck]) return
+      const param = deck === "b" ? rateB : rateA
+      rS[deck] = rate
+      param.cancelScheduledValues(ctx.currentTime)
+      param.value = rate
+      track.port.postMessage({ waveformRelease: { seconds, rate }, voice: deck === "b" ? 1 : 0 })
+      if (seconds !== null) pos[deck] = seconds
     },
     skip(deck, seconds) {
       if (!loaded[deck]) return

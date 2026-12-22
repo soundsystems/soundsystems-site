@@ -805,15 +805,15 @@ export const seekPlayhead = (d: Deck, seconds: number) => {
   return true
 }
 
-/** Settle the waveform precisely after the rate-driven drag. An absolute
- * seek is important here: the reported worklet position can lag its needle.
- * With Slip enabled the hidden playhead, not the finger, owns the landing. */
-export const settleWaveformDrag = (d: Deck, seconds: number) => {
+/** Release the audible scratch without carrying its velocity past the
+ * landing. Slip (or cancellation) does not issue an absolute seek. */
+export const settleWaveformDrag = (d: Deck, seconds: number | null) => {
   const eng = getEngine()
-  if (!eng || !trackReady(d) || slip[d]) return
-  const to = Math.max(0, Math.min(eng.trackDuration(d), seconds))
-  // The waveform already turned the platter through the drag distance.
-  if (Math.abs(to - eng.trackTime(d)) > 0.025) eng.seekTrack(to, d)
+  if (!eng) return
+  const to = seconds !== null && trackReady(d) && !slip[d]
+    ? Math.max(0, Math.min(eng.trackDuration(d), seconds))
+    : null
+  eng.releaseWaveformHold(d, to, isPlaying(d) ? 1 + pitch[d] : 0)
 }
 
 const nearCue = (d: Deck) => {

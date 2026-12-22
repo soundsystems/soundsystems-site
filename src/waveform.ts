@@ -118,8 +118,7 @@ const releaseScrub = (d: Deck, commit = false) => {
   const finish = (settle: boolean) => {
     if (scrubs[d] === s) scrubs[d] = null
     if (s.moved) {
-      if (settle && sameTrack(d, s)) settleWaveformDrag(d, s.preview)
-      getEngine()?.setWaveformHold(d, false)
+      settleWaveformDrag(d, settle && sameTrack(d, s) ? s.preview : null)
     }
     resetCoast(d)
     syncControl(d, s.target)
@@ -167,7 +166,7 @@ const installScrubbing = () => {
       if (Math.abs(dx) < SCRUB_THRESHOLD) return
       if (!beginWaveformDrag(d)) return releaseScrub(d)
       s.moved = true
-      eng.setWaveformHold(d, true)
+      eng.beginWaveformHold(d)
       s.start = s.preview = eng.trackTime(d)
       target.classList.add("is-scrubbing")
     }
