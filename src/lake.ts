@@ -7,6 +7,8 @@ import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChan
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
 import type { Screens, Signal } from "./lake-screens.ts"
+import type { Fine } from "./lake-fine.ts"
+import type { Lens } from "./lake-gl.ts"
 
 // Drives Lake Effect on the home page (src/lake-scene.ts, and the
 // rack's screens in src/lake-screens.ts; both are only fetched once the page is
@@ -51,6 +53,9 @@ const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
 let art: typeof import("./lake-scene.ts") | null = null
 let glass: typeof import("./lake-screens.ts") | null = null
 let pick: Choice = "now"
+// The definition test: 0 is the picture as it was, 1 about nine times the
+// pixels, 2 as many as the screen has, up to 64 times.
+let detail: 0 | 1 | 2 = 2
 
 // The mixer's effects, once its module is there (the player loads it too).
 let dj: typeof import("./dj.ts") | null = null
@@ -98,6 +103,8 @@ const bind = (root: HTMLElement): (() => void) => {
   const canvas = root.querySelector<HTMLCanvasElement>(".lake-canvas")
   const panel = root.querySelector<HTMLCanvasElement>(".lake-screens")
   const button = root.querySelector<HTMLButtonElement>(".lake-hour")
+  const fineCanvas = root.querySelector<HTMLCanvasElement>(".lake-fine")
+  const detailButton = root.querySelector<HTMLButtonElement>(".lake-detail")
   const ctx = canvas?.getContext("2d", { alpha: false })
   const panelCtx = panel?.getContext("2d")
   if (!canvas || !ctx || !panel || !panelCtx || !button) return () => {}
@@ -136,6 +143,87 @@ const bind = (root: HTMLElement): (() => void) => {
     button.setAttribute("aria-label", `Time of day at the lake: ${pick}. Tap for the next`)
   }
 
+  // ---- the definition test
+  let lens: Lens | null = null
+  let lensAsked = false
+  let worker: Worker | null = null
+  let order = 0
+  let cellNow = 1
+  let wantedK = 1 // fine pixels to a picture pixel, each way
+  let failed = false
+  let took = 0 // seconds the last fine picture took to draw
+  let frames = 0, busy = 0, since = 0
+  let stats = ""
+  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w)
+  const steps = (): [number, number, number] => {
+    const most = Math.min(cellNow, FINEST)
+    const middle = most % 3 === 0 && most > 3 ? 3 : most % 2 === 0 && most > 2 ? 2 : most
+    return [1, middle, most]
+  }
+  const detailLabel = () => {
+    if (!detailButton) return
+    const waiting = wantedK > 1 && !fineOn() && !failed
+    const text = `${wantedK * wantedK}x${failed ? " (not on this browser)" : waiting ? ", drawing" : stats}`
+    if (detailButton.dataset.detail === text) return
+    detailButton.dataset.detail = text
+    detailButton.setAttribute("aria-label", `Detail of the picture: ${wantedK * wantedK} times the pixels. Tap for the next`)
+  }
+  const refine = () => {
+    if (!scene || !fineCanvas) return
+    wantedK = steps()[detail]!
+    root.toggleAttribute("data-lake-fine", fineOn())
+    detailLabel()
+    if (wantedK < 2 || fineOn() || failed) return
+    if (!lens) {
+      if (lensAsked) return
+      lensAsked = true
+      import("./lake-gl.ts").then((m) => {
+        if (!alive) return
+        lens = m.makeLens(fineCanvas)
+        failed = !lens
+        refine()
+      })
+      return
+    }
+    worker ??= new Worker(new URL("./lake-fine-worker.ts", import.meta.url), { type: "module" })
+    const id = ++order
+    worker.onerror = () => {
+      failed = true
+      detailLabel()
+    }
+    worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine; ms: number }>) => {
+      if (!alive || e.data.id !== order || !lens) return
+      took = e.data.ms / 1000
+      failed = !lens.load(e.data.picture)
+      stats = ""
+      frames = busy = 0
+      if (!failed && hour) draw()
+      root.toggleAttribute("data-lake-fine", fineOn())
+      detailLabel()
+    }
+    worker.postMessage({ id, cols: scene.w, k: wantedK, screens: scene.screens })
+  }
+  // Frames a second and the work behind each, for judging the test on a phone.
+  const tally = (ms: number) => {
+    const at = performance.now()
+    if (!frames) since = at
+    frames++
+    busy += ms
+    if (at - since < 2000 || !fineOn()) return
+    stats = `, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms, drawn in ${took.toFixed(1)} s`
+    frames = busy = 0
+    detailLabel()
+  }
+  const onDetail = () => {
+    // On a plain screen the last two steps are the same, so skip one.
+    const at = steps()
+    detail = ((detail + 1) % 3) as 0 | 1 | 2
+    if (detail === 2 && at[1] === at[2]) detail = 0
+    refine()
+    if (hour) draw()
+    if (reduceMotion()) start()
+  }
+
   // One picture pixel is a whole number of device pixels: about 2 CSS pixels
   // on phones, 3 on wider screens, 4 on very wide ones.
   const layout = () => {
@@ -145,16 +233,26 @@ const bind = (root: HTMLElement): (() => void) => {
     const dpr = window.devicePixelRatio || 1
     const cell = Math.max(1, Math.floor((width < 768 ? 2 : width < 2000 ? 3 : 4) * dpr + 0.01))
     const cols = Math.ceil((width * dpr) / cell)
+    const resized = cell !== cellNow
+    cellNow = cell
+    if (fineCanvas) {
+      fineCanvas.style.width = `${(cols * cell) / dpr}px`
+      fineCanvas.style.height = `${(art.HEIGHT * cell) / dpr}px`
+    }
     canvas.style.width = `${(cols * cell) / dpr}px`
     canvas.style.height = `${(art.HEIGHT * cell) / dpr}px`
     const grown = scene?.w !== cols
     if (grown) scene = art.buildScene(cols)
     if (scene) layScreens(scene, cell, dpr, grown)
-    if (!grown || !scene) return
+    if (!grown || !scene) {
+      if (resized) refine()
+      return
+    }
     canvas.width = scene.w
     canvas.height = scene.h
     image = ctx.createImageData(scene.w, scene.h)
     dst = new Uint32Array(image.data.buffer)
+    refine()
   }
 
   // The screens' canvas covers just the three openings in the rack.
@@ -274,8 +372,13 @@ const bind = (root: HTMLElement): (() => void) => {
   const draw = () => {
     if (!art || !scene || !image || !hour) return
     const f: Frame = { hour, ...now, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
-    art.renderScene(scene, f, dst)
-    ctx.putImageData(image, 0, 0)
+    const from = performance.now()
+    if (fineOn()) lens!.draw(f)
+    else {
+      art.renderScene(scene, f, dst)
+      ctx.putImageData(image, 0, 0)
+    }
+    tally(performance.now() - from)
     root.dataset.lakeReady = ""
   }
 
@@ -417,6 +520,7 @@ const bind = (root: HTMLElement): (() => void) => {
 
   label()
   button.addEventListener("click", onPick)
+  detailButton?.addEventListener("click", onDetail)
   document.addEventListener("visibilitychange", onVisibility)
   motion?.addEventListener?.("change", onMotion)
   const ro =
@@ -451,6 +555,9 @@ const bind = (root: HTMLElement): (() => void) => {
     early.disconnect()
     io.disconnect()
     button.removeEventListener("click", onPick)
+    detailButton?.removeEventListener("click", onDetail)
+    worker?.terminate()
+    lens?.free()
     document.removeEventListener("visibilitychange", onVisibility)
     motion?.removeEventListener?.("change", onMotion)
   }

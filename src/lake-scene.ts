@@ -23,51 +23,51 @@ export type RGB = readonly [number, number, number]
 // ---------------------------------------------------------------- palette map
 
 export const CYCLE = 16
-const ZONES = 4
-const SKY = 1, SKY_N = 24
-const CLOUD = SKY + SKY_N, CLOUD_N = 8
-const CITY = CLOUD + CLOUD_N
-const PANES = CITY + 3 // 6 kinds of window that keep their own hours
-const METER = PANES + 6, METER_N = 8 // windows that climb with the music, 3 bands
-const WHEEL = METER + 3 * METER_N, WHEEL_N = 12
-const BEACON = WHEEL + WHEEL_N // 2, on the masts
-const STREAK = BEACON + 2, STREAK_N = 8 // the city's lights on the water
-const CITY_N = STREAK + STREAK_N - CITY
-const WATER = CITY + CITY_N
-const GLINT = WATER + ZONES * CYCLE
-const SURF = GLINT + ZONES * CYCLE, SURF_N = 34
-const LACE = SURF + SURF_N, LACE_N = 12 // foam left behind on the wash
-const SAND = LACE + LACE_N, SAND_N = 10
-const DUNE = SAND + SAND_N, DUNE_N = 8
-const GRASS = DUNE + DUNE_N, GRASS_N = 5
-const PIER = GRASS + GRASS_N, PIER_N = 6
-const HOUSE = PIER + PIER_N, HOUSE_N = 9
-const LAMP = HOUSE + HOUSE_N // the lamp, then its reflection
-const LAMP_N = 3
+export const ZONES = 4
+export const SKY = 1, SKY_N = 24
+export const CLOUD = SKY + SKY_N, CLOUD_N = 8
+export const CITY = CLOUD + CLOUD_N
+export const PANES = CITY + 3 // 6 kinds of window that keep their own hours
+export const METER = PANES + 6, METER_N = 8 // windows that climb with the music, 3 bands
+export const WHEEL = METER + 3 * METER_N, WHEEL_N = 12
+export const BEACON = WHEEL + WHEEL_N // 2, on the masts
+export const STREAK = BEACON + 2, STREAK_N = 8 // the city's lights on the water
+export const CITY_N = STREAK + STREAK_N - CITY
+export const WATER = CITY + CITY_N
+export const GLINT = WATER + ZONES * CYCLE
+export const SURF = GLINT + ZONES * CYCLE, SURF_N = 34
+export const LACE = SURF + SURF_N, LACE_N = 12 // foam left behind on the wash
+export const SAND = LACE + LACE_N, SAND_N = 10
+export const DUNE = SAND + SAND_N, DUNE_N = 8
+export const GRASS = DUNE + DUNE_N, GRASS_N = 5
+export const PIER = GRASS + GRASS_N, PIER_N = 6
+export const HOUSE = PIER + PIER_N, HOUSE_N = 9
+export const LAMP = HOUSE + HOUSE_N // the lamp, then its reflection
+export const LAMP_N = 3
 // The rig. Each material is a few shades, lit by the hour; the rest glows.
-const WOOD = LAMP + LAMP_N, WOOD_N = 5
-const BLACKS = WOOD + WOOD_N, BLACKS_N = 4
-const GREY = BLACKS + BLACKS_N, GREY_N = 5
-const NAVY = GREY + GREY_N, NAVY_N = 3
-const SILVER = NAVY + NAVY_N, SILVER_N = 3
-const CONE = SILVER + SILVER_N, CONE_N = 12 // rings, center to surround
-const LED = CONE + CONE_N, LED_N = 8
-const TUBE = LED + LED_N
-const VOID = TUBE + 2 // the page's black
+export const WOOD = LAMP + LAMP_N, WOOD_N = 5
+export const BLACKS = WOOD + WOOD_N, BLACKS_N = 4
+export const GREY = BLACKS + BLACKS_N, GREY_N = 5
+export const NAVY = GREY + GREY_N, NAVY_N = 3
+export const SILVER = NAVY + NAVY_N, SILVER_N = 3
+export const CONE = SILVER + SILVER_N, CONE_N = 12 // rings, center to surround
+export const LED = CONE + CONE_N, LED_N = 8
+export const TUBE = LED + LED_N
+export const VOID = TUBE + 2 // the page's black
 export const COLORS = VOID + 1
 
 // ---------------------------------------------------------------------- noise
 
-const hash = (x: number, y: number, s = 0) => {
+export const hash = (x: number, y: number, s = 0) => {
   let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   h = Math.imul(h ^ (h >>> 16), 2246822519)
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296
 }
-const smooth = (t: number) => t * t * (3 - 2 * t)
-const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-const noise = (x: number, y: number, s = 0) => {
+export const smooth = (t: number) => t * t * (3 - 2 * t)
+export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+export const noise = (x: number, y: number, s = 0) => {
   const xi = Math.floor(x), yi = Math.floor(y)
   const u = smooth(x - xi), v = smooth(y - yi)
   return lerp(
@@ -76,7 +76,7 @@ const noise = (x: number, y: number, s = 0) => {
     v
   )
 }
-const fbm = (x: number, y: number, s = 0) =>
+export const fbm = (x: number, y: number, s = 0) =>
   noise(x, y, s) * 0.55 + noise(x * 2.1, y * 2.1, s + 1) * 0.3 + noise(x * 4.3, y * 4.3, s + 2) * 0.15
 
 // 4x4 ordered dither, the checker look of old hand-dithered skies.
@@ -86,11 +86,11 @@ const bayer = (x: number, y: number) => (BAYER[(y & 3) * 4 + (x & 3)]! + 0.5) / 
 // -------------------------------------------------------------------- picture
 
 export const HEIGHT = 240
-const SINK = 16 // rows below the picture's own floor, where the sand sinks into the page
-const DISSOLVE = 24 // rows it takes to go
-const HORIZON = 106
-const SUN_R = 30
-const MOON_R = 9
+export const SINK = 16 // rows below the picture's own floor, where the sand sinks into the page
+export const DISSOLVE = 24 // rows it takes to go
+export const HORIZON = 106
+export const SUN_R = 30
+export const MOON_R = 9
 
 // A place in the picture, in its own pixels.
 export type Box = { x: number; y: number; w: number; h: number }
@@ -914,27 +914,27 @@ export type Frame = {
   dark: number // how far the trans gate dims the rack's lamps, 0 to 1
 }
 
-const pal = new Float32Array(COLORS * 3)
-const words = new Uint32Array(COLORS)
-const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+export const pal = new Float32Array(COLORS * 3)
+export const words = new Uint32Array(COLORS)
+export const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const pack = (r: number, g: number, b: number) =>
   ((255 << 24) | (Math.min(255, b) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)) >>> 0
 const set = (i: number, v: RGB) => pal.set(v, i * 3)
-const loop = (a: number, n: number) => ((a % n) + n) % n
-const near = (a: number, b: number, n: number) => {
+export const loop = (a: number, n: number) => ((a % n) + n) % n
+export const near = (a: number, b: number, n: number) => {
   const d = Math.abs(loop(a - b, n))
   return Math.min(d, n - d)
 }
 const BLACK: RGB = [0, 0, 0]
 
 // A color from a looping r, g, b ramp, at a place from 0 to 1.
-const rampAt = (ramp: Float32Array, at: number): RGB => {
+export const rampAt = (ramp: Float32Array, at: number): RGB => {
   const n = ramp.length / 3
   const j = Math.floor(loop(at, 1) * n) * 3
   return [ramp[j]!, ramp[j + 1]!, ramp[j + 2]!]
 }
 
-const buildColors = (f: Frame) => {
+export const buildColors = (f: Frame) => {
   const o = f.hour
 
   // Sky, out of the page's black.
@@ -1093,19 +1093,9 @@ const buildColors = (f: Frame) => {
   for (let i = 0; i < COLORS; i++) words[i] = pack(pal[i * 3]!, pal[i * 3 + 1]!, pal[i * 3 + 2]!)
 }
 
-// Draw one frame as 32-bit RGBA words (little-endian, as ImageData reads them).
-export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
-  buildColors(f)
+// Lamp light by shell: longest side on, nothing as it points at us or away.
+export const beamLight = (f: Frame) => {
   const o = f.hour
-  const { px, sky, sun, moon, beam, aurora } = s
-  for (let i = 0; i < px.length; i++) dst[i] = words[px[i]!]!
-
-  const night = o.starA
-  // The kick warms the horizon behind the towers.
-  const glow = o.glowA * (1 + 0.5 * f.low * f.aurora)
-  const curtain = f.aurora * o.auroraA
-
-  // Lamp light by shell: longest side on, nothing as it points at us or away.
   const swing = Math.sin(2 * Math.PI * f.beam)
   const flash = Math.max(0, Math.cos(2 * Math.PI * f.beam)) ** 14
   const shell = new Float32Array(33)
@@ -1116,8 +1106,12 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
     shell[1 + k] = o.beamA * Math.max(swing > 0 ? a : 0, halo) * (1 + 0.5 * f.low)
     shell[17 + k] = o.beamA * Math.max(swing < 0 ? a : 0, halo) * (1 + 0.5 * f.low)
   }
+  return shell
+}
 
-  // Aurora: color and strength for each fold and brightness step.
+// The aurora: color and strength for each fold and brightness step.
+export const auroraLight = (f: Frame) => {
+  const curtain = f.aurora * f.hour.auroraA
   const cur = new Float32Array(256 * 3)
   if (curtain > 0.01) {
     for (let p = 0; p < 32; p++) {
@@ -1137,6 +1131,23 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
       }
     }
   }
+  return cur
+}
+
+// Draw one frame as 32-bit RGBA words (little-endian, as ImageData reads them).
+export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
+  buildColors(f)
+  const o = f.hour
+  const { px, sky, sun, moon, beam, aurora } = s
+  for (let i = 0; i < px.length; i++) dst[i] = words[px[i]!]!
+
+  const night = o.starA
+  // The kick warms the horizon behind the towers.
+  const glow = o.glowA * (1 + 0.5 * f.low * f.aurora)
+  const curtain = f.aurora * o.auroraA
+
+  const shell = beamLight(f)
+  const cur = auroraLight(f)
 
   const end = s.w * HORIZON
   for (let i = 0; i < end; i++) {
@@ -1218,7 +1229,7 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
 //   0.42 to 0.72  the yacht, far out
 //   0.76 to 0.98  a sailboat comes back the other way
 //   0.86 to 0.92  the jet ski, home again
-const BOATS = [
+export const BOATS = [
   { kind: "party", from: 0, to: 0.38, way: 1 },
   { kind: "ski", from: 0.15, to: 0.21, way: 1 },
   { kind: "yacht", from: 0.42, to: 0.72, way: 1 },
@@ -1400,10 +1411,10 @@ const FOLK = {
   right: ["..hh.a", "..hha.", ".att..", "a.tt..", "...tt.", "..ppp.", "..p.p.", "..p..p"]
 } as const
 const MOVES = [["left", "right"], ["up", "stand"], ["up", "left"], ["right", "up"]] as const
-const TOPS: RGB[] = [[255, 92, 122], [84, 214, 255], [255, 210, 84], [172, 116, 255], [96, 236, 160], [255, 150, 72], [244, 240, 250]]
-const SKIN: RGB[] = [[240, 190, 156], [150, 98, 72], [206, 150, 112], [104, 66, 50]]
-const JEANS: RGB[] = [[92, 104, 168], [178, 168, 190], [66, 62, 96]]
-const LAMPS: RGB[] = [[255, 74, 150], [70, 200, 255], [255, 196, 74], [146, 92, 255], [70, 240, 160]]
+export const TOPS: RGB[] = [[255, 92, 122], [84, 214, 255], [255, 210, 84], [172, 116, 255], [96, 236, 160], [255, 150, 72], [244, 240, 250]]
+export const SKIN: RGB[] = [[240, 190, 156], [150, 98, 72], [206, 150, 112], [104, 66, 50]]
+export const JEANS: RGB[] = [[92, 104, 168], [178, 168, 190], [66, 62, 96]]
+export const LAMPS: RGB[] = [[255, 74, 150], [70, 200, 255], [255, 196, 74], [146, 92, 255], [70, 240, 160]]
 
 // The party boat: two decks of people, a DJ up top, and lamps in the colors of
 // the cover. It is slow and close in. With nothing playing they stand about with

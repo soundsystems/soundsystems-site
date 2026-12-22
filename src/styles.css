@@ -4511,6 +4511,21 @@ button.dj-track-btn:not(.is-skel) {
   opacity: 0;
   transition: opacity 600ms ease;
 }
+/* The definition test (src/lake-gl.ts): the same picture with more pixels, over
+   the first one. */
+.lake-fine {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.lake[data-lake-fine] .lake-fine {
+  opacity: 1;
+}
 /* The rack's screens, smooth where the rest is pixels. src/lake.ts lays this
    canvas over the openings. */
 .lake-screens {
@@ -4529,7 +4544,10 @@ button.dj-track-btn:not(.is-skel) {
   position: relative;
   padding-top: 1rem;
 }
-.lake-hour {
+.lake-detail {
+  margin-left: 1.5rem;
+}
+:is(.lake-hour, .lake-detail) {
   padding: 0.5rem 0;
   font-size: 0.8125rem;
   color: #a3a3b2;
@@ -4539,17 +4557,22 @@ button.dj-track-btn:not(.is-skel) {
   content: ", " attr(data-hour);
   color: #ededed;
 }
+.lake-detail::after {
+  content: ", " attr(data-detail);
+  color: #ededed;
+}
 @media (hover: hover) {
-  .lake-hour:hover {
+  :is(.lake-hour, .lake-detail):hover {
     color: #ededed;
   }
 }
-.lake-hour:focus-visible {
+:is(.lake-hour, .lake-detail):focus-visible {
   outline: 1px solid currentColor;
   outline-offset: 0.25rem;
 }
 @media (prefers-reduced-motion: reduce) {
   .lake-canvas,
+  .lake-fine,
   .lake-screens {
     transition: none;
   }
