@@ -4,7 +4,7 @@
 
 ### Changes
 
-- in the playlist, the two loaded deck rows pick up their own album colors. up next stays neutral.
+- in the playlist, the two loaded deck rows pick up their own album colors. the color is a soft, short wash behind the start of the title. up next and the deck badges stay neutral.
 
 - the floating player and each deck’s track strip pick up a soft tint from the cover art. the floating player follows the track it shows; the deck strips keep their own colors.
 
