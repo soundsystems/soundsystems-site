@@ -4511,6 +4511,20 @@ button.dj-track-btn:not(.is-skel) {
   opacity: 0;
   transition: opacity 600ms ease;
 }
+/* The same picture with more pixels (src/lake-gl.ts), over the first one. */
+.lake-fine {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.lake[data-lake-fine] .lake-fine {
+  opacity: 1;
+}
 /* The rack's screens, smooth where the rest is pixels. src/lake.ts lays this
    canvas over the openings. */
 .lake-screens {
@@ -4550,6 +4564,7 @@ button.dj-track-btn:not(.is-skel) {
 }
 @media (prefers-reduced-motion: reduce) {
   .lake-canvas,
+  .lake-fine,
   .lake-screens {
     transition: none;
   }
