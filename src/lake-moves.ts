@@ -190,9 +190,11 @@ export const makeReader = (chance: () => number = Math.random) => {
           const least = alone ? 7 : 3
           if (wait >= least && Math.abs(lead.speed) > 0.8 && !lead.held) {
             const late = lead.beat === null || kinds.has("brake") ? 0 : off(lead.beat - fading)
-            const big = (alone ? (wait >= 30 ? 3 : wait >= 15 ? 2 : 1) : wait >= 15 ? 3 : wait >= 7 ? 2 : 1) - (late > 0.3 && wait < 15 ? 1 : 0)
+            const size = alone ? (wait >= 30 ? 3 : wait >= 15 ? 2 : 1) : wait >= 15 ? 3 : wait >= 7 ? 2 : 1
+            // Letting go off the beat costs a size, never the whole thing.
+            const big = size === 2 && late > 0.3 ? 1 : size
             // They land on the beat, whenever the hand let go.
-            if (big > 0 && c.boo < 0.4) due = { big, own: alone, in: lead.beat === null ? 0 : (Math.ceil(lead.beat - 0.12) - lead.beat + 1) % 1 }
+            if (c.boo < 0.4) due = { big, own: alone, in: lead.beat === null ? 0 : (Math.ceil(lead.beat - 0.12) - lead.beat + 1) % 1 }
           }
           wait = 0
           kinds = new Set()
