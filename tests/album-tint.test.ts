@@ -29,7 +29,7 @@ test("the ramp and tint share one decode and sample per URL, including neutral c
         getImageData: () => {
           reads++
           if (src === "tainted") throw Error("Denied")
-          return { data: src === "gray" ? gray : warm }
+          return { data: src === "gray" ? gray : src === "white" ? [252, 252, 252, 255] : src === "black" ? [0, 0, 0, 255] : src === "transparent" ? [255, 255, 255, 0] : warm }
         }
       }
     }
@@ -42,11 +42,14 @@ test("the ramp and tint share one decode and sample per URL, including neutral c
     assert.equal(loads, 1)
     assert.equal(reads, 1)
     assert.equal(stopsFromPixels(gray), null)
-    for (const neutral of ["gray", "tainted", "broken"]) {
+    assert.deepEqual(await Promise.all([artTint("gray"), artRamp("gray")]), [[135, 135, 135], null])
+    assert.deepEqual(await artTint("white"), [191, 191, 191])
+    assert.deepEqual(await artTint("black"), [84, 84, 84])
+    for (const neutral of ["transparent", "tainted", "broken"]) {
       assert.deepEqual(await Promise.all([artTint(neutral), artRamp(neutral)]), [null, null])
     }
-    assert.equal(loads, 4)
-    assert.equal(reads, 3)
+    assert.equal(loads, 7)
+    assert.equal(reads, 6)
   } finally {
     if (previous) Object.defineProperty(globalThis, "Image", previous)
     else Reflect.deleteProperty(globalThis, "Image")
@@ -110,10 +113,21 @@ test("platter colors stay stable until the latest cover settles, with neutral re
   await Promise.resolve()
   assert.equal(styles.get("--platter-tint"), "rgb(53 106 216)")
   sync(node, "gray")
-  pending.get("gray")?.(null)
+  pending.get("gray")?.([170, 170, 170])
   await Promise.resolve()
+  assert.equal(styles.get("--platter-cover"), "100%")
+  assert.equal(styles.get("--platter-achromatic"), "1")
+  assert.equal(styles.get("--platter-tint"), "rgb(170 170 170)")
+  sync(node, "warm")
+  pending.get("warm")?.([220, 151, 68])
+  await Promise.resolve()
+  assert.equal(styles.has("--platter-achromatic"), false)
+  assert.equal(styles.get("--platter-tint"), "rgb(220 151 68)")
+  sync(node, "broken")
+  pending.get("broken")?.(null)
+  await Promise.resolve()
+  assert.equal(styles.has("--platter-achromatic"), false)
   assert.equal(styles.has("--platter-cover"), false)
-  assert.equal(styles.get("--platter-tint"), "rgb(53 106 216)")
   sync(node, "late")
   sync(node, "")
   pending.get("late")?.([1, 2, 3])
