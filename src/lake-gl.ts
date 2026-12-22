@@ -85,6 +85,7 @@ export type Lens = {
   load: (picture: Fine) => boolean
   draw: (f: Frame) => void
   free: () => void
+  readonly most: number // finest step it keeps up at
   readonly k: number // of the picture that is loaded, 0 for none
   readonly cols: number
 }
@@ -190,5 +191,5 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     gl.deleteProgram(program)
     gl.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  return { load, draw, free, get k() { return k }, get cols() { return cols } }
+  return { load, draw, free, most: 99, get k() { return k }, get cols() { return cols } }
 }

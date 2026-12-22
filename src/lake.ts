@@ -156,7 +156,9 @@ const bind = (root: HTMLElement): (() => void) => {
   let stats = ""
   const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w)
   const steps = (): [number, number, number] => {
-    const most = Math.min(cellNow, FINEST)
+    let most = Math.min(cellNow, FINEST, lens?.most ?? FINEST)
+    // Every fine pixel is a whole number of screen pixels.
+    while (cellNow % most) most--
     const middle = most % 3 === 0 && most > 3 ? 3 : most % 2 === 0 && most > 2 ? 2 : most
     return [1, middle, most]
   }
@@ -177,9 +179,12 @@ const bind = (root: HTMLElement): (() => void) => {
     if (!lens) {
       if (lensAsked) return
       lensAsked = true
-      import("./lake-gl.ts").then((m) => {
+      import("./lake-gl.ts").then(async (m) => {
         if (!alive) return
         lens = m.makeLens(fineCanvas)
+        // With no GPU, a slower drawing of the middle step.
+        lens ??= (await import("./lake-soft.ts")).makeSoft(fineCanvas)
+        if (!alive) return
         failed = !lens
         refine()
       })
@@ -210,7 +215,8 @@ const bind = (root: HTMLElement): (() => void) => {
     frames++
     busy += ms
     if (at - since < 2000 || !fineOn()) return
-    stats = `, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms, drawn in ${took.toFixed(1)} s`
+    const soft = lens!.most < FINEST ? ", no GPU" : ""
+    stats = `${soft}, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms, drawn in ${took.toFixed(1)} s`
     frames = busy = 0
     detailLabel()
   }
