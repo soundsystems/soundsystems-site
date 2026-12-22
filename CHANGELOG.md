@@ -13,7 +13,7 @@
 
 ### home
 
-- on wide screens the mixer sits beside the big disc, so the decks and the rack fit on one screen.
+- on wide screens the mixer sits beside the big disc, so the decks and the rack fit on one screen. the mini player stays out of its way.
 - the **sound systems** title has even dots on standard, non-retina monitors. it's a little larger there. sharper screens look the same as before.
 - the title and page headings load in their pixel fonts from the start, with no stand-in font first. a band of color runs through the title once as it wakes up.
 

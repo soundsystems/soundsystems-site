@@ -1447,8 +1447,10 @@ const loadPlaylist = async () => {
 // It sits in the layout, so route changes never remount it: one element, one
 // observer, listeners on document installed once.
 const isHome = () => location.pathname.replace(/\/+$/, "") === ""
-// The main transport row on home (the original play button lives in it).
-const MINI_WATCH = ".cd-controls"
+// The main transport row on home (the original play button lives in it), and the
+// mixer's own play button, so the pill never sits on the crossfader. A closed
+// mixer has no size and doesn't count.
+const MINI_WATCH = ".cd-controls,.dj-play"
 let miniIo: IntersectionObserver | null = null
 const miniWatched = new Set<Element>()
 let miniRowOut = false
@@ -1460,7 +1462,7 @@ const miniRecalc = () => {
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.height > 0)
   const vh = window.innerHeight
-  // Out of view: the row is fully above the top or fully below the bottom.
+  // Out of view: each is fully above the top or fully below the bottom.
   const out = rects.length > 0 && rects.every((r) => r.bottom <= 0 || r.top >= vh)
   if (out === miniRowOut) return false
   miniRowOut = out

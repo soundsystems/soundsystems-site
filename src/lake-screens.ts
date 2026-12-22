@@ -12,7 +12,7 @@ import type { Box } from "./lake-scene.ts"
 //    a compressor's does.
 // 3. The spectrum of the deck being followed, and its waveform drawn as a
 //    figure on a slow phosphor. Filters draw their curve over the spectrum. The
-//    flanger splits the figure in two, and a roll holds it, sinking away once
+//    flanger splits the figure in two, and a roll holds it, a copy sinking away
 //    each time round.
 //
 // The trans gate dims all three, never by much when it is fast.
@@ -572,8 +572,8 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
       steep = Math.max(fast, steep * Math.exp(-dt / 2.5), 0.002)
       const points = n - 2 * reach, light = ((0.085 * 1024) / n) * scale * (1 - idle) * lines
       if (s.roll) {
-        // Hold one figure for as long as the loop goes round. Copies of it sink
-        // away, one place for each time round; a very short loop holds still.
+        // Hold one figure for as long as the loop goes round. A copy peels off
+        // and sinks away each time round; a very short loop only holds.
         if (!kept || kept.length !== points * 2) {
           kept = new Float32Array(points * 2)
           // As large as the screen, even if the roll began on a quiet moment.
@@ -583,10 +583,11 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
           }
         }
         const figure = kept
-        const turnAt = s.roll.seconds > 0.3 ? s.roll.at : 0
-        for (let k = 0; k < 4; k++) {
-          const size = 0.62 ** (k + turnAt), glow = k ? 0.62 ** (k + turnAt) : 1 - 0.38 * turnAt
-          traces(points, light * 0.9 * glow * size, (i) => [figure[i * 2]! * size, figure[i * 2 + 1]! * size])
+        traces(points, light * 0.9, (i) => [figure[i * 2]!, figure[i * 2 + 1]!])
+        const turnAt = s.roll.at
+        if (s.roll.seconds > 0.3 && turnAt < 0.98) {
+          const size = 1 - 0.75 * turnAt
+          traces(points, light * 0.5 * (1 - turnAt) * size, (i) => [figure[i * 2]! * size, figure[i * 2 + 1]! * size])
         }
       } else {
         kept = null
