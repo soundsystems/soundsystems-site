@@ -494,16 +494,35 @@ html {
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
     conic-gradient(
       from 200deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.20), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.25), #d9d9d9)) 0deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.18), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.74), #9fe8ff)) 45deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.25), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.88), #c9d6ff)) 90deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.44), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.71), #e0a8ff)) 135deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.62), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.44), #ffc9e3)) 180deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.59), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.20), #ffe39a)) 225deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.45), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.17), #c8ffd8)) 270deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.27), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.33), #a8f0ff)) 315deg,
-      color-mix(in oklab, white calc(var(--platter-cover) * 0.20), color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.25), #d9d9d9)) 360deg
+      #d9d9d9 0deg,
+      #9fe8ff 45deg,
+      #c9d6ff 90deg,
+      #e0a8ff 135deg,
+      #ffc9e3 180deg,
+      #ffe39a 225deg,
+      #c8ffd8 270deg,
+      #a8f0ff 315deg,
+      #d9d9d9 360deg
     );
+}
+
+@supports (background: conic-gradient(color-mix(in oklab, white calc(60% * 0.5), black), white)) {
+  .cd-face::before {
+    background:
+      radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+      conic-gradient(
+        from 200deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 0deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.18), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.74), #9fe8ff)) 45deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.25), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.88), #c9d6ff)) 90deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.44), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.71), #e0a8ff)) 135deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.62), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.44), #ffc9e3)) 180deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.59), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.20), #ffe39a)) 225deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.45), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.17), #c8ffd8)) 270deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.27), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.33), #a8f0ff)) 315deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 360deg
+      );
+  }
 }
 
 /* WebKit (iOS Safari) only honours backface-visibility on an element that
@@ -545,8 +564,7 @@ html {
   background: linear-gradient(
     115deg,
     transparent calc(38% - var(--cd-spd, 0) * 10%),
-    rgb(from color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.32), white)
-      r g b / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
+    rgb(255 255 255 / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
     transparent calc(58% + var(--cd-spd, 0) * 10%)
   );
   opacity: var(--cd-refl, 1);
@@ -1587,16 +1605,16 @@ html {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  opacity: var(--platter-cover);
+  opacity: var(--platter-cover, 0%);
 }
 .cd-grooves::before {
   background: radial-gradient(ellipse 53% 38% at 9% 4%,
-    color-mix(in oklab, var(--platter-tint) 76%, transparent), transparent 95%);
+    color-mix(in oklab, var(--platter-tint, white) 76%, transparent), transparent 95%);
   mask-image: radial-gradient(circle closest-side, transparent 54%, #000 70%);
 }
 .dj-light::before {
   background: radial-gradient(ellipse 72% 55% at 10% 16%,
-    color-mix(in oklab, var(--platter-tint) 74%, transparent), transparent 96%);
+    color-mix(in oklab, var(--platter-tint, white) 74%, transparent), transparent 96%);
   mask-image: radial-gradient(circle closest-side, transparent 48%, #000 69%);
 }
 
@@ -1609,8 +1627,7 @@ html {
   background: linear-gradient(
     125deg,
     transparent calc(30% - var(--cd-spd, 0) * 10%),
-    rgb(from color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.60), white)
-      r g b / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
+    rgb(255 255 255 / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
     transparent calc(56% + var(--cd-spd, 0) * 10%)
   );
   opacity: var(--cd-refl, 1);
