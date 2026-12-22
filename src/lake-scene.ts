@@ -1065,7 +1065,7 @@ const buildColors = (f: Frame) => {
     const v = 0.5 + 0.5 * Math.sin((2 * Math.PI * (i - f.curtain * 0.5)) / SWIRL_N)
     set(SWIRL + i, mix([22, 18, 60], mix([90, 190, 255], [255, 110, 190], v), glowing * (0.18 + 0.7 * v ** 2 + 0.2 * f.mid)))
   }
-  const vu = clamp(0.12 + 0.55 * f.low + 0.35 * f.mid) * (NEEDLE_N - 1)
+  const vu = clamp(0.1 + 0.5 * f.low + 0.32 * f.mid, 0, 0.88) * (NEEDLE_N - 1)
   const face: RGB = mix([150, 84, 40], [255, 190, 104], glowing)
   for (let i = 0; i < NEEDLE_N; i++) set(NEEDLE + i, mix(face, [48, 20, 20], clamp(1.15 - Math.abs(i - vu))))
   set(DIAL, face)

@@ -41,6 +41,19 @@ const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
 let art: typeof import("./lake-scene.ts") | null = null
 let pick: Pick = "now"
 
+// The wordmark's ramps carry a white-hot band at their start, for its sweep. In
+// the sky that shows as white specks, so close the loop over it here.
+const BAND = 4
+const withoutBand = (ramp: Float32Array): Float32Array => {
+  const out = ramp.slice()
+  const n = ramp.length / 3
+  for (let i = -BAND + 1; i < BAND; i++) {
+    const t = (i + BAND) / (2 * BAND)
+    for (let c = 0; c < 3; c++) out[((i + n) % n) * 3 + c] = ramp[(n - BAND) * 3 + c]! * (1 - t) + ramp[BAND * 3 + c]! * t
+  }
+  return out
+}
+
 // Which deck the water follows, and how strongly it is heard.
 const lead = (): { deck: Deck; speed: number; level: number } | null => {
   const mixer = getEngine()?.visualMixer()
@@ -126,7 +139,7 @@ const bind = (root: HTMLElement): (() => void) => {
     if (!src) return
     artRamp(src).then((r) => {
       if (!alive || cover !== src) return
-      target = r
+      target = r && withoutBand(r)
       if (still) start()
     })
   }
