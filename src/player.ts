@@ -1866,7 +1866,7 @@ const miniHome = (e: MouseEvent) => {
   // Already home: take the user back up to the player instead of navigating.
   e.preventDefault()
   e.stopImmediatePropagation()
-  const target = document.querySelector<HTMLElement>(".cd-controls-wrap")
+  const target = document.querySelector<HTMLElement>(".cd-controls")
   const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
   target?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" })
 }
