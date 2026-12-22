@@ -29,6 +29,24 @@ installTap()
 installCopySnippet()
 installColorCycle()
 
+// The mural is optional. Keep the analyser and its listeners off every other
+// page, including when the router switches pages without reloading the mixer.
+const app = document.getElementById("app")!
+let mural: HTMLIFrameElement | null = null
+let stopMural: (() => void) | undefined
+const syncMural = () => {
+  const next = app.querySelector<HTMLIFrameElement>(".lake-effect-frame")
+  if (next === mural) return
+  mural = next
+  stopMural?.()
+  stopMural = undefined
+  if (next) void import("./lake-effect.ts").then(({ installLakeEffect }) => {
+    if (next === mural && next.isConnected) stopMural = installLakeEffect(next)
+  })
+}
+new MutationObserver(syncMural).observe(app, { childList: true, subtree: true })
+syncMural()
+
 // Vercel Web Analytics and Speed Insights (scripts served by Vercel at
 // /_vercel/insights/script.js and /_vercel/speed-insights/script.js).
 inject()

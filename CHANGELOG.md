@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### site
+
+- **lake effect** puts chicago at dusk on its own page. play the mixer to light up the skyline, speakers and rack, and watch the yacht rock to the beat.
+
 ## 0.15.68 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
 

@@ -1,0 +1,448 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Lake Effect | Sound Systems</title><style>*{box-sizing:border-box}body{background:#101015;color:#f2e7d9;margin:0;font:16px system-ui,sans-serif}main{max-width:1250px;padding:clamp(16px,3.5vw,60px);margin:auto}header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px}header,footer{font:12px ui-monospace,monospace}header{letter-spacing:.08em}a{color:inherit}h1{font-size:clamp(58px,8vw,118px);line-height:.87;letter-spacing:-.085em;margin:clamp(34px,5vw,58px) 0 19px}canvas{width:100%;height:auto;image-rendering:pixelated;display:block;outline:1px solid #3a2b42}footer{padding-top:16px;flex-wrap:wrap}button{font:inherit;color:inherit;background:none;border:1px solid #827482;padding:9px 15px;min-height:44px;cursor:pointer}label{display:flex;align-items:center;gap:9px}input{accent-color:#d9b6e3;width:clamp(74px,21vw,178px)}output{color:#ead7c8}.mural{position:relative}.mural #displays{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto;outline:none;pointer-events:none}body.live{overflow:hidden}.live main{padding:0;max-width:none;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center}.live .mural,.live footer{width:min(100vw,calc((100dvh - 44px) * 1.536))}.live header,.live h1{display:none}.live footer{padding:8px 0 3px;justify-content:space-between;gap:8px}.live button{min-height:36px;padding:5px 10px}.live [hidden]{display:none}.live canvas{outline:none}</style><main><header><a href="/">SOUND SYSTEMS</a><span>CHICAGO, IL</span></header><h1>Lake Effect</h1><div class="mural"><canvas id="mural" width="384" height="250" role="img" aria-label="An illustrated Chicago skyline seen across Lake Michigan at dusk, with a slowly drifting yacht, mirrored Japanese studio speakers with palette-animated bass cones and a rack with a smoothly animated Tegeler Raumzeitmaschine and Magnetismus 2, and a rack of studio hardware with animated meters, tower lights and Ferris wheel lights"></canvas><canvas id="displays" width="1536" height="1000" aria-hidden="true"></canvas></div><footer><button type="button">Pause</button><label>Palette phase <input type="range" min="0" max="47" value="0"></label><output>01 / 48</output></footer></main><script>
+const W=384,H=250,N=48,A=new Uint8Array(W*H),L=new Int16Array(W*H),S=new Uint8Array(W*H), atmosphere=new Uint8Array(W*H);
+const ink=['#100d19','#141120','#1b152b','#241a37','#30203f','#442750','#5d305c','#793c66','#a24c6b','#c85c68','#e77968','#f39b78','#ffc094','#ffd2a6','#1a1722','#25202b','#352737','#4c323d','#62414b','#815652','#a67564','#d49878','#e4bb92','#b8a39d','#786e79','#574c60','#42374b','#30283c','#0e0c13','#060509','#4d4054','#664b70'];
+ink.push('#1c233d','#2a3453','#424e70','#647293','#17141d','#ece0cb','#af8f7b','#da7678','#13182a');
+const rgb=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const C=ink.map(rgb);
+const ramps=[['#865161','#a55b70','#c16b7b','#e48684','#ffae93','#ed947e','#ce7680','#a56171'],['#331e3c','#482849','#66405e','#98536d','#db775f','#ed9575','#a56272','#59334f'],['#2c243e','#3a2d52','#4b3a69','#685080','#a683ae','#c9acd4','#84669b','#58456e']].map(r=>r.map(rgb));
+for(const r of [['#5e465c','#6c4d68','#896485','#bc80a0','#f8c6af','#d393a2','#a0698f','#775570'],['#524363','#654775','#8f609d','#c089ba','#e2b5d7','#ffd0a3','#a77bb1','#72547f'],['#48243f','#603347','#784556','#a45869','#e68480','#fbb692','#ae6672','#754a63'],['#c77955','#dc8c60','#eba36a','#f8b976','#ffd68c','#ffdba4','#efac76','#d38a63']])ramps.push(r.map(rgb));
+let seed=543;
+function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+function p(x,y,c){x|=0;y|=0;if(x>=0&&x<W&&y>=0&&y<H){let i=y*W+x;A[i]=c;S[i]=0;atmosphere[i]=0}}
+function g(x,y,r,phase){if(x>=0&&x<W&&y>=0&&y<H){let i=y*W+x;S[i]=r+1;L[i]=phase}}
+function rect(x,y,w,h,c){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)p(i,j,c)}
+function pg(coords,c){let xmin=Math.min(...coords.map(c=>c[0])),xmax=Math.max(...coords.map(c=>c[0])),ymin=Math.min(...coords.map(c=>c[1])),ymax=Math.max(...coords.map(c=>c[1]));for(let y=ymin;y<=ymax;y++)for(let x=xmin;x<=xmax;x++){let on=false;for(let j=0,k=coords.length-1;j<coords.length;k=j++){const [a,b]=coords[j],[d,e]=coords[k];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)on=!on;}if(on)p(x,y,c)}}
+function line(x0,y0,x1,y1,c){const m=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);for(let i=0;i<=m;i++)p(Math.round(x0+(x1-x0)*i/m),Math.round(y0+(y1-y0)*i/m),c)}
+function disc(x,y,r,c,ry=r){for(let j=-ry;j<=ry;j++)for(let i=-r;i<=r;i++)if(i*i/(r*r)+j*j/(ry*ry)<=1)p(x+i,y+j,c)}
+function circle(x,y,r,c){for(let t=0;t<7;t+=1/r)p(x+Math.round(Math.cos(t)*r),y+Math.round(Math.sin(t)*r),c)}
+for(let y=0;y<117;y++)for(let x=0;x<W;x++){
+ let z=Math.floor((y+(rnd()-.5)*4)/9.4);p(x,y,Math.min(12,z+1));
+}
+for(let i=0;i<123;i++){const x=rnd()*W|0,y=rnd()*52|0;p(x,y,rnd()<.16?22:30)}
+// Clouds, cut into long irregular layers rather than a global hue shift.
+for(let i=0;i<23;i++){const y=18+i*4,x=rnd()*(W-60)|0,w=12+rnd()*73|0;const c=y<52?4:y<75?6:9;
+ for(let j=0;j<3;j++){rect(x+j*4,y+j,w-j*7,1,c);if(i%4===0)rect(x+w+5,y+j,10+j*3,1,c)}
+}
+for(let y=40;y<113;y++)for(let x=119;x<267;x++){const d=(x-193)**2+(y-109)**2;if(d<62*62){p(x,y,y<67?13:y<87?12:11);if(y>72&&y%7<2)p(x,y,y<90?10:9)}}
+atmosphere.fill(1,0,117*W);
+function b(x,y,w,kind=0){
+ rect(x,y,w,118-y,1);rect(x+1,y+1,Math.max(w-5,1),118-y-1,2);rect(x,y,Math.max(w-4,1),1,5);
+ if(kind===2){for(let d=y+3;d<115;d+=3){rect(x,d,w,1,3);rect(x+1,d,w-4,1,4)}}
+ for(let j=y+4;j<116;j+=4)for(let i=x+2;i<x+w-3;i+=4)if(rnd()<.42){p(i,j,rnd()<.32?21:18);if(rnd()<.25)p(i+1,j,20)}
+}
+for(let x=0;x<384;){let w=4+(rnd()*10|0);b(x,104+(rnd()*12|0),w);x+=w+2;}
+for(const [x,y,w] of [[11,102,12],[24,107,12],[37,99,17],[54,96,14],[72,89,18],[91,100,14],[108,90,13],[121,99,16],[137,102,13],[155,92,14],[173,98,16],[197,103,11],[211,95,18],[249,101,15],[268,92,17],[301,103,12],[316,98,17]])b(x,y,w);
+// Willis / Sears, Aon, St. Regis, and the Hancock.
+b(82,83,26);b(86,70,20);b(88,60,14);b(91,49,10);line(92,48,92,35,2);line(98,48,98,31,1);p(92,35,21);p(98,31,21);
+b(157,74,14);rect(158,74,11,1,13);for(let i=159;i<169;i+=3)rect(i,76,1,30,5);
+b(234,72,12,2);b(243,79,11,2);b(251,89,12,2);
+pg([[283,117],[286,62],[301,62],[307,117]],1);
+line(288,62,288,51,1);line(298,62,298,48,1);p(298,48,23);p(288,51,21);
+line(286,63,301,63,6);for(let j=70;j<114;j+=11){line(287,j,304,j+9,4);line(302,j,286,j+9,4);rect(290,j-2,2,1,19)}
+rect(320,114,64,4,14);circle(343,101,10,24);
+for(let i=0;i<8;i++){let a=i*Math.PI/4;let x=343+Math.round(10*Math.cos(a)),y=101+Math.round(10*Math.sin(a));line(343,101,x,y,17);p(x,y,22)}
+line(343,101,337,114,23);line(343,101,349,114,23);p(343,101,13);
+for(let i=0;i<24;i++){const t=i*Math.PI/12,x=343+Math.round(Math.cos(t)*10),y=101+Math.round(Math.sin(t)*10);g(x,y,4,-2*i)}
+g(343,101,4,9);
+for(const [x,y,phase] of [[92,35,0],[98,31,8],[288,51,17],[298,48,23]])g(x,y,5,phase);
+for(const [x,y0,w] of [[84,89,22],[89,65,12],[91,51,8],[286,66,15],[157,76,12],[236,77,8],[244,84,9]]){
+for(let y=y0;y<109;y+=4)for(let k=1;k<w;k+=5){const xx=x+k,c=A[y*W+xx];if(c>0&&c<7&&((y*3+xx*7)%8)<3)g(xx,y,3,y*2+Math.floor(xx/7)*7)}
+}
+rect(0,118,W,1,28);
+// Lake: each fixed reflection segment has a different palette phase.
+for(let y=119;y<177;y++)for(let x=0;x<W;x++){p(x,y,(y<132?3:y<151?2:1)+(rnd()<.08?1:0));atmosphere[y*W+x]=2}
+for(let i=0;i<1030;i++){
+ const y=120+(rnd()*49|0),x=rnd()*W|0, spread=35+(y-120)*1.35;
+ const warm=Math.abs(x-(191+Math.sin(y*.33)*10))<spread && rnd()<.69;
+ const w=1+(rnd()*(3+(y-117)*.22)|0);
+ for(let j=0;j<w&&x+j<W;j++)g(x+j,y,warm?1:2,Math.floor((x+j)*1.38+y*3.4+(i%7)*3));
+}
+// Compile the existing yacht once, then put back the unpainted lake.
+const waterA=A.slice(),waterL=L.slice(),waterS=S.slice(),waterMask=atmosphere.slice();
+pg([[216,138],[250,138],[243,144],[222,144]],23);rect(218,136,25,2,22);rect(223,133,17,3,23);rect(227,130,8,3,21);rect(225,134,13,1,25);rect(229,128,1,2,22);line(218,139,246,139,13);line(222,142,244,142,24);p(246,137,13);
+const hull=[];
+for(let y=128;y<=144;y++)for(let x=215;x<=250;x++){
+ const i=y*W+x;
+ if(!atmosphere[i]&&waterMask[i]===2)hull.push([x-216,y-128,A[i]]);
+}
+// Keep the seeded backdrop identical even after removing the old stationary wake.
+for(let y=145;y<163;y++)for(let x=209;x<266;x++){const center=233+(y-145)*.54; if(Math.abs(x-center)<12+(y-145)*.85&&(x+y*7)%7<4&&rnd()>.52)g(x,y,2,Math.floor((x-210)*1.8+y*3))}
+for(let j=0;j<3;j++)for(let i=0;i<21-j*3;i++)g(216-i,141+j,2,Math.floor(i*3+j*9));
+
+A.set(waterA);L.set(waterL);S.set(waterS);atmosphere.set(waterMask);
+// Deck, with black grid, confined to the foreground.
+pg([[0,169],[384,169],[384,250],[0,250]],15);rect(0,169,W,2,28);rect(0,171,W,1,30);
+for(let x=-180;x<580;x+=43)line(Math.round(192+(x-192)*.45),171,x,249,29);
+for(const y of [176,184,195,210,228])rect(0,y,W,1,29);
+for(let i=0;i<400;i++){const x=rnd()*W|0,y=172+(rnd()*72|0);if(A[y*W+x]!==29)p(x,y,rnd()>.60?17:16)}
+// One source of truth for both Pioneer Exclusive/TAD 2401-inspired stacks.
+const rigA=new Uint8Array(W*H).fill(255),rigL=new Int16Array(W*H),rigS=new Uint8Array(W*H);
+function monitor(){
+ const x=18,y=132,w=102,h=72;
+ pg([[x,y+6],[x+11,y],[x+w-6,y],[x+w,y+6]],19);
+ rect(x,y+6,w,h-6,18);rect(x+2,y+7,w-4,2,21);rect(x+3,y+11,w-7,h-17,28);
+ rect(x,y+10,3,h-12,19);rect(x+w-4,y+9,4,h-12,17);rect(x+2,y+h-6,w-4,4,19);
+ for(let i=0;i<170;i++){const a=x+(rnd()*w|0),b=y+2+(rnd()*69|0);if([18,19].includes(A[b*W+a]))p(a,b,rnd()>.6?20:17)}
+ pg([[x+19,y+14],[x+83,y+14],[x+75,y+33],[x+27,y+33]],24);
+ pg([[x+21,y+16],[x+81,y+16],[x+73,y+31],[x+29,y+31]],26);
+ pg([[x+30,y+19],[x+72,y+19],[x+67,y+28],[x+35,y+28]],25);
+ rect(x+38,y+21,27,6,28);rect(x+25,y+15,53,1,23);
+ for(let i=0;i<10;i++)line(x+25+i*6,y+15,x+34+i*4,y+24,25);
+ for(const cx of [x+29,x+73]){
+    let cy=y+49;
+    const stack=[[19,25],[18,28],[16,24],[15,26],[13,25],[11,27],[9,25],[7,27],[6,14]];
+    for(const [r,c] of stack)disc(cx,cy,r,c,Math.max(1,r-2));
+    line(cx-4,cy-4,cx+2,cy-5,24);p(cx-12,cy-10,23);p(cx+13,cy+10,15);
+ }
+ rect(x+9,y+12,8,3,23);rect(x+10,y+13,5,1,25);
+ for(const a of [x+5,x+w-6])for(const b of [y+10,y+h-8])p(a,b,21);
+}
+const background=[A.slice(),S.slice(),L.slice()];A.fill(255);S.fill(0);monitor();rigA.set(A);rigL.set(L);rigS.set(S);A.set(background[0]);S.set(background[1]);L.set(background[2]);
+for(let y=0;y<H;y++)for(let x=0;x<130;x++){let i=y*W+x;if(rigA[i]!==255){p(x,y,rigA[i]);p(W-1-x,y,rigA[i])}}
+// Center console: short tilted mixer, three distinct rack faceplates.
+
+for(const cx of [47,91]){
+ for(let yy=166;yy<=195;yy++)for(let xx=cx-16;xx<=cx+16;xx++){
+  const i=yy*W+xx,dx=xx-cx,dy=yy-181,r=Math.hypot(dx,dy*1.13);
+  if(r>15.8||r<4.2||![24,25,26,27].includes(A[i]))continue;
+  // Fixed color slots: a bright rim travels outward as the cone shadow shifts.
+  const q=Math.round(r*2.25+3.5*(dx+dy)/r);
+  g(xx,yy,7,q);g(W-1-xx,yy,7,q);
+ }
+}
+const u=133,v=159;
+pg([[u,173],[u+13,154],[u+104,154],[u+118,173]],25);line(u+13,154,u+104,154,22);line(u,172,u+117,172,23);
+for(let j=0;j<7;j++)for(let k=0;k<4;k++){const x=u+25+j*11,y=157+k*3; p(x,y,23);p(x+1,y,28);if(k===3)g(x+4,y,0,j*7)}
+
+rect(u-3,172,124,39,28);
+function plate(y,h){rect(u,y,118,h,32);rect(u+5,y+1,108,h-2,33);rect(u+5,y+1,108,1,34);rect(u+5,y+h-2,108,1,28);for(const x of [u+2,u+115]){p(x,y+2,38);p(x,y+h-3,38)}}
+function knob(x,y,r){disc(x,y,r,28);disc(x-1,y-1,r-1,35);p(x-1,y-1,37);p(x,y-r-1,38)}
+const letters={C:['011','100','100','100','011'],M:['101','111','111','101','101'],2:['110','001','010','100','111'],R:['110','101','110','101','101'],T:['111','010','010','010','010'],V:['101','101','101','101','010'],Z:['111','001','010','100','111']};
+function words(s,x,y,c){for(let k=0;k<s.length;k++){const rows=letters[s[k]];if(rows)for(let j=0;j<5;j++)for(let i=0;i<3;i++)if(rows[j][i]==='1')p(x+4*k+i,y+j,c)}}
+// Raumzeitmaschine: offset six-knob arrangement and luminous spacetime window.
+plate(173,15);
+for(const [x,y] of [[22,177],[39,177],[56,177],[14,183],[31,183],[48,183]])knob(u+x,y,2);
+rect(u+65,175,28,11,38);rect(u+67,176,24,9,40);
+g(u+8,176,6,13);g(u+104,178,4,25);p(u+104,183,38);words('RZ',u+97,181,37);
+// Magnetismus 2: black panel, set of stepped knobs, one VU and adjacent gain LED strip.
+plate(189,15);rect(u+5,190,108,12,36);rect(u+5,190,108,1,35);
+for(const [x,y] of [[14,193],[29,193],[44,193],[56,193],[18,199],[35,199],[53,199]])knob(u+x,y,2);
+rect(u+66,191,29,11,28);rect(u+68,192,25,9,20);
+rect(u+58,196,2,5,28);p(u+100,192,35);p(u+100,193,38);p(u+104,198,38);
+words('M2',u+106,196,37);
+
+function face(y,h,body,top){
+rect(u-3,y-1,124,h+2,28);rect(u,y,118,h,body);rect(u+4,y,110,1,top);rect(u+4,y+h-1,110,1,28);
+for(const x of [u+2,u+115]){p(x,y+2,38);p(x,y+h-3,38)}
+}
+// Black Box HG-2: visible tube windows flank a central twin LED meter.
+face(205,10,36,18);
+for(const x of [u+13,u+26,u+90,u+104]){knob(x,209,2);p(x,212,38)}
+for(const [x,phase] of [[u+39,4],[u+71,12]]){
+ rect(x,207,7,6,28);rect(x+2,208,3,4,33);g(x+3,209,2,phase);g(x+3,210,2,phase+4);p(x+3,211,21)
+}
+rect(u+55,207,8,6,28);
+for(let k=0;k<4;k++){g(u+57,208+k,6,k*4);g(u+60,208+k,6,k*5+6);}
+p(u+8,207,21);p(u+109,207,21);
+// WesAudio ngBusComp: black face, mirrored meter and knob blocks, bright center switches.
+face(216,12,32,35);
+for(const x of [u+10,u+46,u+71,u+108]){knob(x,220,2);knob(x,224,1)}
+for(const x of [u+17,u+82]){rect(x,217,19,8,28);rect(x+1,218,17,6,33)}
+for(let i=0;i<4;i++)rect(u+53+(i%2)*5,218+Math.floor(i/2)*4,3,2,37);
+for(let i=0;i<5;i++){p(u+39,218+i,24);p(u+78,218+i,24)}
+// Weiss DS1-MK3: brushed silver, wide left display, grouped right encoders.
+face(229,11,23,37);rect(u+6,231,4,5,28);rect(u+14,230,39,8,27);rect(u+15,231,37,6,32);
+for(const x of [u+61,u+71,u+81,u+91,u+101,u+111]){knob(x,232,2);if(x!==u+61)knob(x,236,1)}
+for(const x of [u+12,u+19,u+27,u+35,u+43,u+51])p(x,238,35);
+rect(u-1,240,120,2,29);
+// Each audio layer replaces a range of indexed colors, not the frame's hue.
+const duskCool=['#121031','#201344','#33175f','#47207d','#5d30a1','#7945b9','#9a58c9','#ba6dda','#d276cb','#ef90c2','#f291a6','#ffaaa8','#ffc2aa','#ffdab8'].map(rgb);
+const duskHot=['#210e2c','#371333','#52193a','#702044','#952b4a','#b83e49','#e35045','#fa693e','#ff863c','#ffa54c','#ffb05f','#ffc779','#ffda93','#ffe6aa'].map(rgb);
+const lakeCool=['#100d24','#191337','#241949','#332364','#482d7b'].map(rgb);
+const lakeHot=['#190d23','#2c122d','#3f1939','#542542','#713349'].map(rgb);
+const drive=(x,lo,hi)=>{const t=clamp((x-lo)/(hi-lo));return t*t*(3-2*t)};
+const blend=(a,b,t)=>a.map((v,k)=>Math.round(v+(b[k]-v)*t));
+const renderColors=Array.from({length:N},(_,f)=>ramps.map(r=>Array.from({length:N},(_,phase)=>{
+ const q=((f+phase)%N)*8/N,k=q|0,t=q-k;return r[k].map((c,j)=>Math.round(c+(r[(k+1)%8][j]-c)*t))
+})));
+// Sparse indexed palettes for a fixed strip of the lake. Each position's
+// precomputed palette enables those hull/wake colors; all others show the
+// underlying water. No moving canvas layer, CSS transform or per-frame geometry.
+const YACHT_STEPS=W+94, YACHT_START=160, YACHT_RATE=21;
+const yachtPalettes=Array.from({length:YACHT_STEPS},(_,step)=>{
+ const left=step-55,y0=120+Math.round(1.05*Math.sin(step/11.5));
+ const keys=[];
+ function key(x,y,i){
+  if(x>=0&&x<W&&y>=119&&y<169&&atmosphere[y*W+x]===2)keys.push((y*W+x)*64+i);
+ }
+ for(let dy=0;dy<3;dy++){
+  for(let k=2+dy*4;k<25-dy*3;k+=2){
+   if((k+dy*3)%7<5)key(left-k,y0+11+dy*2,41+(k+dy)%5);
+  }
+ }
+ for(const [x,y,c] of hull)key(left+x,y0+y,c);
+ return Uint32Array.from(keys);
+});
+const yachtWake=ramps[2].slice(2,7);
+const yachtFrame=(time)=>((Math.floor(YACHT_START+YACHT_RATE*time)%YACHT_STEPS)+YACHT_STEPS)%YACHT_STEPS;
+const partyPalette=[[44,24,46],[238,165,101],[110,202,215],[242,130,173],[134,103,154],[214,169,132]];
+const sailors=[[5,7,2,0.1],[10,7,5,0.56],[26,7,4,0.31],[30,8,5,0.86]];
+const lights=[[4,9,1],[8,9,3],[13,10,2],[18,10,1],[23,10,3],[27,10,2],[31,10,1]];
+const yachtPose=(time,beats=null,lock=0)=>{
+ const idle=.3*Math.sin(time*1.63),idleBob=.33*Math.sin(time*2.01);
+ const on=Number.isFinite(beats)?lock:0;
+ const phase=Number.isFinite(beats)?beats:0;
+ return {
+  roll:idle*(1-on)+1.72*Math.sin(Math.PI*phase)*on,
+  bob:idleBob*(1-on)+(.64*Math.cos(2*Math.PI*phase)-.23)*on,
+  swing:phase*2*Math.PI,
+  pulse:(.5+.5*Math.cos(2*Math.PI*phase))**2*on,
+  lock:on,
+ };
+};
+function partyBoat(out,left,y0,pose,f){
+ const offset=x=>Math.round(pose.bob+pose.roll*(x-17)/17);
+ function mark(x,y,rgb,alpha=1){
+  const xx=left+x,yy=y0+y+offset(x),i=yy*W+xx;
+  if(xx<0||xx>=W||yy<119||yy>=169||atmosphere[i]!==2)return;
+  for(let k=0;k<3;k++)out[i*4+k]=Math.round(out[i*4+k]*(1-alpha)+rgb[k]*alpha);
+ }
+ for(const [x,y,c,jitter] of sailors){
+  const dance=pose.lock>.12?Math.sin(pose.swing+jitter*6.28):0;
+  const headY=y-3-(dance>.45?1:0);
+  mark(x,headY,partyPalette[c],.86);
+  mark(x,headY+1,partyPalette[0],.94);mark(x,headY+2,partyPalette[0],.9);mark(x,y,partyPalette[0],.8);
+  mark(x+(dance<0?-1:1),headY+(Math.abs(dance)>.7?0:1),partyPalette[c],.68);
+ }
+ for(const [x,y,k] of lights){
+  const color=partyPalette[k];
+  const breathing=.5+.5*Math.sin(f/N*2*Math.PI+x*.61);
+  const radiant=.43+.12*breathing+.15*pose.pulse;
+  mark(x,y,color,radiant);
+  mark(x-1,y,color,radiant*.20);mark(x+1,y,color,radiant*.20);
+  mark(x,y-1,color,radiant*.19);mark(x,y+1,color,radiant*.22);
+  mark(x,y+3,color,radiant*.11);
+ }
+}
+function raster(f,out,live=null,yachtTime=0){
+ const input=live?drive(.56*live.bass+.69*live.subBass,.04,.73):response(f/14).input;
+ const burst=live?drive(live.hit||0,.035,.36):0;
+ const warm=live?Math.max(.96*input,burst):0;
+ const air=live?drive(live.mid*.88+live.high*.48,.04,.56):0;
+ const dusk=C.map((c,i)=>{
+  if(i>=duskHot.length)return c;
+  return blend(blend(c,duskCool[i],air),duskHot[i],warm);
+ });
+ const water=C.map((c,i)=>i>=lakeHot.length?c:blend(blend(c,lakeCool[i],air),lakeHot[i],warm));
+ const conePalette=C.map(c=>Array.from({length:64},(_,j)=>{
+  const q=j-10,edge=Math.exp(-((q-13-27*input)**2)/27);
+  const tilt=Math.sin(q*.33-input*4);
+  const shade=input*(edge*.88+tilt*.35-.22);
+  return c.map((v,k)=>Math.max(0,Math.min(255,Math.round(v+shade*(live?[88,63,106][k]:[53,42,69][k])))));
+ }));
+ const responseGain=live?[.55+warm*.85,.34+warm*1.45,.38+air*1.18,.45+air*.88,.40+air*1.02,.45+air*.92,.60+warm*.63]:null;
+ const tables=responseGain?renderColors[f].map((row,b)=>row.map(rgb=>rgb.map(v=>Math.min(255,Math.round(v*responseGain[b]))))):renderColors[f];
+ for(let i=0;i<A.length;i++){
+  const c=S[i]===8?conePalette[A[i]][L[i]+10]:S[i]?tables[S[i]-1][(L[i]%N+N)%N]:atmosphere[i]===1?dusk[A[i]]:atmosphere[i]===2?water[A[i]]:C[A[i]];
+  const o=i*4;out[o]=c[0];out[o+1]=c[1];out[o+2]=c[2];out[o+3]=255;
+ }
+ const step=yachtFrame(yachtTime),left=step-55,y0=120+Math.round(1.05*Math.sin(step/11.5));
+ const pose=yachtPose(yachtTime,live?.yachtBeats??null,live?.yachtLock??0);
+ for(const key of yachtPalettes[step]){
+  const i=key>>>6,c=key&63,o=i*4;
+  if(c<41){
+   const x=i%W, y=(i/W|0)+Math.round(pose.bob+pose.roll*(x-left-17)/17),o2=(y*W+x)*4;
+   if(y>=119&&y<169&&atmosphere[y*W+x]===2){out[o2]=C[c][0];out[o2+1]=C[c][1];out[o2+2]=C[c][2];}
+  }
+  else {
+   const wake=yachtWake[(c-41+Math.floor(f/5))%yachtWake.length];
+   out[o]=Math.round(out[o]*.47+wake[0]*.53);
+   out[o+1]=Math.round(out[o+1]*.47+wake[1]*.53);
+   out[o+2]=Math.round(out[o+2]*.47+wake[2]*.53);
+  }
+ }
+ partyBoat(out,left,y0,pose,f);
+ return out;
+}
+
+const Q=4,FPS=60,DURATION=N/14,TAU=2*Math.PI;
+const zones=[[u+67,176,24,9],[u+68,192,25,9],[u+58,196,2,5],[u+18,218,17,6],[u+83,218,17,6],[u+15,231,37,6]];
+const clamp=(x)=>Math.max(0,Math.min(1,x)), bell=(x,g)=>Math.exp(-(x*x)/g), mix=(a,b,t)=>a+(b-a)*t;
+
+const hits=[[.06,.94],[.76,.53],[1.25,.83],[1.92,.58],[2.48,.98],[2.97,.43]];
+function envelope(t,shape,weight=n=>n){
+ t=((t%DURATION)+DURATION)%DURATION;
+ let total=0;
+ for(let pass=-1;pass<=1;pass++)for(const [at,peak] of hits){
+  const d=t-(at+DURATION*pass);if(d>0)total+=weight(peak)*shape(d);
+ }
+ return clamp(total);
+}
+function response(t){return {
+ input:envelope(t,d=>(1-Math.exp(-d/.026))*Math.exp(-d/.155)),
+ meter:envelope(t,d=>(1-Math.exp(-d/.071))*Math.exp(-d/.294)),
+ reduction:envelope(t,d=>(1-Math.exp(-d/.014))*Math.exp(-d/.197),n=>Math.max(0,(n-.47)/.55))
+};}
+let lastTime=-1,lastResponse;
+function display(i,x,y,t,live){
+ if(t!==lastTime){lastTime=t;lastResponse=response(t)}
+ const {input,meter,reduction}=live?{input:clamp(.8*live.rms+.42*live.mid),meter:clamp(.57*live.rms+.57*live.bass),reduction:clamp((live.rms-.24)*1.2+live.subBass*.17)}:lastResponse;
+
+ const a=live?TAU*(live.rms*.25+live.mid*.3):TAU*t/DURATION;
+ if(i===0){
+
+  const sx=(x-.51)*2.85,sy=(y-.52)*1.86,r=Math.hypot(sx,sy),ph=Math.atan2(sy,sx);
+  // Match the observed dark disk and copper rim; demo motion is a signal model.
+  const edge=.55+.13*input,inner=.272+.018*meter;
+  const outside=clamp((r-edge)*33),blueEdge=bell(r-edge,.0029)*clamp((r-edge+.022)*25);
+  const rim=bell(r-inner,.0009),rasp=bell(r-(edge+.19),.10);
+  const grain=clamp(.62+.16*Math.sin(61*sx+30*sy)+.12*Math.cos(110*sx-49*sy)+.1*Math.sin(151*sy+77*sx));
+  const cloud=clamp(.50+.22*Math.sin(5*sx+5*sy)+.25*Math.cos(7*sx-4*sy)+.15*Math.sin(9*sx+16*sy));
+  const ember=clamp(.48+.32*Math.sin(6.8*sx+8*sy)+.26*Math.cos(9.4*sy-4*sx));
+  const flash=bell(r-edge-.085,.046)*(.48+.24*Math.cos(3*ph))*(.8+input*.45);
+  const green=bell(ph+.66,.24)*rim*.72;
+  const rimLive=.66+.34*meter, back=outside*grain;
+  return [9+154*rim*rimLive-51*green+back*(16+148*ember*rasp+54*flash)+28*blueEdge,
+          8+80*rim*rimLive+61*green+back*(15+104*cloud*rasp+67*flash)+69*blueEdge,
+          16+35*rim+back*(33+174*cloud*rasp+98*flash)+130*blueEdge];
+}
+
+ if(i>=3){
+  if(i===5){
+   const seam=Math.abs(x-.62)<.015;
+   const rows=[.20,.34,.48,.62,.76];let bar=0;
+   for(let j=0;j<rows.length;j++){
+    const reach=.33+.16*input+.07*Math.sin(a*2+j)*(.35+meter);
+    bar=Math.max(bar,bell(y-rows[j],.0018)*(x>.05&&x<reach?1:0));
+   }
+   const curve=bell(y-(.75-.66*clamp((x-.65)/.31)**.75),.002)*(x>.66?1:0);
+   return [10+bar*64+curve*86+seam*20,19+bar*101+curve*141+seam*30,40+bar*136+curve*176+seam*42];
+  }
+  const lev=clamp(meter*(i===3?1:.82)+.06),dx=x-.5,dy=(y-.94)*.53,
+   angle=Math.atan2(dx,-dy),rad=Math.hypot(dx,dy),theta=-1.0+1.78*lev;
+  const arc=bell(rad-.43,.0006)*clamp((1.2-Math.abs(angle))*8);
+  const needle=bell(angle-theta,.0008)*clamp(rad*22)*clamp((.46-rad)*80);
+  const glow=clamp(.28+needle*.57+arc*.38);
+  return [mix(29,221,glow),mix(33,212,glow),mix(48,193,glow)]
+ }
+ const level=.09+.87*meter;
+ if(i===2){const n=Math.floor(5*y);const gap=(5*y-n)>.8;const on=gap?0:clamp(reduction*7-n+.22);return [mix(39,246,on),mix(22,139,on),mix(27,66,on)]}
+ const dx=x-.5,dy=(y-.93)*.42,rad=Math.hypot(dx,dy*2.3),angle=Math.atan2(dx,-dy*2.3);
+ const arch=bell(rad-.49,.00045);let tick=0;
+ for(let k=0;k<11;k++)tick=Math.max(tick,bell(angle-(-1.04+k*.208),.00014)*clamp((rad-.41)*21)*clamp((.515-rad)*40));
+ const needleAngle=-.90+1.63*level;
+ const line=bell(angle-needleAngle,.00058)*clamp((rad-.025)*25)*clamp((.50-rad)*70);
+ const v=clamp(.28+.68*bell(x-.5,.28)*(.86-y*.29));const dark=clamp(arch*.63+tick*.65+line*.85);
+ return [mix(mix(137,255,v),66,dark),mix(mix(68,200,v),35,dark),mix(mix(40,123,v),32,dark)];
+}
+function fillZone(out,i,t,scale=Q,live=null){
+ const [, ,w,h]=zones[i],Wz=w*scale,Hz=h*scale;
+ for(let y=0;y<Hz;y++)for(let x=0;x<Wz;x++){
+  const c=display(i,(x+.5)/Wz,(y+.5)/Hz,t,live),k=4*(y*Wz+x);
+  out[k]=Math.round(clamp(c[0]/255)*255);out[k+1]=Math.round(clamp(c[1]/255)*255);out[k+2]=Math.round(clamp(c[2]/255)*255);out[k+3]=255
+ }
+ return out
+}
+if(typeof document==='undefined'){
+ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require('node:child_process'),{once}=require('node:events');
+ assert.ok(hull.length>140);
+ assert.equal(yachtPalettes[0].length,0);
+ assert.equal(yachtPalettes[YACHT_STEPS-1].length,0);
+ assert.ok(yachtPalettes.every(keys=>keys.every(k=>atmosphere[k>>>6]===2)));
+ const beforeBoat=raster(0,Buffer.alloc(W*H*4),null,2);
+ const afterBoat=raster(0,Buffer.alloc(W*H*4),null,6);
+ let changedBoatPixels=0;
+ for(let i=0;i<A.length;i++)if(!beforeBoat.subarray(i*4,i*4+4).equals(afterBoat.subarray(i*4,i*4+4))){
+  assert.equal(atmosphere[i],2);changedBoatPixels++;
+ }
+ assert.ok(changedBoatPixels>300);
+ for(const bpm of [90,144]){
+  const t=60/bpm,p0=yachtPose(0,0,1),p1=yachtPose(t/2,.5,1),p2=yachtPose(t,1,1),p3=yachtPose(2*t,2,1);
+  assert.ok(p1.roll>1.65&&p0.bob>p1.bob);
+  assert.ok(Math.abs(p2.roll)<.01&&Math.abs(p3.bob-p0.bob)<.01);
+  assert.equal(yachtPose(t,null,1).pulse,0);
+ }
+ const fixed=2, rgba=()=>Buffer.alloc(W*H*4),quiet={bass:0,mid:0,high:0,rms:0,subBass:0};
+ const posed=raster(0,rgba(),{...quiet,yachtBeats:.5,yachtLock:1},fixed),rest=raster(0,rgba(),quiet,fixed);
+ let difference=0;
+ for(let i=0;i<A.length;i++)if(!posed.subarray(i*4,i*4+4).equals(rest.subarray(i*4,i*4+4))){assert.equal(atmosphere[i],2);difference++}
+ assert.ok(difference>35,'beat pose changes only lake');
+ const base=Buffer.alloc(W*H*4),still=Buffer.alloc(W*H*4);raster(0,base);raster(17,still);
+ const wakeKeys=new Set(Array.from(yachtPalettes[yachtFrame(0)]).filter(k=>(k&63)>=41).map(k=>k>>>6));
+ for(let i=0;i<A.length;i++)if(!S[i]&&!wakeKeys.has(i)&&atmosphere[i]!==2)assert.deepEqual(base.subarray(i*4,i*4+4),still.subarray(i*4,i*4+4));
+ for(let y=132;y<204;y++)for(let x=18;x<120;x++)if(rigA[y*W+x]!==255)assert.equal(A[y*W+x],A[y*W+W-1-x]);
+ for(let i=0;i<zones.length;i++){
+  const z=zones[i],bytes=z[2]*z[3]*Q*Q*4;
+  const a=fillZone(Buffer.alloc(bytes),i,.41),b=fillZone(Buffer.alloc(bytes),i,.435);
+  if(i<2)assert.ok(!a.equals(b),'fractional screen motion');
+  assert.deepEqual(a,fillZone(Buffer.alloc(bytes),i,.41+DURATION),'seamless loop');
+ }
+ assert.ok(response(.14).input>response(.39).input);assert.ok(response(.86).meter>response(.86).reduction);assert.ok(response(.15).reduction>response(.86).reduction);let pulses=0;const bass=raster(2,Buffer.alloc(W*H*4));for(let i=0;i<A.length;i++)if(S[i]===8){const bx=i%W, by=i/W|0,j=(by*W+(W-1-bx))*4;assert.deepEqual(bass.subarray(i*4,i*4+4),bass.subarray(j,j+4));if(!base.subarray(i*4,i*4+4).equals(bass.subarray(i*4,i*4+4)))pulses++}assert.ok(pulses>400,'driver palette displacement');if(process.argv.includes('--verify')){console.log('Pixel geometry and speaker symmetry held; all three displays moved between palette frames and looped seamlessly.');process.exit(0)}
+ const ow=W*Q,oh=H*Q,stride=ow*4, frame=Buffer.alloc(stride*oh), zoneBuffers=zones.map(z=>Buffer.alloc(z[2]*z[3]*Q*Q*4));
+ const ff=spawn('ffmpeg',['-v','error','-y','-f','rawvideo','-pixel_format','rgba','-video_size',ow+'x'+oh,'-framerate',String(FPS),'-i','pipe:0','-c:v','libx264','-pix_fmt','yuv420p','-preset','fast','-crf','17','-movflags','+faststart','lake-effect-mastering-rack.mp4'],{stdio:['pipe','ignore','inherit']});
+ const completion=once(ff,'close');
+ (async()=>{const count=Math.round(DURATION*FPS);let last=-1;for(let f=0;f<count;f++){
+  const t=f*DURATION/count,phase=Math.floor(t*14);
+  if(phase!==last){raster(phase,base);last=phase;
+   for(let y=0;y<H;y++){let j=y*stride*Q;for(let x=0;x<W;x++){const rgba=base.readUInt32LE((y*W+x)*4);for(let k=0;k<Q;k++)frame.writeUInt32LE(rgba,j+(x*Q+k)*4)}
+    for(let k=1;k<Q;k++)frame.copy(frame,j+k*stride,j,j+stride)}
+  }
+  zones.forEach(([x,y,w,h],i)=>{const bw=w*Q*4,b=fillZone(zoneBuffers[i],i,t);for(let j=0;j<h*Q;j++)b.copy(frame,(y*Q+j)*stride+x*Q*4,j*bw,(j+1)*bw)});
+  await new Promise((resolve,reject)=>ff.stdin.write(frame,e=>e?reject(e):resolve()));
+ }
+ ff.stdin.end();const [status]=await completion;if(status)throw Error('ffmpeg exit '+status);
+ })().catch(e=>{console.error(e);process.exitCode=1;ff.stdin.end()});
+
+}else{
+ const canvas=document.querySelector('#mural'),cx=canvas.getContext('2d',{alpha:false}),img=cx.createImageData(W,H),oc=document.querySelector('#displays').getContext('2d'),images=zones.map(z=>oc.createImageData(z[2]*Q,z[3]*Q)),pause=document.querySelector('button'),slider=document.querySelector('input'),status=document.querySelector('output'),motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const live=new URLSearchParams(location.search).get('live')==='1',blank=()=>({bass:0,mid:0,high:0,rms:0,subBass:0});let target=blank(),signal=blank(),received=-Infinity,beat=null,yachtBeats=null,yachtLock=0,beatSource=null;
+ let current=0,playing=false,raf=0,last=-1,origin=0,lastBg=-Infinity,prior=0,cycle=0,wasActive=false, lowBed=0, hit=0, yachtTime=0, previousYacht=-1;
+ if(live){
+  document.body.classList.add('live');slider.parentElement.hidden=true;status.textContent='Waiting for mixer audio';
+  window.addEventListener('sndsys:mural-audio',e=>{
+   const v=e.detail;if(!v||typeof v!=='object')return;
+   for(const k of Object.keys(target))target[k]=Number.isFinite(v[k])?clamp(v[k]):0;
+   const clock=v.beat;
+   beat=clock && (clock.deck==='a'||clock.deck==='b') && Number.isFinite(clock.beats)&&Number.isFinite(clock.bpm)&&clock.bpm>=35&&clock.bpm<=300?clock:null;
+   received=performance.now();
+  });
+ }
+ function draw(now=performance.now(),interpolate=false){
+  const dt=interpolate?Math.min(.1,Math.max(0,(now-prior)/1000)):0;
+  if(interpolate){prior=now;yachtTime+=dt}
+  if(live&&interpolate){
+   const fresh=(now-received)<240;
+   for(const k of Object.keys(signal)){const aim=fresh?target[k]:0, ms=aim>signal[k]?43:k==='bass'||k==='subBass'?132:205;signal[k]+=(aim-signal[k])*(1-Math.exp(-dt*1000/ms));if(signal[k]<.001)signal[k]=0}
+   const clock=fresh&&beat;
+   // The local oscillator interpolates only between fresh transport samples. A
+   // deck change or seek re-anchors it; short dropouts ease to harbor motion.
+   const lock=clock?clamp(signal.rms*12):0;
+   const follow=1-Math.exp(-dt*1000/(lock>yachtLock?150:420));
+   yachtLock+=(lock-yachtLock)*follow;
+   if(clock){
+    const raw=clock.beats+(now-received)*clock.bpm/60000;
+    if(beatSource!==clock.deck||yachtBeats===null||Math.abs(raw-yachtBeats)>.7){
+     if(yachtBeats!==null)yachtLock=Math.min(yachtLock,.12);
+     yachtBeats=raw;beatSource=clock.deck;
+    } else {
+     yachtBeats+=dt*clock.bpm/60;
+     yachtBeats+=(raw-yachtBeats)*.4;
+    }
+   }
+   const low=.45*signal.bass+.55*signal.subBass;
+   lowBed+=(low-lowBed)*(1-Math.exp(-dt*1000/325));
+   hit=Math.max(0,(low-lowBed))*Math.min(1,signal.rms*6);
+   cycle=(cycle+dt*(signal.mid*20+signal.high*19+signal.rms*12+hit*42))%N;
+  }
+  const phase=live?Math.floor(cycle):Math.floor((current*14)%N);
+  if((live&&now-lastBg>=35)||(!live&&(phase!==last||previousYacht!==yachtFrame(yachtTime)))||last===-1){
+   raster(phase,img.data,live?{...signal,hit,yachtBeats,yachtLock}:null,yachtTime);previousYacht=yachtFrame(yachtTime);cx.putImageData(img,0,0);lastBg=now;last=phase;
+   if(!live){slider.value=phase;status.textContent=String(phase+1).padStart(2,'0')+' / '+N}
+   else {const active=signal.rms>.025||signal.bass>.04||signal.mid>.04||signal.high>.04;if(active!==wasActive){status.textContent=active?'Responding to mixer':'Waiting for mixer audio';wasActive=active}}
+  }
+  zones.forEach(([x,y],i)=>oc.putImageData((fillZone(images[i].data,i,current,Q,live?signal:null),images[i]),x*Q,y*Q));
+ }
+ function tick(now){if(!playing)return;current=((now-origin)/1000)%DURATION;draw(now,true);raf=requestAnimationFrame(tick)}
+ function set(run){if(raf)cancelAnimationFrame(raf);raf=0;playing=run;pause.textContent=run?'Pause motion':'Play motion';pause.setAttribute('aria-pressed',String(run));if(run){const now=performance.now();origin=now-current*1000;prior=now;raf=requestAnimationFrame(tick)}}
+ pause.onclick=()=>set(!playing);slider.oninput=()=>{set(false);current=Number(slider.value)/14+1e-7;draw()};motion.addEventListener('change',e=>{if(e.matches)set(false)});document.addEventListener('visibilitychange',()=>{if(document.hidden)set(false)});draw();set(!motion.matches)
+}
+</script></html>

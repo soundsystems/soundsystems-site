@@ -5,6 +5,7 @@ export const AppRoute = Route.union({
   Home: Route.make("/"),
   Stack: Route.make("/stack"),
   Changelog: Route.make("/changelog"),
+  LakeEffect: Route.make("/lake-effect"),
   Work: Route.make("/work/:slug", { params: { slug: Schema.String } }),
   NotFound: Route.make("/*")
 })
