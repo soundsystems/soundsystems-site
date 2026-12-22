@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### home
+
+- the **sound systems** title has even dots on standard, non-retina monitors. it's a little larger there. sharper screens look the same as before.
+
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
 

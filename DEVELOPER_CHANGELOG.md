@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw the wordmark on whole pixels at a device pixel ratio of 1. A `resolution: 1dppx` rule sets the font size that puts dots 3 pixels apart, and `dotGrid` draws each as 2 pixels and a gap. Every other ratio keeps its geometry.
+
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
 

@@ -1,5 +1,5 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, dotGrid, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
@@ -304,11 +304,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const layerCtx = layer.getContext("2d")
   if (!layerCtx) return () => {}
 
-  // Size the canvas to the text. On high-density screens that is one canvas
-  // pixel per device pixel. Where a dot would be under 5 device pixels (a
-  // 1x desktop screen), whole-pixel rounding makes the dots and gaps uneven,
-  // so the word is drawn at a multiple of that and scaled down smoothly,
-  // the way the browser draws the font itself at that size.
+  // Size the canvas to the text, on the grid that suits the screen.
   const layout = () => {
     neutral = parseColor(getComputedStyle(h1).color)
     const style = getComputedStyle(text)
@@ -319,10 +315,10 @@ const bind = (h1: HTMLElement): (() => void) => {
     const key = `${font}:${dpr}:${lineStep}`
     if (!font || key === size) return
     size = key
-    const c = EM.pitch * font * dpr
-    const k = c < 5 ? Math.ceil(5 / c) : 1
-    cell = c * k
-    dot = EM.dot * font * dpr * k
+    const grid = dotGrid(font, dpr)
+    const k = grid.k
+    cell = grid.cell
+    dot = grid.dot
     const scaled = scaleWord(px, cell, dot)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
@@ -334,7 +330,9 @@ const bind = (h1: HTMLElement): (() => void) => {
     display.height = scaled.h + extra + stackStep
     display.style.width = `${display.width / dpr / k}px`
     display.style.height = `${display.height / dpr / k}px`
-    display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
+    // Whole dots start on a whole pixel too.
+    display.style.left = grid.whole ? "0" : ""
+    display.style.top = grid.whole ? `${Math.round(EM.top * font - extra / 2)}px` : `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)

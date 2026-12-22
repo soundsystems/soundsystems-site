@@ -87,6 +87,14 @@
   font-size: min(3.75rem, calc((100vw - 3rem) / 6.9));
   line-height: 1;
 }
+/* On a 1x screen the dots only stay even on whole pixels: 3 from one to the
+   next (0.038em), so the word is a little larger there. src/color-cycle-word.ts
+   draws them to match. Denser screens keep the size above. */
+@media (resolution: 1dppx) and (min-width: 24rem) {
+  .cc-word {
+    font-size: calc(3px / 0.038);
+  }
+}
 .cc-word-text {
   position: relative;
   display: inline-block;
