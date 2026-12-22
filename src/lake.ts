@@ -2,7 +2,7 @@ import { artRamp } from "./color-cycle-art.ts"
 import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset } from "./color-cycle-bands.ts"
 import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
 import { onDeckMove } from "./deck-moves.ts"
-import { onPlatterWork, isWorked, platterOmega } from "./cd-drag.ts"
+import { isHeld, isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, stemView, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
@@ -518,7 +518,7 @@ const bind = (root: HTMLElement): (() => void) => {
       bpm: (bpm || 120) * pitch,
       beat,
       speed: m.speed / pitch,
-      held: isWorked(d),
+      held: isHeld(d), // a hand on it: a deck winding down is braking, not scratching
       filter: dj?.mixState().filter[d] ?? 0,
       vocals: stems.has ? stems.levels.v : 1,
       drums: stems.has ? stems.levels.d : 1,
