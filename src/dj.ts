@@ -1782,6 +1782,10 @@ export const fxState = () => ({
   deck: fxDeck
 })
 
+/** What a picture of the effect needs besides fxState: the step in beats, and
+ * where the filter effect is set (-1 to 1) and whether it wobbles. */
+export const fxView = () => ({ beats: BEATS[fxBeat].v, pos: fxPos / 100, wobble: filterWobbles() })
+
 
 /** Tempo match deck d to the other deck, like the sync button aimed at it. */
 export const syncTo = (d: Deck) => {

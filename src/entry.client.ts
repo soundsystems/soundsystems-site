@@ -9,6 +9,7 @@ import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
 import { installColorCycle } from "./color-cycle.ts"
+import { installLake } from "./lake.ts"
 import { inject } from "@vercel/analytics"
 import { injectSpeedInsights } from "@vercel/speed-insights"
 
@@ -28,6 +29,7 @@ installPlayer()
 installTap()
 installCopySnippet()
 installColorCycle()
+installLake()
 
 // Vercel Web Analytics and Speed Insights (scripts served by Vercel at
 // /_vercel/insights/script.js and /_vercel/speed-insights/script.js).

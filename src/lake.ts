@@ -1,0 +1,606 @@
+import { artRamp } from "./color-cycle-art.ts"
+import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset } from "./color-cycle-bands.ts"
+import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
+import { onDeckMove } from "./deck-moves.ts"
+import { onPlatterWork, isWorked, platterOmega } from "./cd-drag.ts"
+import { DETAIL, fit } from "./lake-detail.ts"
+import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, trackReady } from "./player.ts"
+import { getEngine } from "./sound.ts"
+import type { Frame, Hour, Scene } from "./lake-scene.ts"
+import type { Screens, Signal } from "./lake-screens.ts"
+import type { Fine } from "./lake-fine.ts"
+import type { Lens } from "./lake-gl.ts"
+
+// Drives Lake Effect on the home page (src/lake-scene.ts, and the
+// rack's screens in src/lake-screens.ts; both are only fetched once the page is
+// scrolled near them).
+//
+// Left alone, it shows the lake at its own time of day, moving slowly. When a
+// deck plays, night falls, the aurora comes out in the colors of the track's
+// cover, and the water follows the louder deck:
+// - a wave reaches the sand every two bars (or one, or four, whichever is
+//   nearest an unhurried pace), on the downbeat when the track has a beat grid;
+// - it all runs off the platter, so pitch, brake, holds and scratches carry
+//   over, backward included;
+// - kicks push the woofers and swell the aurora; kicks, snares and hi-hats climb
+//   the windows of the towers, one band to each, and move the meters in the rack;
+// - boats rock a beat to each side, the jet ski jumps every other one, and the
+//   party boat dances, on the beat where the track has a grid;
+// - the rack's screens show the deck itself: a needle on its loudness, its
+//   spectrum and its waveform, at the display's full frame rate and resolution;
+// - and its effects: reverb, flanger, filters, rolls and the trans gate, each as
+//   far as it is turned up. The gate dims the rack's lamps too.
+//
+// The button steps through the hours by hand. A picked hour stays, music or not.
+//
+// Reduced motion: a still picture, repainted only when something changes.
+
+const PICKS = ["now", "dawn", "day", "sunset", "dusk", "night"] as const
+type Choice = (typeof PICKS)[number]
+const DECKS = ["a", "b"] as const
+type Deck = (typeof DECKS)[number]
+
+const FRAME_MS = 1000 / 30
+const IDLE = { waves: 3.2, surf: 1 / 9, beam: 1 / 11, curtain: 2, wheel: 1.6, sway: 0.4 } // a second
+const ROUND = 240 // seconds for every boat to have had its turn
+const SCREEN_MS = 1000 / 60
+const FINEST = 8 // most screen pixels to one picture pixel, each way
+const WASH_SECONDS = 4.6 // the pace a wave is fitted to when music plays
+const FADE = 0.9 // seconds for one hour to ease into another
+
+const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
+
+let art: typeof import("./lake-scene.ts") | null = null
+let glass: typeof import("./lake-screens.ts") | null = null
+let pick: Choice = "now"
+const SLOW = { fps: 15, seconds: 2, times: 3 } // three slow stretches in a row and it goes one step plainer
+let limit = Infinity // what this device has been found to keep up with
+
+// The mixer's effects, once its module is there (the player loads it too).
+let dj: typeof import("./dj.ts") | null = null
+let djAsked = false
+const askDj = () => {
+  if (djAsked) return
+  djAsked = true
+  import("./dj.ts").then(
+    (m) => (dj = m),
+    () => (djAsked = false)
+  )
+}
+// Beats in the roll pad held on each deck, 0 for none.
+const pads: Record<Deck, number> = { a: 0, b: 0 }
+
+// The wordmark's ramps carry a white-hot band at their start, for its sweep. In
+// the sky that shows as white specks, so close the loop over it here.
+const BAND = 4
+const withoutBand = (ramp: Float32Array): Float32Array => {
+  const out = ramp.slice()
+  const n = ramp.length / 3
+  for (let i = -BAND + 1; i < BAND; i++) {
+    const t = (i + BAND) / (2 * BAND)
+    for (let c = 0; c < 3; c++) out[((i + n) % n) * 3 + c] = ramp[(n - BAND) * 3 + c]! * (1 - t) + ramp[BAND * 3 + c]! * t
+  }
+  return out
+}
+
+// Which deck the water follows, and how strongly it is heard.
+const lead = (): { deck: Deck; speed: number; level: number } | null => {
+  const mixer = getEngine()?.visualMixer()
+  const side = crossfadeWordmark(mixer?.position ?? 0.5)
+  let best: { deck: Deck; speed: number; level: number } | null = null
+  for (const deck of DECKS) {
+    const active = trackReady(deck) && (isPlaying(deck) || isWorked(deck))
+    const m = deckMotion(active, platterOmega(deck), getPitch(deck), mixer?.channels[deck] ?? 1)
+    // A deck in the middle of the crossfader is heard in full.
+    const level = m.color * Math.min(1, side[deck] * 2)
+    if (active && (!best || level > best.level)) best = { deck, speed: m.speed, level }
+  }
+  return best
+}
+
+const bind = (root: HTMLElement): (() => void) => {
+  const canvas = root.querySelector<HTMLCanvasElement>(".lake-canvas")
+  const panel = root.querySelector<HTMLCanvasElement>(".lake-screens")
+  const button = root.querySelector<HTMLButtonElement>(".lake-hour")
+  const fineCanvas = root.querySelector<HTMLCanvasElement>(".lake-fine")
+  const ctx = canvas?.getContext("2d", { alpha: false })
+  const panelCtx = panel?.getContext("2d")
+  if (!canvas || !ctx || !panel || !panelCtx || !button) return () => {}
+
+  let scene: Scene | null = null
+  let image: ImageData | null = null
+  let dst = new Uint32Array(0)
+  let screens: Screens | null = null
+  let panes: { x: number; y: number; image: ImageData }[] = []
+  let samples: Float32Array<ArrayBuffer> | null = null
+  let spectrum: Float32Array<ArrayBuffer> | null = null
+  let on: ReturnType<typeof lead> = null // the deck being followed
+  let hour: Hour | null = null // as shown, easing toward the one it should be
+  let local: Hour | null = null // the lake's own hour, looked up now and then
+  let looked = 0
+  let cover: string | null = null
+  let target: Float32Array | null = null
+  let ramp: Float32Array | null = null
+  const hits: Record<Band, Onset> = { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }
+  const now = { waves: 0, surf: 0.2, beam: 0.62, drift: 0, aurora: 0, curtain: 0, wheel: 0, sway: 0, sail: 0.12, heat: 0 }
+
+  let frame = 0
+  let last = 0
+  let acc = 0
+  let dark = 0 // the trans gate, softened
+  let wobble = 0 // the filter effect's sweep, in turns
+  let rolling: { deck: Deck; from: number } | null = null // where a roll began
+  let screenAcc = 0
+  let near = false
+  let onScreen = false
+  let alive = true
+  let asked = false
+
+  const label = () => {
+    button.dataset.hour = pick
+    button.setAttribute("aria-label", `Time of day at the lake: ${pick}. Tap for the next`)
+  }
+
+  // The fine picture, over the plain one: built in a worker, colored on the GPU
+  // (src/lake-gl.ts), or by the CPU where there is none (src/lake-soft.ts). Until
+  // it is ready, and wherever it can't be had, the plain picture shows.
+  let lens: Lens | null = null
+  let lensAsked = false
+  let worker: Worker | null = null
+  let order = 0
+  let cellNow = 1
+  let wantedK = 1 // fine pixels to a picture pixel, each way, on this screen
+  let failed = false
+  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow)
+  const plain = () => {
+    wantedK = 1
+    root.removeAttribute("data-lake-fine")
+    if (hour) draw()
+  }
+  const refine = () => {
+    if (!scene || !fineCanvas) return
+    wantedK = failed ? 1 : fit(cellNow, window.devicePixelRatio || 1, { most: lens?.most ?? Infinity, evens: lens?.evens ?? true, limit })
+    root.toggleAttribute("data-lake-fine", fineOn())
+    if (wantedK < 2 || fineOn()) return
+    if (!lens) {
+      if (lensAsked) return
+      lensAsked = true
+      import("./lake-gl.ts")
+        .then(async (m) => {
+          if (!alive) return
+          lens = m.makeLens(fineCanvas) ?? (await import("./lake-soft.ts")).makeSoft(fineCanvas)
+          if (!alive) return
+          failed = !lens
+          refine()
+        })
+        .catch(() => (failed = true))
+      return
+    }
+    worker ??= new Worker(new URL("./lake-fine-worker.ts", import.meta.url), { type: "module" })
+    const id = ++order, cell = cellNow
+    worker.onerror = () => {
+      failed = true
+      plain()
+    }
+    worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine }>) => {
+      if (!alive || e.data.id !== order || !lens) return
+      if (!lens.load(e.data.picture, cell)) {
+        failed = true
+        plain()
+        return
+      }
+      pace.frames = pace.late = 0
+      if (hour) draw()
+      root.toggleAttribute("data-lake-fine", fineOn())
+    }
+    worker.postMessage({ id, cols: scene.w, k: wantedK, screens: scene.screens })
+  }
+  // A device that can't keep up gets nine times the pixels in place of sixteen,
+  // then the plain picture, and stays there.
+  const pace = { from: 0, last: 0, frames: 0, late: 0 }
+  const keepUp = (at: number) => {
+    if (!pace.frames || at - pace.last > 500) {
+      pace.from = at
+      pace.frames = 0
+    }
+    pace.last = at
+    pace.frames++
+    const seconds = (at - pace.from) / 1000
+    if (seconds < SLOW.seconds) return
+    pace.late = (pace.frames - 1) / seconds < SLOW.fps ? pace.late + 1 : 0
+    pace.frames = 0
+    if (pace.late < SLOW.times) return
+    pace.late = 0
+    limit = wantedK > DETAIL ? DETAIL : 1
+    refine()
+    if (hour) draw()
+  }
+  // Phones take the GPU back from pages in the background.
+  const onLost = (e: Event) => {
+    e.preventDefault()
+    if (!alive) return
+    lens = null
+    root.removeAttribute("data-lake-fine")
+    if (hour) draw()
+  }
+  const onRestored = () => {
+    if (!alive) return
+    lensAsked = false
+    refine()
+  }
+
+  // One picture pixel is a whole number of device pixels: about 2 CSS pixels
+  // on phones, 3 on wider screens, 4 on very wide ones.
+  const layout = () => {
+    if (!art) return
+    const width = root.clientWidth
+    if (!width) return
+    const dpr = window.devicePixelRatio || 1
+    const cell = Math.max(1, Math.floor((width < 768 ? 2 : width < 2000 ? 3 : 4) * dpr + 0.01))
+    const cols = Math.ceil((width * dpr) / cell)
+    const resized = cell !== cellNow
+    cellNow = cell
+    if (fineCanvas) {
+      fineCanvas.style.width = `${(cols * cell) / dpr}px`
+      fineCanvas.style.height = `${(art.HEIGHT * cell) / dpr}px`
+    }
+    canvas.style.width = `${(cols * cell) / dpr}px`
+    canvas.style.height = `${(art.HEIGHT * cell) / dpr}px`
+    const grown = scene?.w !== cols
+    if (grown) scene = art.buildScene(cols)
+    if (scene) layScreens(scene, cell, dpr, grown)
+    if (!grown || !scene) {
+      if (resized) refine()
+      return
+    }
+    canvas.width = scene.w
+    canvas.height = scene.h
+    image = ctx.createImageData(scene.w, scene.h)
+    dst = new Uint32Array(image.data.buffer)
+    refine()
+  }
+
+  // The screens' canvas covers just the three openings in the rack.
+  let laid = ""
+  const layScreens = (s: Scene, cell: number, dpr: number, grown: boolean) => {
+    if (!glass || (!grown && laid === `${cell}/${dpr}`)) return
+    laid = `${cell}/${dpr}`
+    const x0 = Math.min(...s.screens.map((b) => b.x)), x1 = Math.max(...s.screens.map((b) => b.x + b.w))
+    const y0 = Math.min(...s.screens.map((b) => b.y)), y1 = Math.max(...s.screens.map((b) => b.y + b.h))
+    const sub = Math.min(cell, FINEST)
+    panel.width = (x1 - x0) * sub
+    panel.height = (y1 - y0) * sub
+    panel.style.left = `${(x0 * cell) / dpr}px`
+    panel.style.bottom = `${((s.h - y1) * cell) / dpr}px`
+    panel.style.width = `${((x1 - x0) * cell) / dpr}px`
+    panel.style.height = `${((y1 - y0) * cell) / dpr}px`
+    const made = glass.makeScreens(s.screens, sub)
+    screens = made
+    panes = s.screens.map((b, i) => ({
+      x: (b.x - x0) * sub,
+      y: (b.y - y0) * sub,
+      image: new ImageData(new Uint8ClampedArray(made.words[i]!.buffer), made.sizes[i]!.w, made.sizes[i]!.h)
+    }))
+    made.settle()
+    showScreens()
+  }
+  const showScreens = () => {
+    for (const p of panes) panelCtx.putImageData(p.image, p.x, p.y)
+  }
+
+  // The effects on the followed deck, or on whatever still rings after it.
+  const effects = (dt: number): Pick<Signal, "filter" | "reverb" | "flanger" | "sweep" | "roll" | "dark"> => {
+    const state = dj?.fxState(), view = dj?.fxView()
+    const deck = on?.deck ?? null
+    const here = state && state.type !== "off" && (!deck || state.deck === "both" || state.deck === deck) ? state : null
+    const mix = here?.mix ?? 0, seconds = here?.seconds ?? 1
+    wobble = (wobble + dt / Math.max(0.0625, seconds)) % 1
+    let shut = 0
+    let roll: Signal["roll"] = null
+    const engine = getEngine()
+    if (deck && on && engine && view) {
+      const beat = 60 / (currentBpm(deck) || 120) // in the track's own time
+      const at = engine.trackTime(deck), grid = gridOffset(deck)
+      if (here?.type === "trans") {
+        const step = view.beats * beat
+        if (((((at - grid) / step) % 1) + 1) % 1 >= 0.5) shut = glass!.gateShade(mix, Math.abs(on.speed) / step)
+      }
+      const held = pads[deck] || (here?.type === "roll" ? view.beats : 0)
+      if (held) {
+        const length = held * beat
+        // A pad's loop starts on the grid, the effect's where it was turned on.
+        if (rolling?.deck !== deck) rolling = { deck, from: at }
+        const turn = (at - (pads[deck] ? grid : rolling.from)) / length
+        roll = { at: turn - Math.floor(turn), seconds: length }
+      } else rolling = null
+    } else rolling = null
+    dark += (shut - dark) * ease(dt, 0.03)
+    return {
+      filter: deck ? (dj?.mixState().filter[deck] ?? 0) : 0,
+      reverb: here?.type === "reverb" ? { mix, seconds: Math.min(32, Math.max(0.12, seconds)) } : null,
+      flanger: here?.type === "flanger" && deck ? { mix, seconds } : null,
+      // A fast wobble is drawn smaller, so the curve doesn't shiver.
+      sweep: here?.type === "filter" && deck && view ? { mix, pos: view.pos, wobble: view.wobble ? Math.sin(2 * Math.PI * wobble) * Math.min(1, seconds / 0.25) : 0 } : null,
+      roll,
+      dark
+    }
+  }
+
+  // What the followed deck sounds like this instant.
+  const listen = (dt: number): Signal => {
+    const an = on && on.level > 0.02 ? getEngine()?.scopeAnalyser(on.deck) : undefined
+    if (an) {
+      if (samples?.length !== an.fftSize) samples = new Float32Array(an.fftSize)
+      if (spectrum?.length !== an.frequencyBinCount) spectrum = new Float32Array(an.frequencyBinCount)
+      an.getFloatTimeDomainData(samples)
+      an.getFloatFrequencyData(spectrum)
+    }
+    return {
+      speed: on?.speed ?? 0,
+      level: now.aurora,
+      low: hits.kick.level,
+      mid: hits.snare.level,
+      high: hits.hat.level,
+      wave: an ? samples : null,
+      spectrum: an ? spectrum : null,
+      hz: an ? an.context.sampleRate / an.fftSize : 47,
+      ramp,
+      ...effects(dt)
+    }
+  }
+
+  const wanted = (at: number, music: boolean): Hour => {
+    const { HOURS, hourAt } = art!
+    if (pick !== "now") return HOURS[pick]
+    if (music) return HOURS.night
+    if (!local || at - looked > 20_000) {
+      local = hourAt(new Date())
+      looked = at
+    }
+    return local
+  }
+
+  // The cover of the deck being followed gives the aurora its colors.
+  const readCover = (deck: Deck, still: boolean) => {
+    const src = currentTrack(deck)?.art ?? null
+    if (src === cover) return
+    cover = src
+    target = null
+    if (!src) return
+    artRamp(src).then((r) => {
+      if (!alive || cover !== src) return
+      target = r && withoutBand(r)
+      if (still) start()
+    })
+  }
+
+  const draw = () => {
+    if (!art || !scene || !image || !hour) return
+    const f: Frame = { hour, ...now, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
+    if (fineOn()) lens!.draw(f)
+    else {
+      art.renderScene(scene, f, dst)
+      ctx.putImageData(image, 0, 0)
+    }
+    root.dataset.lakeReady = ""
+  }
+
+  const step = (at: number, dt: number) => {
+    on = lead()
+    const music = Boolean(on && on.level > 0.02)
+    const goal = wanted(at, music)
+    if (hour !== goal) hour = hour ? art!.mixHours(hour, goal, ease(dt, FADE)) : goal
+
+    now.drift += dt
+    now.sail += dt / ROUND
+    now.aurora += ((on?.level ?? 0) - now.aurora) * ease(dt, music ? 1.4 : 0.8)
+    now.heat += (hits.kick.level * 0.5 + (music ? 0.5 : 0) - now.heat) * ease(dt, 5)
+    if (on) {
+      askDj()
+      readCover(on.deck, false)
+    }
+    // A new cover's colors come over the old ones; from none, wait for dark.
+    if (target && (!ramp || now.aurora < 0.02)) ramp = target.slice()
+    else if (target && ramp) for (let i = 0; i < ramp.length; i++) ramp[i]! += (target[i]! - ramp[i]!) * ease(dt, 0.8)
+    else if (!target && music && now.aurora < 0.02) ramp = null
+
+    if (on) {
+      const bpm = currentBpm(on.deck) || 120
+      const beats = (bpm / 60) * on.speed // a second, signed
+      // Two bars to a wave, or half or twice that where the tempo asks for it.
+      const per = 8 * 2 ** Math.round(Math.log2((WASH_SECONDS * bpm) / 60 / 8))
+      now.waves += beats * dt * 4
+      now.surf += (beats * dt) / per
+      now.beam += (beats * dt) / 16
+      now.curtain += beats * dt * 3
+      now.wheel += beats * dt * 1.5
+      now.sway += beats * dt
+      // With a beat grid, bring each wave in on the downbeat.
+      const engine = getEngine()
+      const grid = currentTrack(on.deck)?.grid
+      if (engine && grid && (grid.conf ?? 1) >= 0.55 && Math.abs(on.speed) > 0.5) {
+        const beat = ((engine.trackTime(on.deck) - gridOffset(on.deck)) * bpm) / 60
+        const off = beat / per - now.surf
+        now.surf += (off - Math.round(off)) * ease(dt, 0.6)
+        const early = beat - now.sway
+        now.sway += (early - Math.round(early)) * ease(dt, 0.4)
+      }
+    } else {
+      now.waves += IDLE.waves * dt
+      now.surf += IDLE.surf * dt
+      now.beam += IDLE.beam * dt
+      now.curtain += IDLE.curtain * dt
+      now.wheel += IDLE.wheel * dt
+      now.sway += IDLE.sway * dt
+    }
+
+    const heard = on && music ? bands(getEngine()?.scopeAnalyser(on.deck)) : null
+    for (const b of BAND_NAMES) onsetStep(hits[b], heard ? heard[b] : 0, dt, RELEASES[b] * 1.6)
+  }
+
+  const tick = (at: number) => {
+    frame = requestAnimationFrame(tick)
+    const dt = Math.min(0.1, last ? (at - last) / 1000 : 0)
+    last = at
+    acc += dt
+    screenAcc += dt
+    if (acc * 1000 >= FRAME_MS - 2 || !hour) {
+      step(at, acc)
+      acc = 0
+      draw()
+      if (fineOn()) keepUp(at)
+    }
+    if (screens && screenAcc * 1000 >= SCREEN_MS - 3) {
+      screens.step(screenAcc, listen(screenAcc))
+      screenAcc = 0
+      screens.draw()
+      showScreens()
+    }
+  }
+
+  const still = () => {
+    const deck = lead() ?? DECKS.filter((d) => isPlaying(d) && trackReady(d)).map((d) => ({ deck: d, speed: 0, level: 1 }))[0]
+    const music = Boolean(deck && isPlaying(deck.deck))
+    if (deck && music) readCover(deck.deck, true)
+    now.aurora = music ? 1 : 0
+    now.heat = dark = 0
+    ramp = target
+    for (const b of BAND_NAMES) hits[b].level = 0
+    hour = wanted(performance.now(), music)
+    draw()
+    screens?.settle()
+    showScreens()
+  }
+
+  const start = () => {
+    if (!alive || !scene || !onScreen || document.hidden) return
+    if (reduceMotion()) {
+      stop()
+      still()
+      return
+    }
+    if (frame) return
+    last = 0
+    acc = 0
+    screenAcc = 0
+    frame = requestAnimationFrame(tick)
+  }
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+
+  const load = () => {
+    if (asked) return
+    asked = true
+    Promise.all([import("./lake-scene.ts"), import("./lake-screens.ts")]).then(
+      ([scenery, displays]) => {
+        art = scenery
+        glass = displays
+        if (!alive) return
+        layout()
+        start()
+      },
+      () => (asked = false)
+    )
+  }
+
+  const onPick = () => {
+    pick = PICKS[(PICKS.indexOf(pick) + 1) % PICKS.length]!
+    label()
+    if (reduceMotion()) start()
+  }
+  const onVisibility = () => (document.hidden ? stop() : start())
+  const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+  const onMotion = () => {
+    stop()
+    start()
+  }
+  // Only a still picture needs telling; a moving one reads the decks itself.
+  const onChange = () => {
+    if (reduceMotion()) start()
+  }
+  changed = onChange
+
+  label()
+  button.addEventListener("click", onPick)
+  fineCanvas?.addEventListener("webglcontextlost", onLost)
+  fineCanvas?.addEventListener("webglcontextrestored", onRestored)
+  document.addEventListener("visibilitychange", onVisibility)
+  motion?.addEventListener?.("change", onMotion)
+  const ro =
+    typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+          layout()
+          if (scene && hour) draw()
+          start()
+        })
+      : null
+  ro?.observe(root)
+  // Fetch and draw it a screen early; animate only while it can be seen.
+  const early = new IntersectionObserver(
+    (entries) => {
+      near = entries.at(-1)?.isIntersecting ?? near
+      if (near) load()
+    },
+    { rootMargin: "100% 0px" }
+  )
+  early.observe(root)
+  const io = new IntersectionObserver((entries) => {
+    onScreen = entries.at(-1)?.isIntersecting ?? onScreen
+    onScreen ? start() : stop()
+  })
+  io.observe(root)
+
+  return () => {
+    alive = false
+    changed = () => {}
+    stop()
+    ro?.disconnect()
+    early.disconnect()
+    io.disconnect()
+    button.removeEventListener("click", onPick)
+    fineCanvas?.removeEventListener("webglcontextlost", onLost)
+    fineCanvas?.removeEventListener("webglcontextrestored", onRestored)
+    worker?.terminate()
+    lens?.free()
+    document.removeEventListener("visibilitychange", onVisibility)
+    motion?.removeEventListener?.("change", onMotion)
+  }
+}
+
+let changed = () => {}
+
+export const installLake = () => {
+  if (typeof IntersectionObserver !== "function") return
+  onPlayerChange(() => changed())
+  onPlatterWork(() => changed())
+  onDeckMove((m) => {
+    if (m.kind === "loop") pads[m.deck] = m.beats
+  })
+
+  // It only exists on the home page, and client-side navigation replaces it,
+  // so (re)bind whenever a new one appears.
+  let current: HTMLElement | null = null
+  let unbind = () => {}
+  const check = () => {
+    const el = document.querySelector<HTMLElement>(".lake")
+    if (el === current) return
+    unbind()
+    current = el
+    unbind = el ? bind(el) : () => {}
+  }
+  check()
+  const app = document.getElementById("app")
+  if (!app) return
+  let queued = false
+  new MutationObserver(() => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => {
+      queued = false
+      check()
+    })
+  }).observe(app, { childList: true, subtree: true })
+}

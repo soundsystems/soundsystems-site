@@ -1,5 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, dotGrid, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset } from "./color-cycle-bands.ts"
 import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
@@ -36,7 +37,11 @@ import { getEngine } from "./sound.ts"
 //   one layer's colors onto the other.
 // When the music stops, the colors fade back out and the loop stops.
 //
-// Reduced motion: no sweep, hits, effects or flashes. The word still turns colored
+// The first time the word appears after a page load, one band of color runs
+// through it from left to right as the canvas takes over from the text. It
+// doesn't replay on later visits to the home page, or start under music.
+//
+// Reduced motion: no opening band, sweep, hits, effects or flashes. The word still turns colored
 // while music plays, as a still frame.
 
 // Visitors can switch palettes with the "colors" button beside the tagline,
@@ -57,8 +62,6 @@ const loadPalette = (): Choice => {
 
 const DECKS = ["a", "b"] as const
 const FRAME_MS = 1000 / 30
-const GAIN_DECAY = 3 // seconds for the meter's loudest-recent reference to fall
-const AVERAGE = 0.3 // seconds the meter's running average looks back
 const SMOOTH = 0.08 // seconds of smoothing on the filter
 const BLEND = 0.5 // seconds for a layer to change ramps when a new track loads
 
@@ -77,21 +80,12 @@ const askDj = () => {
   )
 }
 
-// Hits, heard per deck in three bands of its spectrum: a kick down low, a
-// snare's crack in the upper mids, hi-hats and cymbals up top. Each band
-// lights its own part of the letters.
-const BANDS = { kick: [40, 140], snare: [1500, 5000], hat: [7000, 16000] } as const
-type Band = keyof typeof BANDS
-const BAND_NAMES = Object.keys(BANDS) as Band[]
-const RELEASES: Record<Band, number> = { kick: 0.14, snare: 0.12, hat: 0.08 }
-// A band's hit tracker: how far it jumps above its recent average, against
-// its loudest recent jump. A loud but steady sound stays low; a hit shoots up.
-type Onset = { level: number; ref: number; avg: number }
-const onsetNew = (): Onset => ({ level: 0, ref: 1e-4, avg: 0 })
 type Spark = { x: number; y: number; age: number }
 const SPARK_LIFE = 0.18 // seconds
 const FLASH = 0.18 // seconds for a deck move's flash to fade
 const HOP = 0.06 // seconds to whirl through a beat jump
+const HELLO = 0.9 // seconds for the opening band to cross the word
+const HELLO_BAND = 0.45 // its width, in words
 
 // One deck's full-word layer. Shared across page visits, so coming back to the home
 // page picks up where it left off.
@@ -130,8 +124,8 @@ for (let y = 0; y <= BASELINE_ROW; y++)
     if (px[y * COLS + x] && (y === 0 || !px[(y - 1) * COLS + x])) TOPS.push({ x, y })
 const words = new Uint32Array(STEPS + 1)
 let playing = false
+let hello = 0 // the opening band's way across, 0 to 1. Once per page load
 let dim = 0 // trans gate, 0 to 1
-let spectrum: Float32Array<ArrayBuffer> | null = null
 let wake = () => {}
 let redraw = () => {}
 let raf = () => false // whether a bound word is animating
@@ -189,36 +183,6 @@ const pickRamps = (now = false) => {
     })
   }
 }
-// How loud each band of one deck is right now, as linear magnitude.
-const bands = (d: (typeof DECKS)[number]): Record<Band, number> | null => {
-  const engine = getEngine()
-  if (!engine) return null
-  const an = engine.scopeAnalyser(d)
-  if (!spectrum || spectrum.length !== an.frequencyBinCount) spectrum = new Float32Array(an.frequencyBinCount)
-  an.getFloatFrequencyData(spectrum)
-  const hz = an.context.sampleRate / an.fftSize
-  const out = { kick: 0, snare: 0, hat: 0 }
-  for (const b of BAND_NAMES) {
-    const lo = Math.max(1, Math.floor(BANDS[b][0] / hz))
-    const hi = Math.min(spectrum.length - 1, Math.max(lo, Math.ceil(BANDS[b][1] / hz)))
-    let sum = 0
-    for (let i = lo; i <= hi; i++) sum += 10 ** (spectrum[i]! / 20)
-    out[b] = sum / (hi - lo + 1)
-  }
-  return out
-}
-
-const onsetStep = (o: Onset, v: number, dt: number, release: number) => {
-  o.ref = Math.max(v, o.ref * Math.exp(-dt / GAIN_DECAY), 1e-4)
-  o.avg += (v - o.avg) * (1 - Math.exp(-dt / AVERAGE))
-  const floor = o.avg * 1.15
-  const t = Math.min(1, Math.max(0, (v - floor) / Math.max(o.ref * 0.1, o.ref - floor)))
-  const was = o.level
-  o.level = t > o.level ? t : o.level * Math.exp(-dt / release)
-  if (o.level < 0.005) o.level = 0
-  return t - was // how sharply it rose this frame
-}
-
 // What one deck and its channel are doing this frame.
 const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | undefined) => {
   const active = trackReady(d) && (isPlaying(d) || isWorked(d))
@@ -304,11 +268,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const layerCtx = layer.getContext("2d")
   if (!layerCtx) return () => {}
 
-  // Size the canvas to the text. On high-density screens that is one canvas
-  // pixel per device pixel. Where a dot would be under 5 device pixels (a
-  // 1x desktop screen), whole-pixel rounding makes the dots and gaps uneven,
-  // so the word is drawn at a multiple of that and scaled down smoothly,
-  // the way the browser draws the font itself at that size.
+  // Size the canvas to the text, on the grid that suits the screen.
   const layout = () => {
     neutral = parseColor(getComputedStyle(h1).color)
     const style = getComputedStyle(text)
@@ -319,10 +279,10 @@ const bind = (h1: HTMLElement): (() => void) => {
     const key = `${font}:${dpr}:${lineStep}`
     if (!font || key === size) return
     size = key
-    const c = EM.pitch * font * dpr
-    const k = c < 5 ? Math.ceil(5 / c) : 1
-    cell = c * k
-    dot = EM.dot * font * dpr * k
+    const grid = dotGrid(font, dpr)
+    const k = grid.k
+    cell = grid.cell
+    dot = grid.dot
     const scaled = scaleWord(px, cell, dot)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
@@ -334,7 +294,9 @@ const bind = (h1: HTMLElement): (() => void) => {
     display.height = scaled.h + extra + stackStep
     display.style.width = `${display.width / dpr / k}px`
     display.style.height = `${display.height / dpr / k}px`
-    display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
+    // Whole dots start on a whole pixel too.
+    display.style.left = grid.whole ? "0" : ""
+    display.style.top = grid.whole ? `${Math.round(EM.top * font - extra / 2)}px` : `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
@@ -395,6 +357,24 @@ const bind = (h1: HTMLElement): (() => void) => {
     out.restore()
   }
 
+  // The opening band, over the dots already drawn: the whole ramp laid across
+  // it, one color per column of dots, faded at both edges.
+  const greet = () => {
+    const eased = hello * hello * (3 - 2 * hello)
+    const back = eased * (1 + HELLO_BAND) - HELLO_BAND
+    const ramp = word.a.ramp
+    ctx.save()
+    ctx.globalCompositeOperation = "source-atop"
+    for (let x = 0; x < COLS; x++) {
+      const u = (x / COLS - back) / HELLO_BAND
+      if (u <= 0 || u >= 1) continue
+      const i = Math.floor(u * STEPS) * 3
+      ctx.fillStyle = `rgba(${Math.round(ramp[i]!)},${Math.round(ramp[i + 1]!)},${Math.round(ramp[i + 2]!)},${Math.min(1, 1.6 * Math.sin(Math.PI * u))})`
+      ctx.fillRect(Math.round(x * cell), 0, Math.ceil(dot), canvas.height)
+    }
+    ctx.restore()
+  }
+
   const draw = () => {
     if (!image) return
     const mixer = getEngine()?.visualMixer()
@@ -422,6 +402,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       }
       ctx.restore()
     }
+    if (hello > 0 && hello < 1) greet()
     // Lengthen the grid vertically by spacing whole pixel rows. Don't
     // resample the dots or grow the heading's layout box.
     const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion(), maxStretch)
@@ -454,7 +435,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   let alive = true
   let active = false
 
-  const settled = () => !active && !playing && !DECKS.some((d) => busy(word[d]))
+  const settled = () => hello >= 1 && !active && !playing && !DECKS.some((d) => busy(word[d]))
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
@@ -528,7 +509,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       w.filter += (Math.max(-1, Math.min(1, f)) - w.filter) * s
 
       // Hits. Reverb lengthens their fall.
-      const heard = live.active ? bands(d) : null
+      const heard = live.active ? bands(engine?.scopeAnalyser(d)) : null
       const tail = fx?.type === "reverb" ? 0.9 * wet : 0
       for (const b of BAND_NAMES) {
         const rise = onsetStep(w.hits[b], heard ? heard[b] : 0, dt, RELEASES[b] + tail)
@@ -541,8 +522,12 @@ const bind = (h1: HTMLElement): (() => void) => {
       w.sparks = w.sparks.filter((sp) => (sp.age += dt) < SPARK_LIFE + tail * 0.3)
     }
 
+    // The opening band is quick, so it draws on every frame.
+    const greeting = hello < 1
+    if (greeting) hello = Math.min(1, hello + dt / HELLO)
+
     acc += dt * 1000
-    if (acc < FRAME_MS) return
+    if (acc < FRAME_MS && !greeting) return
     acc = 0
     draw()
     if (settled()) stop()
@@ -551,6 +536,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const start = () => {
     if (!alive || frame || !image || !onScreen || document.hidden) return
     if (reduceMotion()) {
+      hello = 1
       const levels = getEngine()?.visualMixer().channels
       for (const d of DECKS) {
         const w = word[d]
@@ -569,7 +555,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       draw()
       return
     }
-    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
+    if (hello >= 1 && !playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
       // The last moving frame may still be visible if a stop fell between
       // draws just as the browser hid the wordmark. Repaint once on return.
       draw()
@@ -595,15 +581,12 @@ const bind = (h1: HTMLElement): (() => void) => {
   const onWordClick = () => nextPalette()
   h1.addEventListener("click", onWordClick)
 
-  // Draw once the wordmark font has loaded, so the size is final.
-  const first = () => {
-    if (!alive) return
-    layout()
-    draw()
-    start()
-  }
-  if (document.fonts) document.fonts.ready.then(first, first)
-  else first()
+  // The canvas takes its size from the font size alone and has the letters
+  // built in, so there is no font to wait for.
+  layout()
+  if (playing) hello = 1
+  draw()
+  start()
 
   const onLayout = () => {
     layout()
