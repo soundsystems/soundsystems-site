@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce only the selected Mixer chip’s cover underlay from 24–46% to 10–24%. Preserve its 56% rim, accessible white label and selected semantics, fallbacks, and transition.
+
 - The mixer styles only its pressed A/B chip with a cover-sampled ring and underlay; same shared cache, neutral on missing art, white text immediately on tint, reduced motion respected.
 
 - Reuse the shared album sample for independent platter lighting. Typed color and blend strength settle over 625ms; while a replacement loads the last valid light stays, stale replies are ignored, and unavailable covers restore the stock lighting. Reduced motion updates immediately.
