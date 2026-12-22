@@ -1344,6 +1344,25 @@ html {
   display: none;
 }
 
+/* The long-press callout steals an active pointer on iOS. The tempo readout
+   moves into the Mixer but can belong to the page, so name it separately.
+   Do not change touch-action, scroll handling, or selectable page copy. */
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene),
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene) * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+  :is(input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])),
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+  :is(select, [contenteditable]:not([contenteditable="false"])) * {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .dj-fader {
   display: flex;
   flex-direction: column;
