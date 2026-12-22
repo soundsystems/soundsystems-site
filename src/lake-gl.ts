@@ -52,9 +52,10 @@ void main() {
       float thin = cloud ? 0.4 : 1.0; // clouds pass in front
       c += table(int(veil & 255u), 1) * (cloud ? 0.45 : 1.0);
       if (sun > 0) {
-        float side = float(p.x) < uWest.y ? 1.0 - uWest.x : uWest.x;
-        c += uGlow * uAmount.x * side * (sun < 7 ? 1.0 - uAmount.y * side : pow(1.0 - float(sun - 7) / 7.5, 1.6));
-        if (sun < 7) c = mix(c, mix(uSun, uSunLow, cloud ? 1.0 : float(sun - 1) / 5.0), uAmount.y * side * thin);
+        bool east = float(p.x) < uWest.y;
+        float side = east ? 1.0 - uWest.x : uWest.x, disc = east ? 0.0 : uAmount.y * side;
+        c += uGlow * uAmount.x * side * (sun < 7 ? 1.0 - disc : pow(1.0 - float(sun - 7) / 7.5, 1.6));
+        if (sun < 7) c = mix(c, mix(uSun, uSunLow, cloud ? 1.0 : float(sun - 1) / 5.0), disc * thin);
       }
       if (moon >= 7) c += uHalo * uAmount.w * pow(1.0 - float(moon - 7) / 7.5, 1.6);
       else if (moon > 0) c = mix(c, mix(uMoon, uMare, float(moon - 1) / 5.0), uAmount.z * thin);

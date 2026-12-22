@@ -73,9 +73,10 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
       }
       const sun = (l >> 2) & 15, moon = (l >> 6) & 15, beam = l >> 10, star = v >> 8
       if (sun) {
-        const side = at % w < split ? 1 - o.west : o.west
-        add(o.glow, glowA * side * (sun < 7 ? 1 - o.sunA * side : fall[sun]!))
-        if (sun < 7) toward(o.sun, o.sunLow, cloud ? 1 : (sun - 1) / 5, o.sunA * side * thin)
+        const east = at % w < split
+        const side = east ? 1 - o.west : o.west, disc = east ? 0 : o.sunA * side
+        add(o.glow, glowA * side * (sun < 7 ? 1 - disc : fall[sun]!))
+        if (sun < 7) toward(o.sun, o.sunLow, cloud ? 1 : (sun - 1) / 5, disc * thin)
       }
       if (moon >= 7) add(o.halo, o.haloA * fall[moon]!)
       else if (moon) toward(o.moon, o.mare, (moon - 1) / 5, o.moonA * thin)

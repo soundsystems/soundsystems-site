@@ -472,7 +472,10 @@ export const mixHours = (a: Hour, b: Hour, t: number): Hour => {
   const out = {} as Record<string, unknown>
   for (const k of Object.keys(a) as (keyof Hour)[]) {
     const x = a[k] as RGB | number, y = b[k] as RGB | number
-    out[k] = typeof x === "number" ? lerp(x, y as number, t) : x.map((v, i) => lerp(v, (y as RGB)[i]!, t))
+    // A sun on its way in or out keeps the color of the hour it shines in.
+    const own = (k === "sun" || k === "sunLow") && a.sunA + b.sunA > 0
+    const u = own ? (t * b.sunA) / ((1 - t) * a.sunA + t * b.sunA) : t
+    out[k] = typeof x === "number" ? lerp(x, y as number, t) : x.map((v, i) => lerp(v, (y as RGB)[i]!, u))
   }
   return out as Hour
 }
@@ -507,7 +510,10 @@ export const hourAt = (now: Date): Hour => {
     const [b, to] = keys[i]!
     if (u > b) continue
     const [a, from] = keys[i - 1]!
-    return mixHours(HOURS[from], HOURS[to], (u - a) / (b - a))
+    const hour = mixHours(HOURS[from], HOURS[to], (u - a) / (b - a))
+    // The sun is up or it isn't: it spends little of the evening see-through.
+    const up = clamp((hour.sunA - 0.45) / 0.3)
+    return { ...hour, sunA: up * up * (3 - 2 * up) }
   }
   return HOURS.night
 }
@@ -799,19 +805,21 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
     const thin = at === 2 ? 0.4 : 1 // clouds pass in front
     const d = sun[i]!
     // The sun comes up over the lake and goes down behind the city.
-    const side = i % s.w < split ? 1 - o.west : o.west
+    // Only the glow comes up out there: the disc itself shows in the evening.
+    const east = i % s.w < split
+    const side = east ? 1 - o.west : o.west, disc = east ? 0 : o.sunA * side
     if (d && glow > 0.01) {
-      const a = glow * side * (d < 7 ? 1 - o.sunA * side : (1 - (d - 7) / 7.5) ** 1.6)
+      const a = glow * side * (d < 7 ? 1 - disc : (1 - (d - 7) / 7.5) ** 1.6)
       r += o.glow[0] * a
       g += o.glow[1] * a
       b += o.glow[2] * a
       touched = true
     }
-    if (d && d < 7 && o.sunA > 0.01) {
+    if (d && d < 7 && disc > 0.01) {
       const t = at === 2 ? 1 : (d - 1) / 5
-      r = lerp(r, lerp(o.sun[0], o.sunLow[0], t), o.sunA * side * thin)
-      g = lerp(g, lerp(o.sun[1], o.sunLow[1], t), o.sunA * side * thin)
-      b = lerp(b, lerp(o.sun[2], o.sunLow[2], t), o.sunA * side * thin)
+      r = lerp(r, lerp(o.sun[0], o.sunLow[0], t), disc * thin)
+      g = lerp(g, lerp(o.sun[1], o.sunLow[1], t), disc * thin)
+      b = lerp(b, lerp(o.sun[2], o.sunLow[2], t), disc * thin)
       touched = true
     }
     const e2 = moon[i]!
