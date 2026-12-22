@@ -34,11 +34,11 @@ export type Crowd = {
   sing: number // only the vocals are on
   boo: number
   scene: { name: Scene; t: number; seed: number } | null // t in beats
-  damp: { name: Scene; t: number } | null // the last scene, for as long as somebody is still wet from it
+  damp: { name: Scene; t: number }[] // past scenes, for as long as somebody is still wet from them
   peg: boolean // she lost a leg earlier, and is fine
 }
 export const CALM: Crowd = {
-  reverb: 0, flanger: 0, flangerAt: 0, filter: 0, roll: 0, rollAt: 0, gate: 0, shut: 0, brake: 0, scratch: 0, hand: 0, tease: 0, drop: 99, big: 0, sing: 0, boo: 0, scene: null, damp: null, peg: false
+  reverb: 0, flanger: 0, flangerAt: 0, filter: 0, roll: 0, rollAt: 0, gate: 0, shut: 0, brake: 0, scratch: 0, hand: 0, tease: 0, drop: 99, big: 0, sing: 0, boo: 0, scene: null, damp: [], peg: false
 }
 
 // What a scene has one person do, over whatever the music is doing.

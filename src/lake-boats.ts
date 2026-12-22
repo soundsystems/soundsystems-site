@@ -43,7 +43,7 @@ export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame) => {
 export const PARTS = 6
 export function* boatInParts(g: Pen, k: number, b: Boat, given: Frame): Generator<void> {
   // Whatever they are up to when it starts is what gets drawn.
-  const f: Frame = given.crowd ? { ...given, crowd: { ...given.crowd, scene: given.crowd.scene && { ...given.crowd.scene }, damp: given.crowd.damp && { ...given.crowd.damp } } } : given
+  const f: Frame = given.crowd ? { ...given, crowd: { ...given.crowd, scene: given.crowd.scene && { ...given.crowd.scene }, damp: given.crowd.damp.map((past) => ({ ...past })) } } : given
   const place = placeBoat(k, b), { x, y } = place, line = HORIZON + place.row
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, TILE.w * k, TILE.h * k)

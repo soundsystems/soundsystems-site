@@ -55,7 +55,7 @@ const GRAVE: readonly Scene[] = ["shark", "leg", "monster"]
 export const ODDS = { shark: 0.25, leg: 0.05, monster: 0.15 } // of the times the whole boat jumps in
 
 export const makeReader = (chance: () => number = Math.random) => {
-  const c: Crowd = { ...CALM }
+  const c: Crowd = { ...CALM, damp: [] }
   let said = "" // the last move it made out, in a few words
   let saidFor = 0
   const say = (what: string) => {
@@ -276,7 +276,8 @@ export const makeReader = (chance: () => number = Math.random) => {
     }
 
     // Drying off.
-    if (c.damp && (c.damp.t += beats) > LENGTH[c.damp.name] + DRY) c.damp = null
+    for (const past of c.damp) past.t += beats
+    if (c.damp[0] && c.damp[0].t > LENGTH[c.damp[0].name] + DRY) c.damp.shift()
 
     // ---- one scene at a time, starting on the beat
     if (away) {
@@ -304,7 +305,7 @@ export const makeReader = (chance: () => number = Math.random) => {
     return c
   }
   const end = () => {
-    if (c.scene && WATER.includes(c.scene.name)) c.damp = { name: c.scene.name, t: c.scene.t }
+    if (c.scene && WATER.includes(c.scene.name)) c.damp.push({ name: c.scene.name, t: c.scene.t })
     c.scene = null
   }
   const begin = (name: Scene) => {

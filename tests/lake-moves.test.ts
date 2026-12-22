@@ -270,7 +270,7 @@ test("nobody flies out of the lake: they climb a ladder, and stay wet for a whil
       }
       if (!wet) continue
       swam++
-      const damp = (t: number) => wetOf({ ...CALM, damp: { name, t } }, i)
+      const damp = (t: number) => wetOf({ ...CALM, damp: [{ name, t }] }, i)
       assert.ok(damp(LENGTH[name]) > 0.4, `${name} ${i} dries too fast`)
       assert.equal(damp(LENGTH[name] + DRY), 0)
     }
@@ -293,7 +293,13 @@ test("a button pressed while they are in the lake waits until they are out", () 
   assert.equal(s.reader.crowd.scene?.name, "swim")
   s.play(30)
   assert.equal(s.reader.crowd.scene?.name, "conga")
-  assert.equal(s.reader.crowd.damp?.name, "swim")
+  assert.equal(s.reader.crowd.damp[0]?.name, "swim")
+  // A second scene doesn't dry them off early.
+  s.play(2)
+  s.reader.call("cannonball")
+  s.play(30)
+  assert.deepEqual(s.reader.crowd.damp.map((d) => d.name), ["swim", "cannonball"])
+  assert.ok(wetOf(s.reader.crowd, 3) > 0)
 })
 
 test("every effect moves the crowd a long way, and more the further it is turned up", () => {

@@ -182,7 +182,7 @@ const soaked = (name: Scene, t: number, i: number) => {
   }
   return t < from ? 0 : 1 - part(t, out, out + DRIES) ** 1.5
 }
-export const wetOf = (c: Crowd, i: number) => Math.max(c.scene ? soaked(c.scene.name, c.scene.t, i) : 0, c.damp ? soaked(c.damp.name, c.damp.t, i) : 0)
+export const wetOf = (c: Crowd, i: number) => c.damp.reduce((wet, past) => Math.max(wet, soaked(past.name, past.t, i)), c.scene ? soaked(c.scene.name, c.scene.t, i) : 0)
 
 // ------------------------------------------------------------------- everybody
 
