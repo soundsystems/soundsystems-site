@@ -1358,7 +1358,8 @@ html {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  /* Label contrast switches immediately between light and dark fills. */
+  transition: box-shadow 0.15s ease, opacity 0.15s ease;
 }
 
 /* 44px hit area around the small chip */
