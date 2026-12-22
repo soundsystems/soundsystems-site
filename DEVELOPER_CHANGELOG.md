@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.70 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
+
+- Suppress text selection and touch callouts only inside gesture-control surfaces, including inline and rehomed waveforms. Preserve ordinary copy, editing, pointer handling and scrolling.
+
 ## 0.15.69 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->
 

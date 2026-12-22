@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.70 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
+
+### player and mixer
+
+- on iPhone, holding mixer or deck controls no longer brings up the text selection menu. track titles still copy normally.
+
 ## 0.15.69 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->
 
