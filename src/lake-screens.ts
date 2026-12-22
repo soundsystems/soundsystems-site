@@ -576,9 +576,10 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
         // away, one place for each time round; a very short loop holds still.
         if (!kept || kept.length !== points * 2) {
           kept = new Float32Array(points * 2)
+          // As large as the screen, even if the roll began on a quiet moment.
           for (let i = 0; i < points; i++) {
-            kept[i * 2] = ((clean[i + 2 * reach]! - clean[i]!) / steep) * 0.96
-            kept[i * 2 + 1] = (-clean[i + reach]! / gain) * 0.96
+            kept[i * 2] = ((clean[i + 2 * reach]! - clean[i]!) / Math.max(fast, 0.002)) * 0.96
+            kept[i * 2 + 1] = (-clean[i + reach]! / Math.max(top, 0.02)) * 0.96
           }
         }
         const figure = kept
