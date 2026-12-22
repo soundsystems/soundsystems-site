@@ -4,7 +4,7 @@
 // each as the picture does. Everybody on board has joints now.
 
 import { CALM, isWoman, poseOf, SMOKERS, type Act } from "./lake-crowd.ts"
-import { ahead, behind, floor, legOf, nerve, stage, type Spot } from "./lake-moments.ts"
+import { ahead, behind, floor, FOOT, ladders, legOf, nerve, stage, wetOf, type Spot } from "./lake-moments.ts"
 import { box, css, dot, lightOf, limb, shape, sunhat, TAU, WARM, WHITE, type Light, type Pen } from "./lake-pen.ts"
 import { BOATS, clamp, hash, HORIZON, JEANS, LAMPS, lerp, LINE, loop, mix, rampAt, SKIN, TOPS, type Frame, type RGB } from "./lake-scene.ts"
 
@@ -40,10 +40,10 @@ export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame) => {
   return placeBoat(k, b)
 }
 // Or a part at a time, `PARTS` in all, to spread a crowd over a few frames.
-export const PARTS = 4
+export const PARTS = 6
 export function* boatInParts(g: Pen, k: number, b: Boat, given: Frame): Generator<void> {
   // Whatever they are up to when it starts is what gets drawn.
-  const f: Frame = given.crowd ? { ...given, crowd: { ...given.crowd, scene: given.crowd.scene && { ...given.crowd.scene } } } : given
+  const f: Frame = given.crowd ? { ...given, crowd: { ...given.crowd, scene: given.crowd.scene && { ...given.crowd.scene }, damp: given.crowd.damp && { ...given.crowd.damp } } } : given
   const place = placeBoat(k, b), { x, y } = place, line = HORIZON + place.row
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, TILE.w * k, TILE.h * k)
@@ -92,25 +92,32 @@ const wake = (g: Pen, f: Frame, x: number, long: number, seed: number, high = 0.
 
 // ------------------------------------------------------------------- people
 
-type Person = { i: number; x: number; y: number; size?: number; dj?: boolean; hat?: boolean; bottle?: boolean; act?: Act; turn?: number; flip?: boolean; leg?: "gone" | "peg" | undefined }
+type Person = { i: number; x: number; y: number; size?: number; dj?: boolean; hat?: boolean; bottle?: boolean; act?: Act; turn?: number; flip?: boolean; leg?: "gone" | "peg" | undefined; wet?: number; puddle?: boolean }
 // One of the crowd. Everyone has their own look, step and place in the bar, and
 // gives in to the music at their own moment. How they stand is worked out in
 // src/lake-crowd.ts.
-const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, y, size = 1, dj = false, hat = false, bottle = false, act, turn = 0, flip = false, leg }: Person) => {
+const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, y, size = 1, dj = false, hat = false, bottle = false, act, turn = 0, flip = false, leg, wet = 0, puddle = false }: Person) => {
   const h = (n: number) => hash(i, n, 240)
   const c = f.crowd ?? CALM
-  const { into, beat, swing, hipX, hipY, lean, lift, knee, feet, raise, arms, headX, headY: nod, mouth, style, drink } = poseOf(i, x, c, f, { dj, bottle, room: y > -10 && y < 0 ? 1.3 : 99 }, act)
+  const { into, beat, swing, hipX, hipY, lean, lift, knee, feet, raise, arms, headX, headY: nod, mouth, style, drink } = poseOf(i, x, c, f, { dj, bottle, room: y > -5.8 && y < -4 ? 0.35 : 99 }, act)
   const shut = c.gate * c.shut // the gate takes the party lights with it
   const tint = hue(i + Math.floor(f.sway))
+  const back = (act?.climb ?? 0) > 0.5 // we see their back on a ladder
+  // Wet cloth is darker and deeper in color, and wet hair nearly black.
+  const soak = (v: RGB, by: number): RGB => {
+    const gray = (v[0] + v[1] + v[2]) / 3, k = wet * by, at = (u: number) => clamp((u + (u - gray) * 0.5 * k) * (1 - 0.42 * k), 0, 255)
+    return [at(v[0]), at(v[1]), at(v[2])]
+  }
   const seen = (v: RGB) => css(mix(of(v), mix(v, tint, 0.24 * on), night * (0.74 + 0.24 * on * pulse) * (1 - 0.8 * shut)))
   const woman = isWoman(i, dj)
   // Something that stands out from their own skin, so that nobody looks undressed.
   const own = SKIN[Math.floor(h(6) * SKIN.length)]!, pick = Math.floor(h(5) * TOPS.length)
   const cloth = [0, 1, 2, 3].map((n) => TOPS[(pick + n) % TOPS.length]!).find((v) => Math.hypot(v[0] - own[0], v[1] - own[1], v[2] - own[2]) > 120) ?? TOPS[pick]!
-  const top = seen(cloth)
-  const skin = seen(own)
-  const legs = seen(JEANS[Math.floor(h(7) * JEANS.length)]!)
-  const hair = seen(([[34, 26, 34], [84, 50, 34], [226, 182, 104], [150, 62, 40], [44, 32, 30]] as RGB[])[Math.floor(h(8) * 5)]!)
+  const top = seen(soak(cloth, 1))
+  const skin = seen(soak(own, 0.22))
+  const legs = seen(soak(JEANS[Math.floor(h(7) * JEANS.length)]!, 1))
+  const hair = seen(([[34, 26, 34], [84, 50, 34], [226, 182, 104], [150, 62, 40], [44, 32, 30]] as RGB[]).map((v) => soak(v, 1.25))[Math.floor(h(8) * 5)]!)
+  const shine = (a: number) => css(mix(mix(of(WHITE), WHITE, 0.4), tint, night * on * 0.45), a * wet)
   // Hers is long, in a tail, up in a bun, a bob or a round afro.
   const cut = woman ? (["long", "tail", "long", "bun", "bob", "afro"] as const)[Math.floor(h(9) * 6)]! : "short"
   // A bikini, a sundress, a skirt and top, or a swimsuit under shorts. Some of
@@ -129,6 +136,15 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
     g.translate(0, 4.2)
   }
   g.translate(0, -lift)
+  if (puddle && wet > 0.05) {
+    // What has run off them so far, with the light in it.
+    const wide = 1.1 + 1.1 * wet
+    g.save()
+    g.translate(0, lift)
+    shape(g, css(mix(f.hour.mid, [10, 14, 30], 0.3), 0.5 * Math.min(1, wet * 2)), (p) => p.ellipse(0.1, 0.06, wide, 0.2, 0, 0, TAU))
+    shape(g, css(mix(f.hour.foam, tint, night * on * 0.5), 0.7 * wet), (p) => p.ellipse(0.5, 0.02, wide * 0.35, 0.07, 0, 0, TAU))
+    g.restore()
+  }
   const neckX = hipX * 0.55 + lean, neckY = hipY - (woman ? 2.6 : 2.75)
   const broad = woman ? 0.76 : 1
   // Legs, knees out as they dip.
@@ -152,7 +168,13 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
   }
   // Hair behind, a little late.
   const lag = into * Math.sin(Math.PI * beat - 0.9) * 0.7
-  if (cut === "long") {
+  const slick = wet > 0.35
+  if (slick && !back && (cut === "long" || cut === "tail" || cut === "afro")) {
+    // Hanging straight down and stuck together.
+    const long = cut === "afro" ? 0.5 : 1.7
+    limb(g, cut === "afro" ? 2 : 1.25, hair, neckX, neckY - 1.2, neckX, neckY + (cut === "afro" ? -0.6 : 0.1))
+    for (const s of [-0.42, 0, 0.42]) limb(g, 0.42, hair, neckX + s, neckY - 0.2, neckX + s * 0.8 - lag * 0.3, neckY + long + s * 0.5)
+  } else if (cut === "long") {
     limb(g, 1.7, hair, neckX, neckY - 1.1, neckX - lag * 0.6, neckY + 0.2)
     limb(g, 1.35, hair, neckX - lag * 0.6, neckY + 0.2, neckX - lag * 1.2, neckY + 1.5)
   } else if (cut === "tail") limb(g, 0.72, hair, neckX - 0.7, neckY - 1.7, neckX - 1.35 - lag * 0.6, neckY - 1.1, neckX - 1.25 - lag * 1.4, neckY + 0.7)
@@ -258,15 +280,42 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
     p.arc(neckX, headY - 0.1, woman ? 0.9 : 0.93, Math.PI * low, Math.PI * (3 - low))
     p.quadraticCurveTo(neckX + 0.2, headY - 0.55, neckX - 0.9, headY - 0.05)
   })
+  if (back) {
+    // The back of the head.
+    dot(g, neckX, headY - 0.06, woman ? 0.92 : 0.94, hair)
+    if (cut === "long" || cut === "tail" || cut === "bob") for (const s of [-0.5, 0, 0.5]) limb(g, 0.55, hair, neckX + s, headY + 0.3, neckX + s * 0.7, headY + (cut === "bob" ? 1.3 : 3 - Math.abs(s)))
+  } else if (slick) for (const s of woman ? [-0.55, -0.2, 0.6] : [-0.3, 0.15, 0.55]) limb(g, 0.24, hair, neckX + s * 0.8, headY - 0.8, neckX + s * 1.15, headY - 0.2 + 0.25 * Math.abs(s)) // stuck to the forehead
+  if (wet > 0.1) {
+    g.strokeStyle = shine(0.6)
+    g.lineWidth = 0.18
+    g.beginPath()
+    g.arc(neckX, headY - 0.1, 0.72, Math.PI * 1.2, Math.PI * 1.55)
+    g.stroke()
+  }
   if (cut === "bun") dot(g, neckX - 0.25, headY - 1.35, 0.58, hair)
-  if (cut === "long" || cut === "bob") for (const s of [-1, 1]) limb(g, 0.36, hair, neckX + s * 0.86, headY - 0.3, neckX + s * 0.9 - lag * 0.3, headY + (cut === "bob" ? 0.7 : 1.3))
+  if (!back && (cut === "long" || cut === "bob")) for (const s of [-1, 1]) limb(g, 0.36, hair, neckX + s * 0.86, headY - 0.3, neckX + s * 0.9 - lag * 0.3, headY + (cut === "bob" ? 0.7 : 1.3))
   if (hat) sunhat(g, neckX, headY - 0.62, 0, seen([240, 214, 150]), top)
   if (dj) {
     limb(g, 0.24, css(of([40, 40, 52])), neckX - 0.95, headY - 0.1, neckX - 0.6, headY - 1.05, neckX + 0.6, headY - 1.05, neckX + 0.95, headY - 0.1)
     for (const s of [-1, 1]) dot(g, neckX + s * 0.95, headY, 0.36, css(mix(of([60, 60, 80]), hue(1), on * night)))
-  } else if (h(17) > 0.82) box(g, neckX - 0.85, headY - 0.3, 1.7, 0.42, css([24, 22, 34])) // sunglasses, whatever the hour
+  } else if (h(17) > 0.82 && !back) box(g, neckX - 0.85, headY - 0.3, 1.7, 0.42, css([24, 22, 34])) // sunglasses, whatever the hour
   g.restore()
-  if (!dj && SMOKERS.includes(i) && !act?.offer && !act?.swim && !act?.tuck) cigar(g, f, { of, night }, i, neckX + headX + 0.5, headY + 0.42, flip)
+  if (!dj && SMOKERS.includes(i) && !act?.offer && !act?.swim && !act?.crawl && !act?.tuck && !back) cigar(g, f, { of, night }, i, neckX + headX + 0.5, headY + 0.42, flip)
+  if (wet > 0.03) {
+    // Glints down one side of them, and the lake running off: a lot at first.
+    for (const [ax, ay, bx, by] of [[neckX - 0.62 * broad, neckY + 0.55, waistX - 0.36, waistY], [hipX - 0.5, hipY + 0.5, (hipX - 0.72 + feet[0]) / 2 - knee, hipY / 2 - raise[0] / 2]] as const) limb(g, 0.26, shine(0.42), ax, ay, bx, by)
+    const n = Math.round(3 + 11 * wet * wet), water = css(mix(mix(f.hour.foam, WHITE, 0.45), tint, night * on * 0.35), 0.4 + 0.6 * wet)
+    g.fillStyle = water
+    g.beginPath()
+    for (let q = 0; q < n; q++) {
+      const age = loop(f.drift * (1.1 + 0.5 * hash(i, q, 296)) + hash(i, q, 297), 1), from = q % 4
+      // Off the hair, the elbows, the hem and the knees.
+      const x0 = from === 0 ? neckX + (hash(i, q, 298) - 0.5) * 1.8 : from === 1 ? neckX + (q % 8 < 4 ? -1 : 1) * 1.5 : hipX + (hash(i, q, 298) - 0.5) * 1.9
+      const y0 = from === 0 ? headY + 0.3 : from === 1 ? neckY + 1.2 : from === 2 ? hipY + 0.6 : hipY + 2, y1 = y0 + (lift - y0) * Math.min(1, age * age * 1.15)
+      g.rect(x0 - 0.1, y1, 0.2, 0.35 + 0.6 * age)
+    }
+    g.fill()
+  }
   g.restore()
 }
 
@@ -306,6 +355,7 @@ const drop = (g: Pen, f: Frame, { of, night, hue }: Light) => {
   const lit = (v: RGB) => mix(of(v), v, night * 0.85)
   if (t < TOSS && big > 1) {
     for (const i of HATS) {
+      if (wetOf(f.crowd ?? CALM, i + 20) > 0.04) continue // it came off in the lake
       const u = t / TOSS, wild = hash(i, 1, 260)
       sunhat(g, guest(i) + Math.sin(Math.PI * u) * (wild - 0.5) * 5, -25.2 - 4 * (9 + 5 * wild) * u * (1 - u), Math.sin(u * TAU + i) * 0.75, css(lit([240, 214, 150])), css(hue(i)))
     }
@@ -374,7 +424,7 @@ function* party(g: Pen, f: Frame, given: Light): Generator<void> {
         g.rect(0, -60, 60, 44)
         g.clip()
       }
-      person(g, f, l, { ...s, leg: legOf(c, s.i) })
+      person(g, f, l, { ...s, leg: legOf(c, s.i), wet: wetOf(c, s.i), puddle: true })
       if (s.dj) g.restore()
     }
   }
@@ -428,8 +478,8 @@ function* party(g: Pen, f: Frame, given: Light): Generator<void> {
   // Lower deck: two rows deep.
   put(...Array.from({ length: 7 }, (_, i) => ({ i: i + 60, x: -25 + i * 6.4 + (hash(i, 1, 244) - 0.5) * 2, y: -5.6, size: 0.96 })), ...Array.from({ length: 9 }, (_, i) => ({ i, x: -27.5 + i * 6 + (hash(i, 2, 244) - 0.5) * 1.6, y: -5.1 })))
   for (let u = -31; u <= 29; u += 12) box(g, u - 0.35, -15, 0.7, 10, css(side))
-  for (const v of [8.4, 6.8]) box(g, -31.5, -v, 61, v > 8 ? 0.55 : 0.26, css(side, v > 8 ? 1 : 0.8))
-  for (let u = -31; u < 29; u += 2) box(g, u, -8.2, 0.18, 3.2, css(side, 0.7))
+  for (const v of [8.4, 6.8]) box(g, -31.5, -v, 63.2, v > 8 ? 0.55 : 0.26, css(side, v > 8 ? 1 : 0.8))
+  for (let u = -31; u < 32; u += 2) box(g, u, -8.2, 0.18, 3.2, css(side, 0.7))
   // Lifebuoys on the rail.
   for (const u of [-19, 5]) {
     g.lineWidth = 0.6
@@ -449,7 +499,7 @@ function* party(g: Pen, f: Frame, given: Light): Generator<void> {
   for (let i = 0; i < 12; i++) dot(g, -31 + i * 5.5, -15.2, 0.32, css(mix(low, hue(i + beat), on * night * (loop(i - beat, 2) ? 0.4 : 1))))
   limb(g, 0.42, css(low), -9, -16, -9, -28.6)
   floor(g, l, c)
-  put(...Array.from({ length: 6 }, (_, i) => ({ i: i + 80, x: -26 + i * 6.6 + (hash(i, 3, 244) - 0.5) * 2, y: -16.4, size: 0.97 })), ...Array.from({ length: 7 }, (_, i) => ({ i: i + 20, x: guest(i), y: -16, hat: HATS.includes(i) && (c.drop > TOSS || c.big < 2), bottle: i === POURS && c.drop < 9 && c.big > 1 })))
+  put(...Array.from({ length: 6 }, (_, i) => ({ i: i + 80, x: -26 + i * 6.6 + (hash(i, 3, 244) - 0.5) * 2, y: -16.4, size: 0.97 })), ...Array.from({ length: 7 }, (_, i) => ({ i: i + 20, x: guest(i), y: -16, hat: HATS.includes(i) && (c.drop > TOSS || c.big < 2) && wetOf(c, i + 20) < 0.04, bottle: i === POURS && c.drop < 9 && c.big > 1 })))
   for (const v of [19, 17.6]) box(g, -32.4, -v, 45, v > 18 ? 0.42 : 0.2, css(side, 0.9))
   for (let u = -32; u < 13; u += 1.8) box(g, u, -19, 0.16, 3, css(side, 0.65))
 
@@ -588,19 +638,35 @@ function* party(g: Pen, f: Frame, given: Light): Generator<void> {
     dot(g, 32.4, -5.9, 0.36, css([190, 255, 200], night))
     dot(g, -34, -6, 0.36, css([255, 250, 230], night))
   }
+  ladders(g, l, f, c)
   g.restore()
 
   // Those in the air or the water, far ones first, and what is going on around them.
   away.sort((p, q) => p.y - q.y)
-  ahead(g, f, l, c, away.map((s) => ({ y: s.y, draw: () => {
-    if (s.where !== "water") return person(g, f, l, { ...s, leg: legOf(c, s.i) })
+  yield* ahead(g, f, l, c, away.map((s) => ({ y: s.y, draw: () => {
+    const who = { ...s, leg: legOf(c, s.i), wet: wetOf(c, s.i) }
+    if (s.where === "air") return person(g, f, l, who)
+    if (s.where === "side") {
+      // On a ladder: out of the water bit by bit, and rocking with the boat.
+      const held = s.held ?? 1
+      g.save()
+      g.beginPath()
+      g.rect(-TILE.w, -TILE.h, 2 * TILE.w, TILE.h + FOOT)
+      g.clip()
+      g.translate(0, -bob * held)
+      g.rotate((rock / 35) * held)
+      person(g, f, l, who)
+      g.restore()
+      return
+    }
     // Up to the waist, the rest is under.
-    const row = s.y
+    const row = s.y, sink = s.sink ?? 0, going = s.act?.crawl ?? 0
+    if (sink > 6) return
     g.save()
     g.beginPath()
     g.rect(-TILE.w, -TILE.h, 2 * TILE.w, TILE.h + row)
     g.clip()
-    person(g, f, l, { ...s, y: row + 3.6, leg: legOf(c, s.i) })
+    person(g, f, l, { ...who, y: row + 3.6 + sink })
     g.restore()
     g.strokeStyle = css(o.foam, 0.7)
     g.lineWidth = 0.22
@@ -609,6 +675,14 @@ function* party(g: Pen, f: Frame, given: Light): Generator<void> {
       g.beginPath()
       g.ellipse(s.x, row, wide, wide * 0.24, 0, 0, TAU)
       g.stroke()
+    }
+    if (going > 0.1) {
+      // Kicking up a wake.
+      const way = s.flip ? -1 : 1
+      for (let n = 0; n < 9; n++) {
+        const age = loop(f.drift * 2.2 + n / 9, 1)
+        dot(g, s.x - way * (2.4 + age * 5.4), row + 0.2 + (hash(n, s.i, 299) - 0.5) * 1.3 * age - Math.sin(Math.PI * age) * 0.9 * hash(n, s.i, 300), 0.42 * (1 - age * 0.6), css(o.foam, 0.9 * going * (1 - age)))
+      }
     }
   } })))
 }

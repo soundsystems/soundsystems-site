@@ -320,7 +320,11 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
         if (fresh) old.name = ""
         while (fresh || parts > 0) {
           parts--
-          if (!old.parts.next().done) continue
+          if (!old.parts.next().done) {
+            // On a slow phone the crowd would rather move in larger steps than hold up the lake.
+            if (!fresh && performance.now() - at > 5) parts = 0
+            continue
+          }
           old.parts = null
           break
         }

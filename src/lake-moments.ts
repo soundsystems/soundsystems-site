@@ -3,6 +3,10 @@
 // for, so it can be looked at from any point, and everyone is always back on
 // board by its end. src/lake-moves.ts decides when one starts.
 //
+// Nobody gets out of the lake but by a ladder: rope ladders come down over the
+// side, they swim to one, wait their turn, climb it hand over hand, step over
+// the rail and walk back to where they were, dripping.
+//
 // Lengths are in units from the boat's middle at the waterline, x forward and y
 // down. Its top deck is at -16, the lower one at -5.
 
@@ -11,9 +15,12 @@ import { box, css, dot, limb, shape, TAU, WHITE, type Light, type Pen } from "./
 import { clamp, hash, lerp, loop, mix, SKIN, smooth, type Frame, type RGB } from "./lake-scene.ts"
 
 // In beats.
-export const LENGTH: Record<Scene, number> = { cannonball: 15, conga: 28, breaker: 24, swim: 28, shark: 32, leg: 52, monster: 44 }
+export const LENGTH: Record<Scene, number> = { cannonball: 27, conga: 28, breaker: 24, swim: 40, shark: 33, leg: 58, monster: 44 }
 
-export type Spot = { x: number; y: number; act?: Act; turn?: number; flip?: boolean; where: "deck" | "air" | "water"; gone?: boolean; size?: number }
+export type Spot = { x: number; y: number; act?: Act; turn?: number; flip?: boolean; where: "deck" | "air" | "water" | "side"; gone?: boolean; size?: number
+  sink?: number // further under than up to the waist
+  held?: number // 0 to 1, how far they move with the boat: on a ladder, all the way
+}
 
 const part = (t: number, from: number, to: number) => clamp((t - from) / (to - from))
 const ease = (t: number, from: number, to: number) => smooth(part(t, from, to))
@@ -29,57 +36,159 @@ const arc = (x0: number, y0: number, x1: number, y1: number, u: number, high: nu
 const TOP = -16
 const MIDDLE = -9 // of the dance floor on the top deck
 const isTop = (y: number) => y < -10
-const AIR = 2 // beats in the air, on the way in and on the way out
+const AIR = 2 // beats in the air on the way in
+const WAIST = 3.6 // how much of somebody treading water is under it
+
+// ------------------------------------------------------------------- the way out
+
+// Three ladders to the top deck and two to the lower one.
+export const LADDERS = [{ x: -25.5, tall: true }, { x: -12.5, tall: true }, { x: -3, tall: false }, { x: 9.5, tall: true }, { x: 29.8, tall: false }] as const
+export const FOOT = 3 // where they reach the water
+const over = (top: boolean) => (top ? -18.3 : -7.7) // where their feet are as they go over the rail
+// Beats: units a beat in the water, up a ladder and along the deck, and how long
+// the next one waits before starting up behind.
+const pace = (hurry: boolean) => (hurry ? { swim: 8.5, climb: 7.4, walk: 9, next: 1.2 } : { swim: 5.6, climb: 5, walk: 6.5, next: 1.75 })
+const far = (x: number, y: number, l: number) => Math.hypot(LADDERS[l]!.x - x, (FOOT - y) * 1.6)
+const climbs = (top: boolean, hurry: boolean) => (FOOT + WAIST - over(top)) / pace(hurry).climb
+
+type Way = { x: number; y: number; go: number; on: number; l: number; hurry: boolean; slow?: number; act?: Act }
+// From where they are swimming, up a ladder, and to their place `to`. Null before
+// they set off and once they are there.
+const wayOut = (w: Way, to: { x: number; y: number }, t: number, f: Frame, i: number): Spot | null => {
+  const l = LADDERS[w.l]!, top = isTop(to.y), v = pace(w.hurry), foot = FOOT + WAIST, rail = over(top)
+  const up = w.on + climbs(top, w.hurry) * (w.slow ?? 1), walk = Math.max(1, Math.abs(to.x - l.x) / v.walk)
+  if (t < w.go || t >= up + walk) return null
+  if (t < w.on) {
+    // Whoever is waiting treads water in a line beside it, and the line moves up.
+    const side = w.x < l.x ? -1 : 1, line = Math.min(5, (w.on - t) / v.next)
+    const wait = { x: l.x + side * line * 2.7, y: FOOT + Math.min(1, line) * (0.9 + 1.5 * (i % 3)) }
+    const there = Math.min(w.on, w.go + far(w.x, w.y, w.l) / v.swim), u = there > w.go ? part(t, w.go, there) : 1
+    const e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, moving = during(t, w.go - 0.2, there + 0.2, 0.4)
+    const y = lerp(w.y, wait.y, e)
+    return { x: lerp(w.x, wait.x, e), y: y + 0.25 * Math.sin(Math.PI * f.sway + i) * (1 - part(t, w.on - 0.5, w.on)), where: "water", flip: wait.x < w.x && moving > 0.3, sink: 1.5 * moving, size: 1 + y * 0.012, act: w.act ?? { crawl: moving, swim: 1 - moving } }
+  }
+  if (t < up) {
+    // A pull at a time.
+    const u = part(t, w.on, up), long = foot - rail, s = u * long, step = s / STRIDE
+    return { x: l.x + 0.16 * Math.sin(step * TAU), y: foot - s - 0.32 * Math.sin(step * 2 * TAU) * during(u, 0, 1, 0.1), where: "side", held: ease(t, w.on, w.on + 0.7), size: 1 + 0.036 * (1 - u), act: { climb: 1, step } }
+  }
+  // Over the rail, and away.
+  const u = part(t, up, up + walk), hop = part(t, up, up + 0.7), dx = to.x - l.x
+  const drop = hop < 1 ? arc(0, rail, 1, to.y, hop, 0.7).y : to.y
+  return { x: l.x + dx * (u * u * (3 - 2 * u) * 0.4 + u * 0.6), y: drop, where: "deck", act: { walk: during(u, 0, 1, 0.12) * Math.min(1, Math.abs(dx) / 4), step: (Math.abs(dx) * u) / 3.4, side: dx < 0 ? -1 : 1 } }
+}
+const STRIDE = 3 // two rungs
 
 // ------------------------------------------------------------------- in the lake
 
 const HER = 24 // she loses a leg, and gets it back
 const DIVER = 81, POURER = 25, SMOKER = SMOKERS[0]!
-const DIVES = [13, 15.4] as const // the bite, and when she is hauled out
+const BITE = 13
 const FLAMINGO = { x: 33, y: 13 }
+const HERS = 1, HIS = 3 // the ladders they come up
+const OUT = [14.9, 17] as const // she makes for hers, and has hold of it
+const SLOW = 1.15 // on one leg
+const SEATED = OUT[1] + climbs(true, true) * SLOW + 1
+const FETCH = [17.2, 18.8, 20, 21.4] as const // he dives for it, comes up with it, sets off, and starts up the ladder
+const LANDS = { x: 17, y: 9 } // the leg
+const ABOARD = FETCH[3] + climbs(true, true) // with it
 
 const swims = (name: Scene) => name === "swim" || name === "shark" || name === "leg"
-const HOME_AT: Partial<Record<Scene, number>> = { swim: 20, shark: 12, leg: 9.5 }
-// When each jumps in, where to, and when they get out.
-const swimOf = (i: number, name: Scene) => {
-  const order = [24, 3, 81, 22, 60, 7, 20, 84, 5, 62, 23, 1, 26, 80, 64, 8, 21, 83, 0, 61, 25, 2, 82, 66, 4, 63, 85, 6, 65].indexOf(i)
-  const n = order < 0 ? i % 29 : order
-  const row = n % 4
-  const out = Math.round((0.4 + 4.6 * hash(i, 1, 280)) * 2) / 2
-  return {
-    out,
-    x: i === HER && name === "leg" ? -2 : -45 + ((n * 37) % 29) * 3.15 + hash(i, 2, 280),
-    y: i === HER && name === "leg" ? 11 : 3.6 + row * 3.1 + hash(i, 3, 280),
-    back: i === HER && name === "leg" ? 99 : HOME_AT[name]! + (name === "swim" ? 4.5 : 2.6) * hash(i, 4, 280)
+const HOME_AT: Partial<Record<Scene, number>> = { swim: 17, shark: 12, leg: 9.5 }
+// When each jumps in and where to, and when they set off for which ladder.
+type Swim = Way & { out: number; up: number }
+const plans = new Map<Scene, Map<number, Swim>>()
+const swimOf = (i: number, name: Scene): Swim => { // anyone but the DJ
+  let plan = plans.get(name)
+  if (!plan) plans.set(name, (plan = planOf(name)))
+  return plan.get(i)!
+}
+const ORDER = [24, 3, 81, 22, 60, 7, 20, 84, 5, 62, 23, 1, 26, 80, 64, 8, 21, 83, 0, 61, 25, 2, 82, 66, 4, 63, 85, 6, 65]
+const planOf = (name: Scene) => {
+  const plan = new Map<number, Swim>(), hurry = name !== "swim", v = pace(hurry), home = HOME_AT[name]!
+  // Kept clear for those two.
+  const kept = name === "leg" ? [{ l: HERS, from: OUT[1] - 1.4, to: OUT[1] + 2.4 }, { l: HIS, from: FETCH[3] - 1.4, to: FETCH[3] + 1.4 }] : []
+  const free = LADDERS.map(() => 0)
+  const all = ORDER.map((i, n) => {
+    const hers = i === HER && name === "leg"
+    return {
+      i, out: Math.round((0.4 + 4.6 * hash(i, 1, 280)) * 2) / 2,
+      x: hers ? -2 : -45 + ((n * 37) % 29) * 3.15 + hash(i, 2, 280), y: hers ? 11 : 3.6 + (n % 4) * 3.1 + hash(i, 3, 280),
+      start: home + (hurry ? 0.9 : 1.6) * hash(i, 4, 280)
+    }
+  })
+  // First come, first up, by whichever ladder gets them out soonest.
+  const near = (p: (typeof all)[number]) => p.start + Math.min(...LADDERS.map((_, l) => far(p.x, p.y, l))) / v.swim
+  for (const p of [...all].sort((a, b) => near(a) - near(b))) {
+    if (name === "leg" && (p.i === HER || p.i === DIVER)) {
+      // She is still out there when it comes, and he stays dry until he is needed.
+      plan.set(p.i, { ...p, out: p.i === HER ? p.out : 999, go: 999, on: 999, up: 999, l: 0, hurry })
+      continue
+    }
+    const top = p.i > 19 && p.i < 60 || p.i > 79
+    let best: { on: number; l: number; score: number } | null = null
+    LADDERS.forEach((ladder, l) => {
+      if (top && !ladder.tall) return
+      let on = Math.max(free[l]!, p.start + far(p.x, p.y, l) / v.swim)
+      for (const k of kept) if (k.l === l && on > k.from && on < k.to) on = k.to
+      const score = on + (!top && ladder.tall ? 1.2 : 0)
+      if (!best || score < best.score) best = { on, l, score }
+    })
+    const { on, l } = best!
+    free[l] = on + v.next
+    // With something out there they all go at once and crowd round. Otherwise there is no rush.
+    plan.set(p.i, { ...p, on, l, hurry, go: hurry ? p.start : on - far(p.x, p.y, l) / v.swim, up: on + climbs(top, hurry) })
   }
+  return plan
 }
 
-const inLake = (c: Crowd, i: number, x: number, y: number, f: Frame): Spot | null => {
+// Where they go after is `to`, which may be on the move.
+const inLake = (c: Crowd, i: number, x: number, y: number, to: Spot, f: Frame): Spot | null => {
   const { name, t } = c.scene!
   const p = swimOf(i, name)
-  if (t < p.out) return { x, y, where: "deck", act: { cheer: ease(t, 0, 0.5) } }
+  if (t < p.out) return p.out > 99 ? null : { x, y, where: "deck", act: { cheer: ease(t, 0, 0.5) } }
   if (t < p.out + AIR) {
     const u = (t - p.out) / AIR, kind = hash(i, 5, 280)
     const at = arc(x, y, p.x, p.y, u, 9 + 6 * hash(i, 6, 280))
     // Bombs, flips and dives.
     return { ...at, where: "air", turn: kind > 0.66 ? (p.x > x ? 1 : -1) * TAU * smooth(u) : kind > 0.33 ? 0 : 0.5 * Math.sin(u * Math.PI), act: kind > 0.4 ? { tuck: Math.sin(Math.PI * clamp(u * 1.15)) } : { cheer: 1 } }
   }
-  if (t < p.back) {
-    const wary = name === "swim" ? 0 : ease(t, HOME_AT[name]! - 2.5, HOME_AT[name]! - 1)
-    return { x: p.x + 0.8 * Math.sin(f.drift * 0.7 + i), y: p.y + 0.35 * Math.sin(Math.PI * f.sway + i), where: "water", act: { swim: 1 - wary, still: wary }, size: 1 + p.y * 0.012 }
+  if (t < p.go) {
+    // Right under, and up again.
+    const wary = name === "swim" ? 0 : ease(t, HOME_AT[name]! - 2.5, HOME_AT[name]! - 1), still = 1 - ease(t, p.go - 1, p.go)
+    return { x: p.x + 0.8 * Math.sin(f.drift * 0.7 + i) * still, y: p.y + 0.35 * Math.sin(Math.PI * f.sway + i) * still, where: "water", sink: under(t - p.out - AIR), act: { swim: 1 - wary, still: wary }, size: 1 + p.y * 0.012 }
   }
-  if (t < p.back + AIR) {
-    const u = (t - p.back) / AIR
-    return { ...arc(p.x, p.y, x, y, u, name === "swim" ? 6 : 10), where: "air", act: name === "swim" ? { cheer: 1 } : { tuck: 0.5 * Math.sin(Math.PI * u), swim: 0.6 } }
-  }
-  return null // back on board
+  return wayOut(p, to, t, f, i)
 }
+const under = (age: number) => 6.5 * (1 - ease(age, 0.35, 1.15))
+
+// How wet each of them is, 0 to 1: soaked in the lake, then drying off, long after
+// the scene is over.
+const DRIES = 72 // beats
+export const DRY = 30 + DRIES // beats after a scene until everybody is
+const soaked = (name: Scene, t: number, i: number) => {
+  let from = 999, out = 999
+  if (i === 40) return 0 // the DJ stays with the records
+  if (swims(name)) {
+    const p = swimOf(i, name)
+    from = p.out + AIR
+    out = p.up
+    if (name === "leg" && i === HER) out = SEATED - 1
+    if (name === "leg" && i === DIVER) [from, out] = [FETCH[1], ABOARD]
+  } else if (name === "cannonball") {
+    if (i === 85) [from, out] = [8, BOMB.on + climbs(true, false)]
+    // Those at the bow get what he sent up.
+    else if (i === 8 || i === 7 || i === 66) return 0.7 * ease(t, 9.2, 10.2) * (1 - part(t, 11, 11 + DRIES))
+  }
+  return t < from ? 0 : 1 - part(t, out, out + DRIES) ** 1.5
+}
+export const wetOf = (c: Crowd, i: number) => Math.max(c.scene ? soaked(c.scene.name, c.scene.t, i) : 0, c.damp ? soaked(c.damp.name, c.damp.t, i) : 0)
 
 // ------------------------------------------------------------------- everybody
 
 export const legOf = (c: Crowd, i: number): "gone" | "peg" | undefined => {
   if (i !== HER) return
-  if (c.scene?.name === "leg" && c.scene.t > DIVES[0]) return "gone"
+  if (c.scene?.name === "leg" && c.scene.t > BITE) return "gone"
   return c.peg ? "peg" : undefined
 }
 
@@ -103,22 +212,10 @@ export const stage = (c: Crowd, i: number, x: number, y: number, f: Frame): Spot
   if (dj) return home
 
   if (swims(name)) {
-    if (name === "leg" && i === HER && t > DIVES[0]) return her(c)
-    if (name === "leg" && i === DIVER && t > 15.8 && t < 20.2) {
-      const from = { x: x, y: TOP }, to = { x: 17, y: 9 }
-      if (t < 17.4) return { ...arc(from.x, from.y, to.x, to.y, part(t, 15.8, 17.4), 8), where: "air", turn: 0.6, act: { cheer: 1 } }
-      if (t < 18.6) return { ...to, y: to.y + 0.3 * Math.sin(f.sway * Math.PI), where: "water", act: { carry: ease(t, 17.4, 18), swim: 0 } }
-      return { ...arc(to.x, to.y, from.x, from.y, part(t, 18.6, 20.2), 8), where: "air", act: { carry: 1 } }
-    }
-    const wet = inLake(c, i, x, y, f)
-    if (wet) return wet
-    const since = t - swimOf(i, name).back - AIR
-    if (name === "swim") return { ...home, act: { cheer: during(since, 0, LENGTH.swim - swimOf(i, name).back - AIR, 0.5) } }
-    if (name === "shark") {
-      const watch = during(t, 14, 27, 1.5)
-      return { ...home, act: { point: watch * (hash(i, 7, 280) > 0.35 ? 1 : 0), hug: watch * (hash(i, 7, 280) > 0.35 ? 0 : 1), side: 1, cheer: ease(t, 27, 28) * (1 - ease(t, 31, 32)) } }
-    }
-    return aroundHer(i, x, y, top, t, f)
+    if (name === "leg" && i === HER && t > BITE) return her(c, f)
+    const then = afterwards(name, i, x, y, top, t, f)
+    if (name === "leg" && i === DIVER) return t > FETCH[0] ? diver(x, y, then, t, f) : then
+    return inLake(c, i, x, y, then, f) ?? then
   }
 
   if (name === "cannonball") {
@@ -150,6 +247,15 @@ export const stage = (c: Crowd, i: number, x: number, y: number, f: Frame): Spot
   return home
 }
 
+// Once they are back at their place.
+const afterwards = (name: Scene, i: number, x: number, y: number, top: boolean, t: number, f: Frame): Spot => {
+  const home: Spot = { x, y, where: "deck" }
+  if (name === "leg") return aroundHer(i, x, y, top, t, f)
+  if (name === "swim") return { ...home, act: { cheer: 1 - ease(t, LENGTH.swim - 1.5, LENGTH.swim - 0.2) } }
+  const watch = 1 - ease(t, 26, 27.5)
+  return { ...home, act: { point: watch * (hash(i, 7, 280) > 0.35 ? 1 : 0), hug: watch * (hash(i, 7, 280) > 0.35 ? 0 : 1), side: 1, cheer: ease(t, 27, 28) * (1 - ease(t, LENGTH.shark - 1, LENGTH.shark)) } }
+}
+
 // Up on the canopy, a wave to the crowd, a run, and in.
 const bomber = (x: number, y: number, t: number, f: Frame): Spot => {
   const roof = { x: 16, y: -29.6 }, edge = { x: 30.5, y: -28 }, splash = { x: 47, y: 8 }
@@ -164,55 +270,66 @@ const bomber = (x: number, y: number, t: number, f: Frame): Spot => {
     const u = part(t, 5.5, 8)
     return { ...arc(edge.x, edge.y, splash.x, splash.y, u, 17), where: "air", turn: TAU * 2 * u, act: { tuck: Math.min(1, u * 5) } }
   }
-  if (t < 9.6) return { x, y, where: "water", gone: true }
-  if (t < 12.4) return { ...splash, y: splash.y + 0.3 * Math.sin(Math.PI * f.sway), where: "water", act: { cheer: 1 } }
-  if (t < 14.4) return { ...arc(splash.x, splash.y, x, y, part(t, 12.4, 14.4), 6), where: "air", act: { cheer: 1 } }
-  return { x, y, where: "deck", act: { cheer: 1 } }
+  if (t < 9.2) return { ...splash, where: "water", gone: true }
+  if (t < BOMB.go) return { ...splash, y: splash.y + 0.3 * Math.sin(Math.PI * f.sway) * (1 - ease(t, BOMB.go - 1, BOMB.go)), where: "water", sink: 1.4 + 6.6 * (1 - ease(t, 9.2, 10)), size: 1.1, act: { cheer: 1 } }
+  return wayOut(BOMB, { x, y }, t, f, 85) ?? { x, y, where: "deck", act: { cheer: 1 - ease(t, LENGTH.cannonball - 1, LENGTH.cannonball) } }
 }
+// A long swim back round the bow, taking his time.
+const BOMB: Way = { x: 47, y: 8, go: 12.6, on: 19.4, l: 3, hurry: false }
 
 // The leg. She is out of the water before anyone has thought about it, sits on
 // the deck like a queen, and gets up again.
 const SEAT = { x: MIDDLE, y: TOP - 2.6 } // on the cooler
-const POUR = [28, 31.4] as const, LIGHT = [31.6, 34.4] as const
-const UP = 34 // she is on her foot again
-const her = (c: Crowd): Spot => {
+const POUR = [33.4, 36.8] as const, LIGHT = [37, 39.8] as const
+const UP = 39.4 // she is on her foot again
+const her = (c: Crowd, f: Frame): Spot => {
   const t = c.scene!.t, p = swimOf(HER, "leg")
-  if (t < DIVES[1]) {
+  if (t < BITE + 1.6) {
     // Straight up out of the water, arms going, and back in.
-    const u = part(t, DIVES[0], DIVES[0] + 1.6)
-    return u < 1 ? { ...arc(p.x, p.y, p.x + 1, p.y, u, 13), where: "air", turn: 0.35 * Math.sin(u * TAU), act: { cheer: 1 } } : { x: p.x + 1, y: p.y, where: "water", act: { swim: 1 } }
+    const u = part(t, BITE, BITE + 1.6)
+    return { ...arc(p.x, p.y, p.x + 1, p.y, u, 13), where: "air", turn: 0.35 * Math.sin(u * TAU), act: { cheer: 1 } }
   }
-  if (t < DIVES[1] + 1.8) return { ...arc(p.x + 1, p.y, SEAT.x, SEAT.y, part(t, DIVES[1], DIVES[1] + 1.8), 7), where: "air", act: { cheer: 0.6, tuck: 0.4 } }
-  if (t < UP) return { ...SEAT, where: "deck", act: { sit: 1 - ease(t, UP - 0.4, UP), cheer: 0.0 }, size: 1.16 }
+  if (t < OUT[0]) return { x: p.x + 1, y: p.y, where: "water", sink: 4 * (1 - ease(t, BITE + 1.6, OUT[0])), act: { swim: 1 } }
+  const up = wayOut({ x: p.x + 1, y: p.y, go: OUT[0], on: OUT[1], l: HERS, hurry: true, slow: SLOW }, SEAT, t, f, 0)
+  if (up) return up
+  if (t < UP) return { ...SEAT, where: "deck", act: { sit: ease(t, SEATED - 0.1, SEATED + 0.3) * (1 - ease(t, UP - 0.4, UP)) }, size: 1 + 0.16 * ease(t, SEATED, SEATED + 0.5) }
   const back = ease(t, LENGTH.leg - 2.5, LENGTH.leg - 0.2)
   return { x: lerp(SEAT.x, guestX(HER), back), y: lerp(SEAT.y, TOP, back), where: "deck", act: { cheer: 1 - back }, size: 1 + 0.16 * (1 - back) }
+}
+// In after it, and up again with it over his shoulder.
+const diver = (x: number, y: number, to: Spot, t: number, f: Frame): Spot => {
+  if (t < FETCH[1]) return { ...arc(x, y, LANDS.x, LANDS.y, part(t, FETCH[0], FETCH[1]), 8), where: "air", turn: 0.9 * Math.sin(Math.PI * part(t, FETCH[0], FETCH[1])), act: { cheer: 1 } }
+  if (t < FETCH[2]) return { ...LANDS, where: "water", sink: under(t - FETCH[1]), act: { carry: 1 } }
+  return wayOut({ ...LANDS, go: FETCH[2], on: FETCH[3], l: HIS, hurry: true, act: { carry: 1 } }, to, t, f, 0) ?? to
 }
 const guestX = (i: number) => -28.5 + (i - 20) * 6.1 + (hash(i - 20, 4, 244) - 0.5) * 1.6
 
 // Where the leg is, and which way up.
-export const legAt = (t: number, f: Frame): { x: number; y: number; turn: number; wet: boolean } | null => {
+export const legAt = (t: number, f: Frame): { x: number; y: number; turn: number; wet: boolean; side?: boolean } | null => {
   const p = swimOf(HER, "leg")
-  if (t < DIVES[0] || t > LENGTH.leg - 0.4) return null
-  if (t < 15.6) return { ...arc(p.x, p.y - 3, 17, 9, part(t, DIVES[0], 15.6), 22), turn: (t - DIVES[0]) * 7, wet: false }
-  if (t < 17.6) return { x: 17, y: 9 + 0.3 * Math.sin(f.drift * 2), turn: Math.PI / 2 + 0.15 * Math.sin(f.drift * 2), wet: true }
+  if (t < BITE || t > LENGTH.leg - 0.4) return null
+  if (t < 15.6) return { ...arc(p.x, p.y - 3, LANDS.x, LANDS.y, part(t, BITE, 15.6), 22), turn: (t - BITE) * 7, wet: false }
+  if (t < FETCH[1] + 0.5) return { x: LANDS.x, y: LANDS.y + 0.3 * Math.sin(f.drift * 2), turn: Math.PI / 2 + 0.15 * Math.sin(f.drift * 2), wet: true }
   const home = -26 + 6.6 + (hash(1, 3, 244) - 0.5) * 2
-  if (t < 20.2) {
-    const back = part(t, 18.6, 20.2), at = back > 0 ? arc(17, 9, home, TOP, back, 8) : { x: 17, y: 9 }
-    return { x: at.x, y: at.y - (back > 0 ? 11 : 7.6), turn: 0.3, wet: false }
+  if (t < ABOARD) {
+    // Held up out of the water, then slung across his back.
+    const him = diver(home, TOP, { x: home, y: TOP, where: "deck" }, t, f), on = him.where === "side"
+    const back = ease(t, FETCH[3] - 0.3, FETCH[3] + 0.5), wave = him.y - 7.4 + (him.sink ?? 0)
+    return on || back > 0 ? { x: him.x + 0.3, y: lerp(wave, (on ? him.y : him.y + WAIST) - 5.2, back), turn: lerp(Math.PI / 2, 0.75, back), wet: false, side: on } : { x: him.x, y: wave, turn: Math.PI / 2, wet: false }
   }
-  // Over everyone's heads, there and back, tossed on every beat.
-  const over = part(t, 20.2, POUR[0]), rest = t > POUR[0]
-  const toss = Math.abs(Math.sin(Math.PI * f.sway))
-  const x = rest ? home : home + (8 - home) * Math.sin(Math.PI * over)
-  return { x, y: TOP - 10.4 - toss * (rest && t < UP ? 0.8 : 3), turn: rest ? 0.35 * Math.sin(Math.PI * f.sway) : Math.PI / 2 + f.sway * Math.PI, wet: false }
+  // Over everyone's heads, the length of the deck, tossed on every beat.
+  const over = part(t, ABOARD, POUR[0]), rest = t > POUR[0], from = LADDERS[HIS].x
+  const toss = Math.abs(Math.sin(Math.PI * f.sway)), rise = ease(t, ABOARD, ABOARD + 1)
+  const x = rest ? home : lerp(from, home, over < 0.72 ? smooth(over / 0.72) : 1)
+  return { x, y: lerp(TOP - 7.5, TOP - 10.4 - toss * (rest && t < UP ? 0.8 : 3), rise), turn: rest ? 0.35 * Math.sin(Math.PI * f.sway) : lerp(0.75, Math.PI / 2 + f.sway * Math.PI, rise), wet: false }
 }
 
 const aroundHer = (i: number, x: number, y: number, top: boolean, t: number, f: Frame): Spot => {
   const home: Spot = { x, y, where: "deck" }
   const rally = during(t, UP + 0.3, LENGTH.leg - 0.3, 0.8)
-  if (!top) return { ...home, act: { cheer: Math.max(rally, 0.9 * during(t, 20, 27.5)), offer: during(t, 13.6, 16.6) * (i % 3 === 0 ? 1 : 0), side: x < 0 ? 1 : -1 } }
+  if (!top) return { ...home, act: { cheer: Math.max(rally, 0.9 * during(t, ABOARD - 0.4, POUR[0] - 0.5)), offer: during(t, 13.6, 17.4) * (i % 3 === 0 ? 1 : 0), side: x < 0 ? 1 : -1 } }
   // Room for her in the middle.
-  const near = during(t, 15.5, LENGTH.leg - 0.5, 1.5), off = x - MIDDLE, side = off < 0 ? -1 : 1
+  const near = during(t, SEATED - 3, LENGTH.leg - 0.5, 1.5), off = x - MIDDLE, side = off < 0 ? -1 : 1
   const aside = Math.abs(off) < 7 ? MIDDLE + side * (6.4 + Math.abs(off) * 0.4) : x
   const at = { ...home, x: lerp(x, aside, near) }
   if (i === POURER) {
@@ -223,10 +340,13 @@ const aroundHer = (i: number, x: number, y: number, top: boolean, t: number, f: 
     const w = during(t, LIGHT[0] - 1.6, LIGHT[1] + 1, 1.2)
     return { ...at, x: lerp(at.x, SEAT.x + 5.6, w), y: lerp(y, TOP + 0.1, w), act: { offer: during(t, LIGHT[0] - 0.2, LIGHT[1], 0.5), side: -1, cheer: rally } }
   }
-  if (i === DIVER) return { ...at, x, act: { carry: ease(t, 20.2, 20.4) * (1 - ease(t, LENGTH.leg - 1, LENGTH.leg)) } }
+  if (i === DIVER) return { ...at, x, act: { cheer: 0.9 * ease(t, 9.5, 10) * (1 - ease(t, 12.6, 13)), carry: ease(t, ABOARD, ABOARD + 0.2) * (1 - ease(t, LENGTH.leg - 1, LENGTH.leg)), point: during(t, 13, FETCH[0] + 0.4, 0.4), side: 1 } }
   const leg = legAt(t, f)
-  const under = leg && t > 20.2 && t < POUR[0] ? clamp(1.4 - Math.abs(leg.x - at.x) / 5) : 0
-  return { ...at, act: { carry: under, cheer: Math.max(rally, 0.85 * during(t, 20.2, POUR[0]) * (1 - under)), point: during(t, POUR[0], UP, 0.8) * (hash(i, 8, 280) > 0.5 ? 0.8 : 0), side: side > 0 ? -1 : 1 } }
+  const under = leg && t > ABOARD && t < POUR[0] ? clamp(1.4 - Math.abs(leg.x - at.x) / 5) : 0
+  // Hands down to her as she comes up.
+  const hand = Math.abs(aside - LADDERS[HERS].x) < 7 ? during(t, OUT[1] + 0.8, SEATED - 0.4, 0.6) : 0
+  if (hand > 0) return { ...at, act: { offer: hand, side: at.x < LADDERS[HERS].x ? 1 : -1 } }
+  return { ...at, act: { carry: under, cheer: Math.max(rally, 0.85 * during(t, ABOARD, POUR[0]) * (1 - under)), point: during(t, POUR[0], UP, 0.8) * (hash(i, 8, 280) > 0.5 ? 0.8 : 0), side: side > 0 ? -1 : 1 } }
 }
 
 // ------------------------------------------------------------------- the props
@@ -643,7 +763,7 @@ const breaker = (g: Pen, l: Light, f: Frame, t: number) => {
 // they have it on.
 export const floor = (g: Pen, l: Light, c: Crowd) => {
   const s = c.scene
-  const w = s?.name === "breaker" ? during(s.t, 0.6, LENGTH.breaker - 0.4) : s?.name === "leg" ? during(s.t, DIVES[1], LENGTH.leg - 0.6) : 0
+  const w = s?.name === "breaker" ? during(s.t, 0.6, LENGTH.breaker - 0.4) : s?.name === "leg" ? during(s.t, SEATED - 2, LENGTH.leg - 0.6) : 0
   if (w <= 0) return
   const cone = g.createLinearGradient(0, -31, 0, TOP)
   const warm: RGB = [255, 240, 196], strong = w * (0.16 + 0.3 * l.night)
@@ -665,6 +785,26 @@ export const floor = (g: Pen, l: Light, c: Crowd) => {
   box1(MIDDLE - 1.2, TOP - 1.7, 1.8, 0.7, [250, 246, 240])
 }
 
+// Over the side, once somebody will want one: thrown down, and hauled up after.
+export const ladders = (g: Pen, l: Light, f: Frame, c: Crowd) => {
+  const s = c.scene
+  if (!s || !(swims(s.name) || s.name === "cannonball")) return
+  const down = s.name === "cannonball" ? 12.5 : HOME_AT[s.name]! - 3.5, last = s.name === "leg" ? ABOARD + 1.5 : LENGTH[s.name] - 2.2
+  LADDERS.forEach((ladder, n) => {
+    if (s.name === "cannonball" && n !== BOMB.l) return
+    const t = s.t - down - n * 0.22, fall = part(t, 0, 1) ** 1.7 * (1 - ease(s.t, last, last + 1.6))
+    if (fall <= 0) return
+    const top = ladder.tall ? -19.2 : -8.7, end = lerp(top, FOOT - 0.4, fall), kick = t < 2.5 ? Math.sin(t * 9) * 0.8 * Math.exp(-t * 1.6) : 0
+    const x = (y: number) => ladder.x + (kick + 0.1 * Math.sin(f.drift * 1.6 + n)) * ((y - top) / 20)
+    const rope = css(mix(l.of([246, 226, 178]), [246, 226, 178], l.night * 0.5)), wood = css(mix(l.of([204, 136, 74]), [204, 136, 74], l.night * 0.5)), shade = css([24, 16, 36], 0.3)
+    for (const e of [-1.3, 1.3]) limb(g, 0.55, shade, x(top) + e + 0.35, top + 0.4, x(end) + e + 0.35, end)
+    for (let y = top + 1.5; y < end; y += 1.5) limb(g, 0.52, wood, x(y) - 1.5, y, x(y) + 1.5, y)
+    for (const e of [-1.3, 1.3]) limb(g, 0.34, rope, x(top) + e, top, x(end) + e, end)
+    // Its hooks, over the rail.
+    for (const e of [-1.3, 1.3]) limb(g, 0.5, css(l.of([84, 80, 100])), x(top) + e, top + 0.9, x(top) + e, top - 0.1)
+  })
+}
+
 // Behind the boat.
 export const behind = (g: Pen, f: Frame, l: Light, c: Crowd) => {
   if (c.scene?.name !== "monster") return
@@ -683,7 +823,8 @@ export const behind = (g: Pen, f: Frame, l: Light, c: Crowd) => {
 }
 
 // In front of it, with those who are off the boat among it, by how near they are.
-export const ahead = (g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number; draw: () => void }[]) => {
+// A third of it at a time, since there can be thirty people in the lake.
+export function* ahead(g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number; draw: () => void }[]): Generator<void> {
   const things = [...people]
   const s = c.scene
   const add = (y: number, draw: () => void) => things.push({ y, draw })
@@ -694,7 +835,7 @@ export const ahead = (g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number;
       const p = swimOf(i, name)
       const small = 0.62 + 0.3 * hash(i, 9, 280)
       if (t > p.out + AIR && t < p.out + AIR + 2.4) add(p.y + 0.1, () => drops(g, f, p.x, p.y, (t - p.out - AIR) * 0.9, small, 300 + i))
-      if (t > p.back && t < p.back + 2.4 && !(name === "leg" && i === HER)) add(p.y + 0.1, () => drops(g, f, p.x, p.y, (t - p.back) * 0.9, small * 0.7, 340 + i))
+      if (t > p.on + 0.1 && t < p.on + 2) add(FOOT + 0.1, () => drops(g, f, LADDERS[p.l]!.x, FOOT, (t - p.on - 0.1) * 1.1, small * 0.5, 340 + i))
     }
     const end = LENGTH[name]
     if (name !== "leg") {
@@ -708,7 +849,7 @@ export const ahead = (g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number;
       for (let i = 0; i < 3; i++) {
         if (t < 2 + i) continue
         // Batted about from one to the next, a beat and a half in the air.
-        const hop = t / 1.5 + i * 0.4, n = Math.floor(hop), u = hop - n, away = Math.max(0, t - (HOME_AT[name]! + 4)) * 6 * (i % 2 ? 1 : -1)
+        const hop = t / 1.5 + i * 0.4, n = Math.floor(hop), u = hop - n, away = Math.max(0, t - (HOME_AT[name]! + 3)) * 6 * (i % 2 ? 1 : -1)
         const x0 = -38 + 60 * hash(n, i, 285), x1 = -38 + 60 * hash(n + 1, i, 285), q = arc(x0, 4, x1, 4, u, 9 + 4 * i)
         if (Math.abs(q.x + away) < 74) add(4 + i * 3, () => ball(g, l, q.x + away, q.y + i * 3, f.sway * 2 + i))
       }
@@ -746,10 +887,12 @@ export const ahead = (g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number;
         const x = p.x - 10 - (t - 14.8) ** 1.6 * 7
         if (x > -88) add(p.y + 2, () => fin(g, l, f, x, p.y + 3, -1, ease(t, 14.8, 15.4)))
       }
-      if (t > 15.6 && t < 17) add(9.2, () => drops(g, f, 17, 9, t - 15.6, 0.7, 392))
-      if (t > 17.4 && t < 19.6) add(9.3, () => drops(g, f, 17, 9, t - 17.4, 0.9, 393))
+      if (t > 15.6 && t < 17) add(9.2, () => drops(g, f, LANDS.x, LANDS.y, t - 15.6, 0.7, 392))
+      if (t > FETCH[1] && t < FETCH[1] + 2.2) add(9.3, () => drops(g, f, LANDS.x, LANDS.y, t - FETCH[1], 0.9, 393))
+      if (t > BITE + 1.6 && t < BITE + 3.6) add(p.y + 0.2, () => drops(g, f, p.x + 1, p.y, t - BITE - 1.6, 0.7, 394))
+      for (const [on, l] of [[OUT[1], HERS], [FETCH[3], HIS]] as const) if (t > on && t < on + 2) add(FOOT + 0.1, () => drops(g, f, LADDERS[l].x, FOOT, t - on, 0.4, 397))
       const leg = legAt(t, f)
-      if (leg) add(leg.wet ? 9 : 30, () => {
+      if (leg) add(leg.wet ? 9 : leg.side ? FOOT : 30, () => {
         if (!leg.wet) return theLeg(g, l, leg.x, leg.y, leg.turn)
         theLeg(g, l, leg.x, leg.y, leg.turn)
         g.strokeStyle = css(f.hour.foam, 0.8)
@@ -819,11 +962,14 @@ export const ahead = (g: Pen, f: Frame, l: Light, c: Crowd, people: { y: number;
       const x = 47 - age * (14 + 26 * hash(i, 2, 289)), y = 8 - 40 * age * (1.45 - age) - 6
       box(g, x, y, 0.4, 0.9, css(mix(f.hour.foam, WHITE, 0.4), 0.85))
     }
-    if (t > 12.4 && t < 14.6) add(8.3, () => drops(g, f, 47, 8, t - 12.4, 0.8, 396))
+    if (t > BOMB.on && t < BOMB.on + 2) add(FOOT + 0.1, () => drops(g, f, LADDERS[BOMB.l]!.x, FOOT, t - BOMB.on, 0.5, 396))
   }
   if (s?.name === "breaker") add(-8, () => breaker(g, l, f, s.t))
   things.sort((p, q) => p.y - q.y)
-  for (const q of things) q.draw()
+  for (let n = 0; n < 3; n++) {
+    for (const q of things.slice(Math.floor((n * things.length) / 3), Math.floor(((n + 1) * things.length) / 3))) q.draw()
+    if (n < 2) yield
+  }
 
   if (c.boo > 0.15) {
     // Up from the crowd and away.

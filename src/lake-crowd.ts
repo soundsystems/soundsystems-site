@@ -34,10 +34,11 @@ export type Crowd = {
   sing: number // only the vocals are on
   boo: number
   scene: { name: Scene; t: number; seed: number } | null // t in beats
+  damp: { name: Scene; t: number } | null // the last scene, for as long as somebody is still wet from it
   peg: boolean // she lost a leg earlier, and is fine
 }
 export const CALM: Crowd = {
-  reverb: 0, flanger: 0, flangerAt: 0, filter: 0, roll: 0, rollAt: 0, gate: 0, shut: 0, brake: 0, scratch: 0, hand: 0, tease: 0, drop: 99, big: 0, sing: 0, boo: 0, scene: null, peg: false
+  reverb: 0, flanger: 0, flangerAt: 0, filter: 0, roll: 0, rollAt: 0, gate: 0, shut: 0, brake: 0, scratch: 0, hand: 0, tease: 0, drop: 99, big: 0, sing: 0, boo: 0, scene: null, damp: null, peg: false
 }
 
 // What a scene has one person do, over whatever the music is doing.
@@ -56,6 +57,10 @@ export type Act = {
   offer?: number // an arm held out low, to `side`
   sit?: number
   hop?: number // on one leg
+  crawl?: number // swimming somewhere, to the right
+  climb?: number // up a ladder, with our side of them their back
+  walk?: number // off to `side`
+  step?: number // how many strides up it or along
 }
 
 type XY = [number, number]
@@ -215,6 +220,33 @@ export const poseOf = (i: number, x: number, c: Crowd, f: { sway: number; drift:
     p.lean -= (n ? 1 : -1) * 0.5 * k
   }
   p.lift = Math.min(p.lift, room) // before a head meets the ceiling
+  if (act.crawl) {
+    // An arm over, then the other, and most of them under.
+    const at = f.drift * 1.35 + h(24), w1 = w(act.crawl), over = (o: number): [XY, XY] => {
+      const a = 2 * Math.PI * (at + o)
+      return [[0.9 * Math.cos(a), -0.2 - 1 * Math.sin(a)], [1.9 * Math.cos(a) + 0.5, -0.1 - 2.3 * Math.sin(a)]]
+    }
+    // The left arm counts out to the left, and both go forward.
+    const [e, n] = over(0.5)
+    toward(w1, { hipX: -1, hipY: -4, lean: 2.1, lift: 0, knee: 0.3, headX: 0.5, headY: 0.35, mouth: 0.4 * Math.max(0, Math.sin(2 * Math.PI * at)), right: over(0), left: [[-e[0], e[1]], [-n[0], n[1]]] })
+  }
+  if (act.climb) {
+    // A hand stays on its rung while they go up past it, then reaches for the next.
+    const hold = (o: number) => {
+      const u = (act.step ?? 0) + o, n = u - Math.floor(u)
+      return n < 0.72 ? 1 - n / 0.72 : smooth((n - 0.72) / 0.28)
+    }
+    const a = hold(0), b = hold(0.5), w1 = w(act.climb), hand = (v: number): [XY, XY] => [[0.75 + 0.35 * (1 - v), 0.35 - 1.3 * v], [0.22, -0.3 - 2.5 * v]]
+    toward(w1, { hipX: 0.35 * (a - b), hipY: -3.9, lean: 0, lift: 0, knee: 0.5, headX: 0, headY: -0.12, mouth: 0, left: hand(a), right: hand(b) })
+    p.feet = [0.1, -0.1]
+    p.raise = [2 * b * w1, 2 * a * w1]
+  }
+  if (act.walk) {
+    const w1 = w(act.walk), a = Math.sin(2 * Math.PI * (act.step ?? 0)), b = Math.cos(2 * Math.PI * (act.step ?? 0))
+    toward(w1, { hipX: 0, hipY: -4, lean: s * 0.45, lift: 0.25 * Math.abs(b), knee: 0.15, headX: s * 0.15, headY: 0.1, mouth: 0.4, left: [[0.55, 1.2], [0.6 - 0.9 * a * s, 2.2]], right: [[0.55, 1.2], [0.6 - 0.9 * a * s, 2.2]] })
+    p.feet = [lerp(p.feet[0], 0.7 + 1.35 * a * s, w1), lerp(p.feet[1], -0.7 - 1.35 * a * s, w1)]
+    p.raise = [Math.max(0, b * s) * 0.7 * w1, Math.max(0, -b * s) * 0.7 * w1]
+  }
   if (act.tuck) p.raise = [2.1 * w(act.tuck), 2.1 * w(act.tuck)]
   return p
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { CALM, poseOf, type Crowd, type Scene } from "../src/lake-crowd.ts"
-import { ALL, LENGTH, stage } from "../src/lake-moments.ts"
+import { ALL, DRY, LADDERS, LENGTH, stage, wetOf } from "../src/lake-moments.ts"
 import { makeReader, type Desk, type Heard } from "../src/lake-moves.ts"
 import { HOURS, type Frame } from "../src/lake-scene.ts"
 
@@ -234,7 +234,8 @@ const frame = (t: number): Frame => ({ hour: HOURS.night, waves: 0, surf: 0, bea
 test("everybody is on board at both ends of every scene, and nobody jumps about in between", () => {
   for (const name of Object.keys(LENGTH) as Scene[]) {
     for (const i of ALL) {
-      const x = -20 + (i % 7) * 5, y = i > 19 && i < 27 ? -16 : i > 79 ? -16.4 : -5
+      // About where each has their place.
+      const x = i < 9 ? -27.5 + i * 6 : i > 79 ? -26 + (i - 80) * 6.6 : i > 59 ? -25 + (i - 60) * 6.4 : -28.5 + (i - 20) * 6.1, y = i > 19 && i < 27 ? -16 : i > 79 ? -16.4 : -5
       const at = (t: number) => stage({ ...CALM, scene: { name, t, seed: 1 } } as Crowd, i, x, y, frame(t))
       for (const t of [0, LENGTH[name] - 0.01]) {
         const s = at(t)
@@ -248,6 +249,37 @@ test("everybody is on board at both ends of every scene, and nobody jumps about 
         was = now
       }
     }
+  }
+})
+
+test("nobody flies out of the lake: they climb a ladder, and stay wet for a while after", () => {
+  for (const name of ["cannonball", "swim", "shark", "leg"] as Scene[]) {
+    let swam = 0
+    for (const i of ALL) {
+      const x = i < 9 ? -27.5 + i * 6 : i > 79 ? -26 + (i - 80) * 6.6 : i > 59 ? -25 + (i - 60) * 6.4 : -28.5 + (i - 20) * 6.1, y = i > 19 && i < 27 ? -16 : i > 79 ? -16.4 : -5
+      const c = (t: number) => ({ ...CALM, scene: { name, t, seed: 1 } }) as Crowd
+      let was = "deck", wet = false
+      for (let t = 0; t < LENGTH[name]; t += 0.05) {
+        const s = stage(c(t), i, x, y, frame(t))
+        const bitten = name === "leg" && i === 24 && t > 12.9 && t < 13.2
+        if (was === "water" && s.where !== "water") assert.ok(s.where === "side" || bitten, `${name} ${i} leaves the water by ${s.where} at ${t.toFixed(2)}`)
+        if (s.where === "side") assert.ok(LADDERS.some((l) => Math.abs(l.x - s.x) < 0.5), `${name} ${i} climbs thin air at ${s.x}`)
+        if (s.where === "water") wet = true
+        if (s.where === "side" || s.where === "water") assert.ok(wetOf(c(t), i) > 0.95, `${name} ${i} is dry at ${t.toFixed(2)}`)
+        was = s.where
+      }
+      if (!wet) continue
+      swam++
+      const damp = (t: number) => wetOf({ ...CALM, damp: { name, t } }, i)
+      assert.ok(damp(LENGTH[name]) > 0.4, `${name} ${i} dries too fast`)
+      assert.equal(damp(LENGTH[name] + DRY), 0)
+    }
+    assert.ok(name === "cannonball" ? swam === 1 : swam > 27, `${name}: ${swam}`)
+  }
+  // Two never share a stretch of ladder.
+  for (const name of ["swim", "shark", "leg"] as Scene[]) for (let t = 8; t < LENGTH[name]; t += 0.1) {
+    const on = ALL.map((i) => stage({ ...CALM, scene: { name, t, seed: 1 } } as Crowd, i, 0, i > 19 && i < 27 ? -16 : i > 79 ? -16.4 : -5, frame(t))).filter((s) => s.where === "side")
+    for (const a of on) for (const b of on) if (a !== b && Math.abs(a.x - b.x) < 2) assert.ok(Math.abs(a.y - b.y) > 5.5, `${name} at ${t.toFixed(1)}: ${a.y} and ${b.y}`)
   }
 })
 

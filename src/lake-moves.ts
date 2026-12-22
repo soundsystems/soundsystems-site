@@ -18,7 +18,7 @@
 // whole set can be played through it in a test.
 
 import { CALM, type Crowd, type Scene } from "./lake-crowd.ts"
-import { LENGTH } from "./lake-moments.ts"
+import { DRY, LENGTH } from "./lake-moments.ts"
 import { clamp } from "./lake-noise.ts"
 
 export type Side = "a" | "b"
@@ -49,6 +49,7 @@ const HYPE = { drop: 0.13, track: 0.05, blend: 0.34, breaker: 0.26, sing: 0.14 }
 const COOL = 170 // seconds for hype to fall to a third
 const REST = 48 // beats before the same scene comes round again
 const SET = 11 * 60 // seconds of a clean set before anything stirs in the deep
+const WATER: readonly Scene[] = ["cannonball", "swim", "shark", "leg"]
 const RANK: readonly Scene[] = ["breaker", "conga", "cannonball", "swim", "shark", "leg", "monster"]
 const GRAVE: readonly Scene[] = ["shark", "leg", "monster"]
 export const ODDS = { shark: 0.25, leg: 0.05, monster: 0.15 } // of the times the whole boat jumps in
@@ -274,6 +275,9 @@ export const makeReader = (chance: () => number = Math.random) => {
       wanted.push({ name, until: clock + 64 })
     }
 
+    // Drying off.
+    if (c.damp && (c.damp.t += beats) > LENGTH[c.damp.name] + DRY) c.damp = null
+
     // ---- one scene at a time, starting on the beat
     if (away) {
       // One thing to come back to, the best of them.
@@ -283,7 +287,7 @@ export const makeReader = (chance: () => number = Math.random) => {
       c.scene.t += beats
       if (c.scene.t >= LENGTH[c.scene.name]) {
         if (c.scene.name === "leg") c.peg = true
-        c.scene = null
+        end()
         c.drop = 99
       }
     } else if (wanted.length) {
@@ -299,6 +303,10 @@ export const makeReader = (chance: () => number = Math.random) => {
     for (const d of SIDES) last[d] = desk.decks[d]?.beat ?? null
     return c
   }
+  const end = () => {
+    if (c.scene && WATER.includes(c.scene.name)) c.damp = { name: c.scene.name, t: c.scene.t }
+    c.scene = null
+  }
   const begin = (name: Scene) => {
     played.set(name, clock)
     c.scene = { name, t: 0, seed: Math.floor(chance() * 1e6) }
@@ -310,7 +318,7 @@ export const makeReader = (chance: () => number = Math.random) => {
     // By hand, from the test preview.
     call: (name: Scene) => {
       wanted.length = 0
-      c.scene = null
+      end()
       wanted.push({ name, until: clock + 200 })
     },
     drop: (big: number) => {
