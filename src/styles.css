@@ -14,22 +14,37 @@
 }
 }
 
-/* Geist Pixel Grid (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Wordmark only. */
+/* Geist Pixel Grid (geist npm 1.9.2, SIL OFL 1.1). Wordmark only. The letters
+   of "sound systems" (d e m n o s t u y and the space) are inlined, cut from
+   public/fonts/GeistPixel-Grid.woff2, so the title is in this font from the
+   first paint and never shows a stand-in. */
 @font-face {
   font-family: "Geist Pixel Grid";
-  src: url("/fonts/GeistPixel-Grid.woff2") format("woff2");
+  src: url("data:font/woff2;base64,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") format("woff2");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
+  font-display: block;
+  unicode-range: U+20, U+64-65, U+6D-6F, U+73-75, U+79;
 }
 
-/* Geist Pixel Circle (geist npm 1.9.2, SIL OFL 1.1), self-hosted. Page headers. */
+/* Geist Pixel Circle (geist npm 1.9.2, SIL OFL 1.1). Page headers. a to z and
+   the space are inlined for the same reason; any other character loads the
+   whole file. */
+@font-face {
+  font-family: "Geist Pixel Circle";
+  src: url("data:font/woff2;base64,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") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+20, U+61-7A;
+}
 @font-face {
   font-family: "Geist Pixel Circle";
   src: url("/fonts/GeistPixel-Circle.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
+  font-display: block;
+  unicode-range: U+0-1F, U+21-60, U+7B-10FFFF;
 }
 
 /* Page and section headers (services, selected works, stack, changelog,
@@ -54,7 +69,7 @@
   src: url("/fonts/GeistPixel-Triangle.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
+  font-display: block;
 }
 
 .wordmark {
@@ -86,6 +101,14 @@
   white-space: nowrap;
   font-size: min(3.75rem, calc((100vw - 3rem) / 6.9));
   line-height: 1;
+}
+/* On a 1x screen the dots only stay even on whole pixels: 3 from one to the
+   next (0.038em), so the word is a little larger there. src/color-cycle-word.ts
+   draws them to match. Denser screens keep the size above. */
+@media (resolution: 1dppx) and (min-width: 24rem) {
+  .cc-word {
+    font-size: calc(3px / 0.038);
+  }
 }
 .cc-word-text {
   position: relative;
@@ -1342,6 +1365,25 @@ html {
 
 .dj[hidden] {
   display: none;
+}
+
+/* The long-press callout steals an active pointer on iOS. The tempo readout
+   moves into the Mixer but can belong to the page, so name it separately.
+   Do not change touch-action, scroll handling, or selectable page copy. */
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene),
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene) * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+  :is(input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])),
+:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+  :is(select, [contenteditable]:not([contenteditable="false"])) * {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .dj-fader {

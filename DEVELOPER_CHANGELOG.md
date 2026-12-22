@@ -3,6 +3,13 @@
 ## Unreleased
 
 - Add the Lake Effect scene to the home page, between the works and the services disc. `src/lake-scene.ts` draws one indexed picture per width (no DOM) and renders frames by changing the palette, plus additive maps for the sun, moon, beam, aurora and stars, and three small sprites for passing boats. The rack's screens (`src/lake-screens.ts`) are the exception: drawn per pixel at device resolution and up to 60 fps on a canvas laid over the rack, from the followed deck's analyser. `src/lake.ts` drives it: 30 fps for the picture, only while visible, scene code fetched one screen early, still under reduced motion. It follows the louder deck's platter speed and beat grid, and shares the wordmark's band meters (`src/color-cycle-bands.ts`) and cover ramps. The rig, skyline and yacht rework the mural drafted in #95.
+- Draw the wordmark on whole pixels at a device pixel ratio of 1. A `resolution: 1dppx` rule sets the font size that puts dots 3 pixels apart, and `dotGrid` draws each as 2 pixels and a gap. Every other ratio keeps its geometry.
+- Inline the wordmark's and page headers' Geist Pixel letters in the stylesheet and replace `font-display: swap` with `block` on the pixel fonts, so no fallback face paints first. Drop the two preloads this makes unused. The wordmark canvas no longer waits for `document.fonts.ready`, and `hello` runs one opening color band per page load, skipped for reduced motion or when music is already playing.
+
+## 0.15.70 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
+
+- Suppress text selection and touch callouts only inside gesture-control surfaces, including inline and rehomed waveforms. Preserve ordinary copy, editing, pointer handling and scrolling.
 
 ## 0.15.69 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->

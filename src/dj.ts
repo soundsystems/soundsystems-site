@@ -1221,10 +1221,24 @@ const setFxOn = (on: boolean) => {
   sync()
 }
 
+// Keep the browser's text callout off gesture controls only. Leave normal
+// text selection and editing alone and never intercept pointer or touch events.
+const blockControlSelection = (event: Event) => {
+  const target = event.target
+  if (!(target instanceof Element) || !target.closest(".dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene")) return
+  if (target.closest('input:not([type="range"]), textarea, select')) return
+  let htmlTarget: Element | null = target
+  while (htmlTarget && !(htmlTarget instanceof HTMLElement)) htmlTarget = htmlTarget.parentElement
+  if (htmlTarget?.isContentEditable) return
+  event.preventDefault()
+}
+
 export const installDj = () => {
   if (installed) return
   installed = true
   installScope()
+  document.addEventListener("selectstart", blockControlSelection)
+  document.addEventListener("contextmenu", blockControlSelection)
   void import("./waveform.ts").then((m) => {
     refreshWave = m.refreshWave
     m.installWaveform()
