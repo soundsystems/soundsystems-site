@@ -308,7 +308,6 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     for (const d of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) if (lace[i + d]) kin++
     if (kin >= 2) px[i] = lace[i]!
   }
-  for (let i = 0; i < n; i++) if (px[i]! < WATER || px[i]! >= SURF) water[i] = 0
 
   // --- Chicago: a low wall of blocks, then the towers everyone knows
   const span = Math.min(w * 0.5, 215)
@@ -745,6 +744,13 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     x += 4 + hash(i, 2, 88) * (6 + 16 * (1 - u))
   }
   for (let i = 0; i < (small ? 3 : 6); i++) clump(w - hash(i, 1, 89) * w * 0.07, 10 + hash(i, 2, 89) * 10, i + 60)
+
+  // The yacht sails only where the finished picture still shows open lake: the
+  // water, the city's lights on it and the lamp's. Never over the dune.
+  for (let i = 0; i < n; i++) {
+    const v = px[i]!
+    if (!((v >= STREAK && v < SURF) || (v > LAMP && v < LAMP + LAMP_N))) water[i] = 0
+  }
 
   return { w, h, px, sky, sun, moon, beam, aurora, stars, water }
 }

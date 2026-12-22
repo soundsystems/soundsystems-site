@@ -53,6 +53,20 @@ test("the waves and the surf loop without a jump, and run backward for a scratch
   assert.deepEqual(at({ surf: 0.25 }), at({ surf: -0.75 }))
 })
 
+test("the yacht passes behind the dune and the pier, never over them", () => {
+  for (const w of [195, 480, 853]) {
+    const s = buildScene(w)
+    // The dune, its grass, the pier and the harbor light, one run of indices.
+    const shore = (v: number) => v >= 272 && v < 300
+    const away = new Uint32Array(s.px.length), here = new Uint32Array(s.px.length)
+    renderScene(s, frame({ sail: 0 }), away)
+    for (let sail = 0; sail < 1; sail += 0.05) {
+      renderScene(s, frame({ sail }), here)
+      s.px.forEach((v, i) => { if (shore(v)) assert.equal(here[i], away[i], `sail ${sail.toFixed(2)} at ${i % w},${Math.floor(i / w)}`) })
+    }
+  }
+})
+
 test("the clock follows the sun at the lake", () => {
   const { rise, set } = sunTimes(new Date("2026-12-21T18:00:00Z"))
   // Michigan City on the solstice: up about 7:10, down about 4:21 Central.
