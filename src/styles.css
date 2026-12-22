@@ -4673,6 +4673,11 @@ button.dj-track-btn:not(.is-skel) {
   white-space: nowrap;
   scrollbar-width: none;
 }
+/* The moon passes behind these. */
+.lake-rate,
+.lake-said {
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 5px #000, 0 0 8px #000;
+}
 .lake-rate {
   min-width: 4.5rem;
   font-size: 1.25rem;
