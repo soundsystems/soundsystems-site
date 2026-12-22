@@ -88,9 +88,29 @@ test("each boat gets its turn, and leaves open water in between", () => {
     renderScene(s, frame({ sail }), out)
     return out.reduce((n, v, i) => n + (v === empty[i] ? 0 : 1), 0)
   }
-  assert.equal(seen(0.5), 0)
-  assert.equal(seen(0.97), 0)
-  assert.ok(seen(0.12) > 100, "yacht")
-  assert.ok(seen(0.205) > seen(0.3) + 50, "jet ski beside the yacht")
-  assert.ok(seen(0.72) > 300, "sailboat")
+  assert.equal(seen(0.4), 0)
+  assert.equal(seen(0.74), 0)
+  assert.equal(seen(0.99), 0)
+  assert.ok(seen(0.12) > 1000, "party boat")
+  assert.ok(seen(0.18) > seen(0.24) + 50, "jet ski beside the party boat")
+  assert.ok(seen(0.55) > 100, "yacht")
+  assert.ok(seen(0.84) > 300, "sailboat")
+})
+
+test("the party only starts with the music, and dances on the beat", () => {
+  const s = buildScene(480)
+  const at = (o: Partial<Frame>) => {
+    const out = new Uint32Array(s.px.length)
+    renderScene(s, frame({ sail: 0.19, sway: 0, ...o }), out)
+    return out
+  }
+  // The lower deck, which nothing shows through. The boat is mid-lake here.
+  const moved = (a: Uint32Array, b: Uint32Array) => {
+    let n = 0
+    for (let y = 117; y < 124; y++) for (let x = 232; x < 286; x++) if (a[y * 480 + x] !== b[y * 480 + x]) n++
+    return n
+  }
+  assert.ok(moved(at({ aurora: 1 }), at({ aurora: 1, sway: 1 })) > 60, "dancing")
+  assert.ok(moved(at({ aurora: 1, low: 0 }), at({ aurora: 1, low: 1 })) > 60, "on the kick")
+  assert.equal(moved(at({}), at({ low: 1, mid: 1, high: 1 })), 0, "standing about")
 })

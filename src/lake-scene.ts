@@ -1213,15 +1213,17 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
 // Boats: the only things that really cross the picture. They take turns, with
 // open water in between. `sail` runs through one round of this:
 //
-//   0.00 to 0.46  the yacht, left to right, far out
-//   0.16 to 0.25  a jet ski overtakes it, close in
-//   0.54 to 0.94  a sailboat comes back the other way
-//   0.80 to 0.89  the jet ski, home again
+//   0.00 to 0.38  the party boat, left to right, close enough to see who's on it
+//   0.15 to 0.21  a jet ski overtakes it, closer still
+//   0.42 to 0.72  the yacht, far out
+//   0.76 to 0.98  a sailboat comes back the other way
+//   0.86 to 0.92  the jet ski, home again
 const BOATS = [
-  { kind: "yacht", from: 0, to: 0.46, way: 1 },
-  { kind: "ski", from: 0.16, to: 0.25, way: 1 },
-  { kind: "sail", from: 0.54, to: 0.94, way: -1 },
-  { kind: "ski", from: 0.8, to: 0.89, way: -1 }
+  { kind: "party", from: 0, to: 0.38, way: 1 },
+  { kind: "ski", from: 0.15, to: 0.21, way: 1 },
+  { kind: "yacht", from: 0.42, to: 0.72, way: 1 },
+  { kind: "sail", from: 0.76, to: 0.98, way: -1 },
+  { kind: "ski", from: 0.86, to: 0.92, way: -1 }
 ] as const
 
 const YACHT = [
@@ -1277,14 +1279,15 @@ const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
   }
   const at = loop(f.sail, 1)
   // Far boats first.
-  for (const kind of ["yacht", "sail", "ski"] as const) {
+  for (const kind of ["yacht", "sail", "party", "ski"] as const) {
     for (const b of BOATS) {
       const t = (at - b.from) / (b.to - b.from)
       if (b.kind !== kind || t <= 0 || t >= 1) continue
-      const room = kind === "ski" ? 80 : 40 // to clear the edge, wake and all
+      const room = kind === "ski" || kind === "party" ? 80 : 40 // to clear the edge, wake and all
       const x = b.way > 0 ? lerp(-room / 2, s.w + room, t) : lerp(s.w + room / 2, -room, t)
       if (kind === "yacht") yacht(f, x, dot, light)
       else if (kind === "sail") sloop(f, x, b.way, dot, light)
+      else if (kind === "party") party(f, x, dot, light)
       else ski(f, x, b.way, dot, light)
     }
   }
@@ -1386,6 +1389,151 @@ const sloop = (f: Frame, xc: number, way: number, dot: Dot, { of, hull, side, lo
     }
   }
   for (let k = 0; k < 20; k++) if (hash(k + Math.floor(f.waves), 2, 134) > 0.4 + k * 0.02) dot(xc - way * (14 + k), y0 + 1 + (k > 8 ? 1 : 0), o.foam, 0.5 * (1 - k / 20))
+}
+
+// Everyone on the party boat, as they stand and as they dance: head, arms and
+// top, legs. The dancers go from one of the last three to the next on the beat.
+const FOLK = {
+  stand: ["..hh..", "..hh..", "..tt..", ".attd.", ".att..", "..pp..", "..pp..", "..pp.."],
+  up: ["a.hh.a", "a.hh.a", ".atta.", "..tt..", "..tt..", "..pp..", ".p..p.", ".p..p."],
+  left: ["a.hh..", ".ahh..", "..tta.", "..tt.a", ".tt...", ".ppp..", ".p.p..", "p..p.."],
+  right: ["..hh.a", "..hha.", ".att..", "a.tt..", "...tt.", "..ppp.", "..p.p.", "..p..p"]
+} as const
+const MOVES = [["left", "right"], ["up", "stand"], ["up", "left"], ["right", "up"]] as const
+const TOPS: RGB[] = [[255, 92, 122], [84, 214, 255], [255, 210, 84], [172, 116, 255], [96, 236, 160], [255, 150, 72], [244, 240, 250]]
+const SKIN: RGB[] = [[240, 190, 156], [150, 98, 72], [206, 150, 112], [104, 66, 50]]
+const JEANS: RGB[] = [[92, 104, 168], [178, 168, 190], [66, 62, 96]]
+const LAMPS: RGB[] = [[255, 74, 150], [70, 200, 255], [255, 196, 74], [146, 92, 255], [70, 240, 160]]
+
+// The party boat: two decks of people, a DJ up top, and lamps in the colors of
+// the cover. It is slow and close in. With nothing playing they stand about with
+// a drink under plain warm bulbs; when a deck starts, they dance to it, hop on
+// its kicks, and the lamps go round.
+const party = (f: Frame, xc: number, dot: Dot, { of, hull, side, low, night }: Light) => {
+  const o = f.hour
+  const x0 = Math.round(xc), y0 = HORIZON + 24
+  const on = clamp(f.aurora)
+  const rock = Math.sin((Math.PI * f.sway) / 2) * (0.35 + 0.65 * on)
+  const bob = Math.cos((Math.PI * f.sway) / 2) * 0.55
+  const LONG = 35 // from the middle to either end
+  const plot = (u: number, v: number, c: RGB, a = 1) => dot(x0 + u, y0 - v + Math.round(bob + (rock * u) / LONG), c, a)
+  const bar = (u0: number, u1: number, v: number, c: RGB, a = 1) => {
+    for (let u = u0; u <= u1; u++) plot(u, v, c, a)
+  }
+  // One of the party's colors, from the cover if there is one.
+  const hue = (i: number): RGB => (f.ramp ? mix(rampAt(f.ramp, f.curtain / 64 + i * 0.17), [255, 255, 255], 0.12) : LAMPS[loop(i, LAMPS.length)]!)
+  const warm: RGB = [255, 206, 132]
+  const beat = Math.floor(f.sway)
+  const pulse = clamp(0.3 + 0.7 * f.low)
+  // People stand in the boat's own light, so they show after dark.
+  const seen = (v: RGB, tint: RGB): RGB => mix(of(v), mix(v, tint, 0.22 * on), night * (0.72 + 0.26 * on * pulse))
+
+  // Lights over the top deck, sweeping the sky.
+  if (on * night > 0.05) {
+    for (let i = 0; i < 4; i++) {
+      const lean = Math.sin((Math.PI * f.sway) / 4 + i * 1.7) * 0.75 + (i - 1.5) * 0.28
+      const v = hue(i)
+      for (let r = 2; r < 46; r++) {
+        const wide = 0.7 + r * 0.075
+        for (let q = -wide; q <= wide; q++) plot(-21 + i * 13 + lean * r + q, 29 + r * 0.8, v, on * night * (0.16 + 0.34 * f.low + 0.12 * f.high) * (1 - r / 46))
+      }
+    }
+  }
+
+  // Inside, behind the lower deck: dark by day, glowing after dark.
+  const room = mix(low, o.trough, 0.45)
+  for (let v = 6; v < 15; v++) {
+    for (let u = -29; u <= 27; u++) {
+      const glow = mix(warm, hue(Math.floor((u + 29) / 12) + beat), on)
+      plot(u, v, mix(room, glow, night * (0.34 + 0.34 * on * pulse) * (0.78 + 0.22 * Math.sin(u * 0.52)) * (0.72 + 0.045 * (v - 6))))
+    }
+  }
+
+  const person = (u: number, v: number, i: number, dj = false) => {
+    const r = hash(i, 1, 140)
+    const move = MOVES[Math.floor(r * MOVES.length)]!
+    // Not everyone moves on the same beat, and a few only sway.
+    const turn = loop(beat + (hash(i, 2, 140) > 0.6 ? 1 : 0), 2)
+    const dancing = on > 0.25 + 0.5 * hash(i, 3, 140)
+    const pose = dj ? FOLK[dancing && turn ? "up" : "stand"] : FOLK[dancing ? move[turn]! : "stand"]
+    const hop = dancing ? (f.low > 0.45 && hash(i, 4, 140) > 0.35 ? 1 : 0) : 0
+    const shift = dancing ? 0 : Math.sin(f.drift * 0.5 + i * 2.4) > 0.8 ? 1 : 0
+    const tint = hue(i + beat)
+    const top = seen(TOPS[Math.floor(hash(i, 5, 140) * TOPS.length)]!, tint)
+    const skin = seen(SKIN[Math.floor(hash(i, 6, 140) * SKIN.length)]!, tint)
+    const legs = seen(JEANS[Math.floor(hash(i, 7, 140) * JEANS.length)]!, tint)
+    const hair = seen(hash(i, 8, 140) > 0.3 ? [46, 32, 34] : [214, 170, 96], tint)
+    pose.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const k = row[x]
+        if (k === ".") continue
+        if (k === "d" && dj) continue
+        plot(u + x - 2 + shift, v + pose.length - 1 - y + hop, k === "h" ? (y ? skin : hair) : k === "a" ? skin : k === "t" ? top : k === "p" ? legs : seen([255, 240, 190], warm))
+      }
+    })
+  }
+
+  // Lower deck: a crowd behind the rail, between the posts.
+  for (let i = 0; i < 9; i++) person(-26 + i * 6 + Math.round((hash(i, 9, 140) - 0.5) * 2), 6, i)
+  for (let u = -31; u <= 29; u += 12) for (let v = 5; v < 15; v++) plot(u, v, side)
+  bar(-32, 30, 8, side, 0.85)
+
+  // Top deck: its floor, the crowd, then the DJ under a small roof at the front.
+  bar(-32, 30, 15, hull)
+  bar(-32, 30, 14, side)
+  for (let i = 0; i < 7; i++) person(-27 + i * 6 + Math.round((hash(i, 9, 141) - 0.5) * 2), 16, i + 20)
+  person(21, 17, 40, true)
+  const booth = mix(of([52, 44, 72]), hue(beat), on * night * (0.25 + 0.5 * f.low))
+  for (let v = 16; v < 20; v++) bar(17, 26, v, v === 19 ? side : booth)
+  for (const u of [14, 28]) {
+    for (let v = 16; v < 22; v++) bar(u - 1, u + 1, v, of([34, 30, 44]))
+    // The speakers' cones, on the kick.
+    for (const v of [17, 20]) plot(u, v, mix(of([110, 104, 122]), hue(1), on * f.low))
+  }
+  bar(-32, 12, 18, side, 0.7)
+  for (let u = -32; u <= 12; u += 4) plot(u, 17, side, 0.8)
+  for (const u of [-32, -9, 13, 30]) for (let v = 16; v < 29; v++) plot(u, v, low)
+  bar(13, 30, 27, mix(of([255, 120, 92]), hue(0), on * night * 0.6))
+  bar(13, 30, 28, hull)
+
+  // Bulbs strung between the masts: plain and steady, or running with the beat.
+  for (let u = -31; u < 13; u++) {
+    const span = u < -9 ? (u + 32) / 23 : (u + 9) / 22
+    const v = 28 - 3.4 * 4 * span * (1 - span) * 0.8
+    if (loop(u, 3)) {
+      plot(u, v, low, 0.55)
+      continue
+    }
+    const i = Math.round((u + 32) / 3)
+    const lit = loop(i - beat, 3) === 0 ? 1 : 0.45
+    plot(u, v - 0.6, mix(mix(low, warm, 0.35 + 0.65 * night), hue(i), on * 0.85), 1 - 0.55 * on * (1 - lit))
+  }
+  // A flag at the stern.
+  for (let v = 0; v < 4; v++) for (let u = 1; u < 7; u++) plot(-32 - u, 27 - v + Math.round(Math.sin(f.drift * 4 - u * 0.9) * 0.6), of(v === 1 || v === 2 ? [250, 246, 240] : [96, 176, 224]))
+
+  // Hull: a raked bow, a stripe that glows, a dark foot.
+  bar(-LONG + 1, LONG - 3, 5, hull)
+  for (let v = 1; v < 5; v++) bar(-LONG + 1, LONG - 5 + v, v, v === 4 ? hull : v === 3 ? mix(of([232, 74, 92]), hue(beat), on * night * (0.55 + 0.45 * f.low)) : v === 2 ? hull : side)
+  bar(-LONG + 2, LONG - 6, 0, low)
+  if (night > 0.2) {
+    plot(LONG - 3, 6, [120, 255, 150], night * 0.9)
+    plot(-LONG + 1, 6, [255, 250, 230], night)
+  }
+
+  // Its colors on the water, broken into dashes, and a lazy wake.
+  for (let y = 1; y < 17; y++) {
+    const wide = LONG - 3 - y * 0.6
+    for (let u = -wide; u < wide; u++) {
+      const cell = Math.floor((u + 60 + Math.floor(f.waves / 2) * (y & 1 ? 1 : -1)) / 3)
+      if (hash(cell, y, 142) < 0.36 + y * 0.03) continue
+      const lamp = mix(warm, hue(Math.floor((u + LONG) / 12) + beat), on)
+      dot(x0 + u, y0 + y, y < 3 ? mix(side, lamp, night * 0.5) : mix(low, lamp, night * 0.9), (0.44 + 0.2 * night * pulse) * (1 - y / 18))
+    }
+  }
+  for (let k = 0; k < 30; k++) {
+    if (hash(k + Math.floor(f.waves), 3, 143) > 0.36 + k * 0.018) dot(x0 - LONG - k, y0 + (k > 11 ? 1 : 0), o.foam, 0.6 * (1 - k / 30))
+    if (k < 7 && hash(k + Math.floor(f.waves), 4, 143) > 0.3) dot(x0 + LONG - 4 + k * 0.6, y0 + 1, o.foam, 0.6)
+  }
 }
 
 // The jet ski, close in and quick. It takes off from a wave every other beat,

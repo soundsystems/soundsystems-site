@@ -21,7 +21,8 @@ import type { Screens, Signal } from "./lake-screens.ts"
 //   over, backward included;
 // - kicks push the woofers and swell the aurora; kicks, snares and hi-hats climb
 //   the windows of the towers, one band to each, and move the meters in the rack;
-// - boats rock a beat to each side, and the jet ski jumps every other one;
+// - boats rock a beat to each side, the jet ski jumps every other one, and the
+//   party boat dances, on the beat where the track has a grid;
 // - the rack's screens show the deck itself: a needle on its loudness, its
 //   spectrum and its waveform, at the display's full frame rate and resolution;
 // - and its effects: reverb, flanger, filters, rolls and the trans gate, each as
@@ -38,7 +39,7 @@ type Deck = (typeof DECKS)[number]
 
 const FRAME_MS = 1000 / 30
 const IDLE = { waves: 3.2, surf: 1 / 9, beam: 1 / 11, curtain: 2, wheel: 1.6, sway: 0.4 } // a second
-const ROUND = 170 // seconds for every boat to have had its turn
+const ROUND = 240 // seconds for every boat to have had its turn
 const SCREEN_MS = 1000 / 60
 const FINEST = 8 // most screen pixels to one picture pixel, each way
 const WASH_SECONDS = 4.6 // the pace a wave is fitted to when music plays
@@ -315,6 +316,8 @@ const bind = (root: HTMLElement): (() => void) => {
         const beat = ((engine.trackTime(on.deck) - gridOffset(on.deck)) * bpm) / 60
         const off = beat / per - now.surf
         now.surf += (off - Math.round(off)) * ease(dt, 0.6)
+        const early = beat - now.sway
+        now.sway += (early - Math.round(early)) * ease(dt, 0.4)
       }
     } else {
       now.waves += IDLE.waves * dt

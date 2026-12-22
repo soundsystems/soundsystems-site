@@ -8,7 +8,8 @@
 - press play and night falls. the woofers push, the towers turn into meters, the yacht rocks, and the northern lights come out in your track's cover colors. waves come in with the music, and run backward when you scratch.
 - the screens in the rack follow the track: a spinning black hole, a needle meter, and the track's spectrum and waveform.
 - they follow your effects too. **reverb** opens the black hole into a nebula with two glowing rings, and its tail rings on after the music stops. filters draw their curve, **flanger** splits the waveform in two, **roll** holds it, and **trans** dims the rack in time.
-- a yacht, a sailboat and a jet ski go by now and then.
+- a **party boat** cruises past with a crowd on two decks and a dj up top. they stand around with drinks until you press play, then dance on the beat under lights in your track's cover colors.
+- a yacht, a sailboat and a jet ski go by now and then too.
 - tap **lake effect** to change the time of day.
 
 ### home
