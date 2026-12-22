@@ -3,7 +3,7 @@
 //
 // A sound system set up on the sand: two studio monitors and a mastering rack,
 // with Chicago across the water behind them (the skyline, the wheel on the
-// pier, the harbor light, a yacht going by). The rig, skyline and yacht come
+// pier, the harbor light, boats going by). The rig, skyline and yacht come
 // from the first Lake Effect mural (PR 95), redrawn here on one pixel grid.
 //
 // The picture is drawn once per width as palette indices and never
@@ -51,13 +51,9 @@ const GREY = BLACKS + BLACKS_N, GREY_N = 5
 const NAVY = GREY + GREY_N, NAVY_N = 3
 const SILVER = NAVY + NAVY_N, SILVER_N = 3
 const CONE = SILVER + SILVER_N, CONE_N = 12 // rings, center to surround
-const SWIRL = CONE + CONE_N, SWIRL_N = 16
-const NEEDLE = SWIRL + SWIRL_N, NEEDLE_N = 12
-const DIAL = NEEDLE + NEEDLE_N // its lit face, and the scale on it
-const LED = DIAL + 2, LED_N = 8
+const LED = CONE + CONE_N, LED_N = 8
 const TUBE = LED + LED_N
-const BARS = TUBE + 2, BARS_N = 8 // 3 rows
-export const COLORS = BARS + 3 * BARS_N
+export const COLORS = TUBE + 2
 
 // ---------------------------------------------------------------------- noise
 
@@ -93,6 +89,8 @@ const HORIZON = 106
 const SUN_R = 30
 const MOON_R = 9
 
+// A place in the picture, in its own pixels.
+export type Box = { x: number; y: number; w: number; h: number }
 export type Star = { at: number; phase: number; size: number }
 export type Scene = {
   w: number
@@ -104,7 +102,8 @@ export type Scene = {
   beam: Uint8Array // the lamp's light: 1..16 shells to the left, 17..32 right
   aurora: Uint8Array // column phase (0..31) * 8 + brightness step (1..7), 0 none
   stars: Star[]
-  water: Uint8Array // 1 where the yacht can sail
+  water: Uint8Array // 1 where a boat can sail
+  screens: [Box, Box, Box] // the rack's: the window, the meter, the wide display
 }
 
 export const buildScene = (w: number, h = HEIGHT): Scene => {
@@ -630,7 +629,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   monitor(-1)
   monitor(1)
 
-  const rx = mid - rackW / 2, ry = ground - 54
+  const rx = mid - rackW / 2, ry = ground - 62
   const knob = (x: number, y: number) => {
     put(rx + x, ry + y, SILVER + 2)
     put(rx + x + 1, ry + y, GREY + 3)
@@ -648,50 +647,46 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     put(rx + x, ry + 4 + (Math.floor(hash(i, 1, 102) * 3)), SILVER + 2)
     if (i % 2) put(rx + x + 2, ry + 5, GREY + 3)
   }
-  rect(rx, ry + 9, rackW, 45, BLACKS)
+  rect(rx, ry + 9, rackW, 53, BLACKS)
   const unit = (y: number, uh: number, dark: number, face: number, lip: number) => {
     rect(rx + 1, ry + y, rackW - 2, uh, face)
     rect(rx + 1, ry + y, rackW - 2, 1, lip)
     rect(rx + 1, ry + y + uh - 1, rackW - 2, 1, dark)
     for (const x of [2, rackW - 3]) put(rx + x, ry + y + (uh >> 1), SILVER + 1)
   }
+  // The screens are left dark here. src/lake-screens.ts draws them smoothly, at
+  // the display's own resolution, on a canvas laid over these openings.
+  const screens = [] as unknown as Scene["screens"]
+  const screen = (x: number, y: number, sw: number, sh: number, frame: number, sill: number) => {
+    rect(rx + x - 1, ry + y - 1, sw + 2, sh + 2, frame)
+    rect(rx + x - 1, ry + y + sh, sw + 2, 1, sill)
+    rect(rx + x, ry + y, sw, sh, BLACKS)
+    screens.push({ x: Math.round(rx + x), y: Math.round(ry + y), w: sw, h: sh })
+  }
   // 1: a deep blue box with a window onto something turning.
-  unit(10, 10, NAVY, NAVY + 1, NAVY + 2)
-  for (const [x, y] of [[6, 12], [12, 12], [18, 12], [9, 16], [15, 16], [21, 16]] as const) knob(x, y)
-  rect(rx + 27, ry + 11, 20, 8, WOOD + 4)
-  for (let y = 0; y < 6; y++) for (let x = 0; x < 18; x++) {
-    const dx = (x - 8.5) / 2.1, dy = y - 2.5
-    const d = Math.hypot(dx, dy)
-    put(rx + 28 + x, ry + 12 + y, d < 0.9 ? BLACKS : SWIRL + (((Math.floor((Math.atan2(dy, dx) / (2 * Math.PI)) * SWIRL_N + d * 2.4) % SWIRL_N) + SWIRL_N) % SWIRL_N))
-  }
-  put(rx + 49, ry + 13, LED)
+  unit(10, 14, NAVY, NAVY + 1, NAVY + 2)
+  for (const [x, y] of [[5, 13], [11, 13], [17, 13], [8, 18], [14, 18]] as const) knob(x, y)
+  put(rx + 19, ry + 19, LED)
+  screen(23, 12, 27, 10, WOOD + 4, WOOD + 2)
   // 2: black, with one wide warm meter.
-  unit(21, 10, BLACKS, BLACKS + 2, BLACKS + 3)
-  for (const [x, y] of [[6, 23], [12, 23], [18, 23], [9, 27], [15, 27]] as const) knob(x, y)
-  rect(rx + 27, ry + 22, 20, 8, BLACKS)
-  for (let y = 0; y < 6; y++) for (let x = 0; x < 18; x++) {
-    const dx = x - 8.5, dy = 7.5 - y
-    const a = Math.atan2(dx, dy * 1.5), d = Math.hypot(dx / 1.5, dy)
-    const k = Math.round(((a + 0.98) / 1.96) * (NEEDLE_N - 1))
-    const onLine = Math.abs(a + 0.98 - (k * 1.96) / (NEEDLE_N - 1)) * d < 0.42
-    put(rx + 28 + x, ry + 23 + y, d > 6 && d < 7.1 && x % 2 === 0 ? DIAL + 1 : d < 6.4 && onLine && k >= 0 && k < NEEDLE_N ? NEEDLE + k : DIAL)
-  }
-  for (let k = 0; k < 4; k++) put(rx + 23, ry + 28 - k, LED + k * 2)
+  unit(25, 13, BLACKS, BLACKS + 2, BLACKS + 3)
+  for (const [x, y] of [[5, 28], [11, 28], [8, 33], [14, 33]] as const) knob(x, y)
+  for (let k = 0; k < 7; k++) put(rx + 19, ry + 34 - k, LED + k + 1)
+  screen(23, 27, 27, 9, BLACKS, GREY)
   // 3: two tubes glowing either side of a pair of small ladders.
-  unit(32, 7, BLACKS, BLACKS + 3, GREY)
-  for (const x of [6, 11, 40, 45]) knob(x, 34)
+  unit(39, 7, BLACKS, BLACKS + 3, GREY)
+  for (const x of [6, 11, 40, 45]) knob(x, 41)
   for (const x of [17, 33]) {
-    rect(rx + x, ry + 33, 4, 5, BLACKS)
-    rect(rx + x + 1, ry + 34, 2, 3, TUBE)
-    put(rx + x + 1, ry + 34, TUBE + 1)
+    rect(rx + x, ry + 40, 4, 5, BLACKS)
+    rect(rx + x + 1, ry + 41, 2, 3, TUBE)
+    put(rx + x + 1, ry + 41, TUBE + 1)
   }
-  for (const x of [25, 28]) for (let k = 0; k < 4; k++) put(rx + x, ry + 37 - k, LED + k * 2 + (x === 28 ? 1 : 0))
-  // 4: brushed silver, with a wide display of three moving bars.
-  unit(40, 12, GREY + 2, SILVER + 1, SILVER + 2)
-  rect(rx + 6, ry + 42, 26, 8, BLACKS)
-  for (let b = 0; b < 3; b++) for (let k = 0; k < BARS_N; k++) rect(rx + 7 + k * 3, ry + 43 + b * 2, 2, 1, BARS + b * BARS_N + k)
-  for (const [x, y] of [[35, 42], [40, 42], [45, 42], [35, 47], [40, 47], [45, 47]] as const) knob(x, y)
-  rect(rx, ry + 53, rackW, 1, BLACKS)
+  for (const x of [25, 28]) for (let k = 0; k < 4; k++) put(rx + x, ry + 44 - k, LED + k * 2 + (x === 28 ? 1 : 0))
+  // 4: brushed silver, with a wide display: the spectrum, and a scope beside it.
+  unit(47, 14, GREY + 2, SILVER + 1, SILVER + 2)
+  screen(5, 49, 33, 10, BLACKS, GREY + 1)
+  for (const [x, y] of [[41, 50], [46, 50], [41, 55], [46, 55]] as const) knob(x, y)
+  rect(rx, ry + 61, rackW, 1, BLACKS)
   // Leads, half buried.
   for (const side of [-1, 1]) {
     const x0 = side < 0 ? rx - 1 : rx + rackW
@@ -745,14 +740,14 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
   for (let i = 0; i < (small ? 3 : 6); i++) clump(w - hash(i, 1, 89) * w * 0.07, 10 + hash(i, 2, 89) * 10, i + 60)
 
-  // The yacht sails only where the finished picture still shows open lake: the
+  // Boats sail only where the finished picture still shows open lake: the
   // water, the city's lights on it and the lamp's. Never over the dune.
   for (let i = 0; i < n; i++) {
     const v = px[i]!
     if (!((v >= STREAK && v < SURF) || (v > LAMP && v < LAMP + LAMP_N))) water[i] = 0
   }
 
-  return { w, h, px, sky, sun, moon, beam, aurora, stars, water }
+  return { w, h, px, sky, sun, moon, beam, aurora, stars, water, screens }
 }
 
 // ------------------------------------------------------------------- the hours
@@ -891,8 +886,8 @@ export type Frame = {
   surf: number // the wash up the sand, whole numbers are arrivals
   beam: number // turns of the lamp
   wheel: number // steps of the ferris wheel (12 to a turn of its colors)
-  sway: number // the yacht's rock, in half beats
-  sail: number // how far along the yacht is, 0 to 1, then round again
+  sway: number // the boats' rock, in half beats
+  sail: number // how far through a round of passing boats, 0 to 1, then again
   drift: number // seconds, for the stars' twinkle and the windows
   aurora: number // 0 off, 1 full
   curtain: number // steps the aurora's folds have run (32 to a cycle)
@@ -1067,15 +1062,6 @@ const buildColors = (f: Frame) => {
   }
   // Rack. Its lamps are their own light, a little brighter after dark.
   const glowing = 0.62 + 0.38 * f.aurora
-  for (let i = 0; i < SWIRL_N; i++) {
-    const v = 0.5 + 0.5 * Math.sin((2 * Math.PI * (i - f.curtain * 0.5)) / SWIRL_N)
-    set(SWIRL + i, mix([22, 18, 60], mix([90, 190, 255], [255, 110, 190], v), glowing * (0.18 + 0.7 * v ** 2 + 0.2 * f.mid)))
-  }
-  const vu = clamp(0.1 + 0.5 * f.low + 0.32 * f.mid, 0, 0.88) * (NEEDLE_N - 1)
-  const face: RGB = mix([150, 84, 40], [255, 190, 104], glowing)
-  for (let i = 0; i < NEEDLE_N; i++) set(NEEDLE + i, mix(face, [48, 20, 20], clamp(1.15 - Math.abs(i - vu))))
-  set(DIAL, face)
-  set(DIAL + 1, mix(face, [72, 30, 24], 0.75))
   const led = clamp(0.1 + 0.6 * f.low + 0.5 * f.mid) * LED_N
   for (let i = 0; i < LED_N; i++) {
     const color: RGB = i > 5 ? [255, 84, 70] : i > 3 ? [255, 200, 80] : [96, 240, 140]
@@ -1083,10 +1069,6 @@ const buildColors = (f: Frame) => {
   }
   set(TUBE, mix([70, 26, 18], [255, 132, 46], glowing * (0.5 + 0.35 * f.low + 0.06 * Math.sin(f.drift * 7))))
   set(TUBE + 1, mix([110, 50, 30], [255, 226, 160], glowing * (0.6 + 0.4 * f.low)))
-  for (let b = 0; b < 3; b++) {
-    const reach = (0.16 + 0.07 * Math.sin(f.drift * (0.9 + b * 0.37) + b * 2) + 0.85 * heard[b]!) * BARS_N
-    for (let i = 0; i < BARS_N; i++) set(BARS + b * BARS_N + i, mix([16, 24, 46], mix([90, 170, 230], north, i / BARS_N), clamp(reach - i) * (0.45 + 0.5 * glowing)))
-  }
 
   for (let i = 0; i < COLORS; i++) words[i] = pack(pal[i * 3]!, pal[i * 3 + 1]!, pal[i * 3 + 2]!)
 }
@@ -1208,8 +1190,20 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
   sail(s, f, dst)
 }
 
-// The yacht, the one thing that really crosses the picture. Light and dark
-// hull, cabin windows, party lights, and people on deck once there is music.
+// Boats: the only things that really cross the picture. They take turns, with
+// open water in between. `sail` runs through one round of this:
+//
+//   0.00 to 0.46  the yacht, left to right, far out
+//   0.16 to 0.25  a jet ski overtakes it, close in
+//   0.54 to 0.94  a sailboat comes back the other way
+//   0.80 to 0.89  the jet ski, home again
+const BOATS = [
+  { kind: "yacht", from: 0, to: 0.46, way: 1 },
+  { kind: "ski", from: 0.16, to: 0.25, way: 1 },
+  { kind: "sail", from: 0.54, to: 0.94, way: -1 },
+  { kind: "ski", from: 0.8, to: 0.89, way: -1 }
+] as const
+
 const YACHT = [
   "...............k..................",
   "...............k..................",
@@ -1223,26 +1217,68 @@ const YACHT = [
   "..sssssssssssssssssssssssssssss...",
   "....sssssssssssssssssssssssss....."
 ]
+// The jet ski, heading right: a rider leaning in over the bars.
+const SKI = [
+  "......oo......",
+  "......ov......",
+  ".....vvv......",
+  ".....vvaa.k...",
+  ".....vv..ak...",
+  "....pppkkkk...",
+  ".cc.ppcccccc..",
+  "cccccccccccccc",
+  ".wwwwwwwwwwww.",
+  "..ddddddddd..."
+]
+
+type Dot = (x: number, y: number, v: RGB, a?: number) => void
+type Light = { of: (v: RGB) => RGB; hull: RGB; side: RGB; low: RGB; north: RGB; night: number }
+
 const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
   const o = f.hour
-  const long = YACHT[0]!.length
-  const x0 = Math.round(loop(f.sail, 1) * (s.w + long * 2)) - long
-  const y0 = HORIZON + 8
-  const roll = Math.sin(Math.PI * f.sway) * (0.5 + 1.3 * f.aurora)
-  const bob = Math.cos(2 * Math.PI * f.sway) * 0.55
-  const lightOf = (v: RGB): RGB => [v[0] * (o.light[0] / 255), v[1] * (o.light[1] / 255), v[2] * (o.light[2] / 255)]
-  const hull = mix(lightOf([250, 246, 238]), [255, 255, 255], 0.22)
-  const side = mix(lightOf([190, 186, 200]), o.trough, 0.12)
-  const low = lightOf([110, 96, 130])
-  const north: RGB = f.ramp ? rampAt(f.ramp, f.curtain / 64) : [60, 230, 150]
-  const dot = (x: number, y: number, v: RGB, a = 1) => {
-    if (x < 0 || x >= s.w || y < 0 || y >= s.h) return
+  const dot: Dot = (x, y, v, a = 1) => {
+    x = Math.round(x)
+    y = Math.round(y)
+    if (x < 0 || x >= s.w || y < 0 || y >= s.h || a <= 0) return
     const at = y * s.w + x
-    // It sails on open water and passes behind everything on the shore.
+    // On open water only, and behind everything on the shore.
     if (!s.water[at] && !(y < HORIZON && s.px[at]! < WATER)) return
     const q = dst[at]!
     dst[at] = pack(lerp(q & 255, v[0], a), lerp((q >> 8) & 255, v[1], a), lerp((q >> 16) & 255, v[2], a))
   }
+  const of = (v: RGB): RGB => [v[0] * (o.light[0] / 255), v[1] * (o.light[1] / 255), v[2] * (o.light[2] / 255)]
+  const light: Light = {
+    of,
+    hull: mix(of([250, 246, 238]), [255, 255, 255], 0.22),
+    side: mix(of([190, 186, 200]), o.trough, 0.12),
+    low: of([110, 96, 130]),
+    north: f.ramp ? rampAt(f.ramp, f.curtain / 64) : [60, 230, 150],
+    night: clamp(o.windowA)
+  }
+  const at = loop(f.sail, 1)
+  // Far boats first.
+  for (const kind of ["yacht", "sail", "ski"] as const) {
+    for (const b of BOATS) {
+      const t = (at - b.from) / (b.to - b.from)
+      if (b.kind !== kind || t <= 0 || t >= 1) continue
+      const room = kind === "ski" ? 80 : 40 // to clear the edge, wake and all
+      const x = b.way > 0 ? lerp(-room / 2, s.w + room, t) : lerp(s.w + room / 2, -room, t)
+      if (kind === "yacht") yacht(f, x, dot, light)
+      else if (kind === "sail") sloop(f, x, b.way, dot, light)
+      else ski(f, x, b.way, dot, light)
+    }
+  }
+}
+
+// Light and dark hull, cabin windows, party lights, and people on deck once
+// there is music. `xc` is its middle.
+const yacht = (f: Frame, xc: number, dot: Dot, { of, hull, side, low, north }: Light) => {
+  const o = f.hour
+  const long = YACHT[0]!.length
+  const x0 = Math.round(xc) - (long >> 1)
+  const y0 = HORIZON + 8
+  const roll = Math.sin(Math.PI * f.sway) * (0.5 + 1.3 * f.aurora)
+  const bob = Math.cos(2 * Math.PI * f.sway) * 0.55
   const tilt = (x: number) => Math.round(bob + (roll * (x - long / 2)) / (long / 2))
   YACHT.forEach((row, y) => {
     for (let x = 0; x < long; x++) {
@@ -1259,7 +1295,7 @@ const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
       const up = Math.sin(Math.PI * (f.sway * 2 + i * 0.7)) > 0 ? 1 : 0
       const y = y0 - 11 + (x > 22 ? 6 : 4) + tilt(x) - up
       dot(x0 + x, y - 1, mix(north, [255, 220, 190], 0.4), f.aurora)
-      dot(x0 + x, y, lightOf([60, 40, 80]), f.aurora)
+      dot(x0 + x, y, of([60, 40, 80]), f.aurora)
     }
     for (let i = 0; i < 8; i++) {
       const on = Math.floor(f.waves / 2 + i) % 3 === 0
@@ -1274,4 +1310,112 @@ const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
     }
   }
   for (let k = 0; k < 26; k++) if (hash(k + Math.floor(f.waves), 1, 131) > 0.35 + k * 0.02) dot(x0 - k, y0 - 1 + (k > 9 ? 1 : 0), o.foam, 0.6 * (1 - k / 26))
+}
+
+// A sailboat, heeling with the wind behind the beam. Its sails take the light of
+// the hour; after dark with music on, they glow in the cover's colors.
+const sloop = (f: Frame, xc: number, way: number, dot: Dot, { of, hull, side, low, north, night }: Light) => {
+  const o = f.hour
+  const y0 = HORIZON + 15
+  const heel = 0.13 + 0.035 * Math.sin(Math.PI * f.sway) * (1 + f.aurora)
+  const bob = Math.cos(Math.PI * f.sway) * 0.6
+  // u runs forward from the mast, v up from the deck.
+  const plot = (u: number, v: number, c: RGB, a = 1) => dot(xc + way * u + heel * v * 1.1, y0 - v + bob - way * u * 0.02, c, a)
+  const cloth = mix(of([255, 250, 238]), [255, 255, 255], 0.12)
+  const shade = mix(of([206, 196, 214]), o.trough, 0.16)
+  const glow = f.aurora * night * (0.34 + 0.4 * f.mid + 0.2 * f.low)
+  const bright = Math.max(...cloth)
+  const tint = (c: RGB, v: number) => {
+    if (glow < 0.01) return c
+    const g = f.ramp ? rampAt(f.ramp, f.curtain / 64 + v / 90) : north
+    const k = (Math.max(...c) / bright) ** 2.4 // keep the folds
+    return mix(c, [g[0] * k, g[1] * k, g[2] * k], glow)
+  }
+  const TALL = 34
+  for (let v = 4; v < TALL; v++) {
+    const t = (v - 4) / (TALL - 4)
+    // Mainsail aft of the mast, full in the middle, with a batten or two.
+    const main = 14 * (1 - t) ** 0.86 + 1.4 * Math.sin(Math.PI * t)
+    for (let u = 1; u < main; u++) plot(-u, v, tint(v % 9 === 0 ? shade : mix(cloth, shade, clamp(u / main) ** 1.6 * 0.75), v))
+    // Jib ahead of it, lower and leaner.
+    const j = (v - 3) / (TALL * 0.8)
+    const jib = 12 * (1 - j)
+    if (j < 1) for (let u = 2 + j * 1.5; u < jib; u++) plot(u, v, tint(mix(shade, cloth, clamp(u / jib) * 0.7), v + 12))
+    plot(0, v, low)
+  }
+  for (let u = -14; u < 1; u++) plot(u, 3.4, low)
+  // Hull: a raked bow, a white topside, a dark foot.
+  for (let u = -14; u <= 15; u++) plot(u, 2, hull)
+  for (let u = -14; u <= 14; u++) plot(u, 1, u % 5 === 0 && u > -9 && u < 6 ? mix(low, o.window, night) : side)
+  for (let u = -13; u <= 12; u++) plot(u, 0, of([150, 58, 62]))
+  for (let u = -11; u <= 9; u++) plot(u, -1, low, 0.8)
+  // Someone at the tiller.
+  plot(-10, 3, of([60, 80, 120]))
+  plot(-10, 4, of([230, 180, 150]))
+  if (night > 0.2) {
+    plot(0, TALL, [255, 250, 230], night)
+    plot(15, 3, [255, 90, 70], night * 0.9)
+  }
+  // Sails and hull again, broken up on the water.
+  for (let y = 1; y < 15; y++) {
+    const wide = y < 4 ? 13 : 11 * (1 - y / 17)
+    const off = (hash(y, Math.floor(f.waves / 3), 132) - 0.5) * (1 + y * 0.3)
+    for (let u = -wide; u < wide * 0.8; u++) {
+      if (hash(Math.floor((u + 40 + Math.floor(f.waves / 2)) / 3), y, 133) < 0.38 + y * 0.03) continue
+      dot(xc + way * u + off, y0 + 1 + y, tint(y < 3 ? side : cloth, y), 0.46 - y * 0.026)
+    }
+  }
+  for (let k = 0; k < 20; k++) if (hash(k + Math.floor(f.waves), 2, 134) > 0.4 + k * 0.02) dot(xc - way * (14 + k), y0 + 1 + (k > 8 ? 1 : 0), o.foam, 0.5 * (1 - k / 20))
+}
+
+// The jet ski, close in and quick. It takes off from a wave every other beat,
+// throws up a tail of spray, and leaves a wake that spreads and fades.
+const ski = (f: Frame, xc: number, way: number, dot: Dot, { of, hull, low, north, night }: Light) => {
+  const o = f.hour
+  const y0 = HORIZON + 27
+  const beat = loop(f.sway, 2) / 2
+  const air = beat < 0.62 ? Math.sin((Math.PI * beat) / 0.62) : 0
+  const jump = air * (2.5 + 4 * f.aurora)
+  const nose = beat < 0.62 ? Math.cos((Math.PI * beat) / 0.62) * 1.9 : -0.5 + Math.sin(beat * 30) * 0.4
+  const long = SKI[0]!.length, tall = SKI.length
+  const x0 = Math.round(xc)
+  const paint = mix(of([255, 86, 70]), north, f.aurora * 0.85)
+  const spray = mix(o.foam, [255, 255, 255], 0.35)
+
+  // The wake: two lines of foam drawing apart, and churned water between.
+  for (let k = 0; k < 64; k++) {
+    const old = k / 64
+    const n = Math.floor(f.waves * 1.5)
+    const x = x0 - way * (6 + k)
+    if (hash(k + n, 3, 135) > 0.18 + old * 0.55) dot(x, y0 + 1 + k * 0.1, o.foam, 0.85 * (1 - old))
+    if (hash(k + n, 4, 135) > 0.3 + old * 0.55) dot(x, y0 - 1 - k * 0.045, o.foam, 0.7 * (1 - old))
+    if (k < 34 && hash(k + n, 5, 135) > 0.5) dot(x, y0 + (hash(k, n, 136) > 0.5 ? 1 : 0), spray, 0.6 * (1 - k / 34))
+  }
+  // Its shadow stays on the water when it leaves.
+  for (let u = -6; u < 7; u++) dot(x0 + u, y0 + 1, o.trough, 0.35 + 0.3 * air)
+  // Spray, each drop on its own arc: a tail behind, and a burst where it lands.
+  const landed = beat > 0.6 ? 1 - (beat - 0.6) / 0.4 : 0
+  for (let i = 0; i < 70; i++) {
+    const age = loop(f.drift * (1.5 + hash(i, 1, 137) * 0.9) + hash(i, 2, 137), 1)
+    const burst = i > 44
+    if (burst && landed <= 0) break
+    const reach = burst ? (hash(i, 3, 137) - 0.35) * 20 : -4 - 26 * age * (0.5 + hash(i, 3, 137))
+    const high = (burst ? 9 * landed : 11) * (0.35 + 0.65 * hash(i, 4, 137))
+    const t = burst ? 1 - landed : age
+    const y = y0 - 4 * high * t * (1 - t)
+    dot(x0 + way * (reach * (burst ? 0.5 + t : 1)), y, spray, (1 - t) * (burst ? 0.9 : 0.8))
+  }
+  for (let y = 0; y < tall; y++) for (let x = 0; x < long; x++) {
+    const k = SKI[y]![x]
+    if (k === "." || !k) continue
+    const u = x - long / 2
+    const c =
+      k === "c" ? paint : k === "w" ? hull : k === "o" ? of([250, 214, 80]) : k === "v" ? of([50, 90, 170]) : k === "a" || k === "p" ? of([226, 172, 138]) : k === "k" ? of([44, 40, 60]) : low
+    dot(x0 + way * u, y0 - tall + 2 + y - jump - (nose * u) / 7, c)
+  }
+  if (night > 0.2) {
+    dot(x0 + way * 7, y0 - 2 - jump - nose, [255, 246, 210], night)
+    for (let u = 9; u < 26; u++) if (hash(u, Math.floor(f.waves), 138) > 0.35) dot(x0 + way * u, y0 + 1 + (u & 1), o.window, night * 0.5 * (1 - u / 26))
+    for (let u = -7; u < 8; u++) dot(x0 + u, y0 + 2, north, f.aurora * night * (0.5 - 0.25 * air))
+  }
 }

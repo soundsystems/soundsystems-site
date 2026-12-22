@@ -77,3 +77,18 @@ test("the clock follows the sun at the lake", () => {
   // A summer evening is past midnight UTC and still light.
   assert.notEqual(hourAt(new Date("2026-06-22T00:00:00Z")), HOURS.night)
 })
+
+test("each boat gets its turn, and leaves open water in between", () => {
+  const s = buildScene(480)
+  const empty = new Uint32Array(s.px.length), out = new Uint32Array(s.px.length)
+  renderScene(s, frame({ sail: 0 }), empty)
+  const seen = (sail: number) => {
+    renderScene(s, frame({ sail }), out)
+    return out.reduce((n, v, i) => n + (v === empty[i] ? 0 : 1), 0)
+  }
+  assert.equal(seen(0.5), 0)
+  assert.equal(seen(0.97), 0)
+  assert.ok(seen(0.12) > 100, "yacht")
+  assert.ok(seen(0.205) > seen(0.3) + 50, "jet ski beside the yacht")
+  assert.ok(seen(0.72) > 300, "sailboat")
+})

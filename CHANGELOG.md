@@ -6,6 +6,8 @@
 
 - the home page now ends at **lake effect**: a sound system on the sand, with chicago across lake michigan. it shows the city's real time of day.
 - press play and night falls. the woofers push, the towers turn into meters, the yacht rocks, and the northern lights come out in your track's cover colors. waves come in with the music, and run backward when you scratch.
+- the screens in the rack follow the track: a spinning black hole, a needle meter, and the track's spectrum and waveform.
+- a yacht, a sailboat and a jet ski go by now and then.
 - tap **lake effect** to change the time of day.
 
 ## 0.15.69 - 2026-12-21

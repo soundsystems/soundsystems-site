@@ -4417,7 +4417,18 @@ button.dj-track-btn:not(.is-skel) {
   opacity: 0;
   transition: opacity 600ms ease;
 }
-.lake[data-lake-ready] .lake-canvas {
+/* The rack's screens, smooth where the rest is pixels. src/lake.ts lays this
+   canvas over the openings. */
+.lake-screens {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: none;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+.lake[data-lake-ready] :is(.lake-canvas, .lake-screens) {
   opacity: 1;
 }
 .lake-bar {
@@ -4453,7 +4464,8 @@ html.has-mini :has(> .lake) footer {
   padding-bottom: 2rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lake-canvas {
+  .lake-canvas,
+  .lake-screens {
     transition: none;
   }
 }

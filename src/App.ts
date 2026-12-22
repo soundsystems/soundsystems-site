@@ -1041,6 +1041,7 @@ const Lake = AppDef.fragment((h) =>
       role: "img",
       "aria-label": "Pixel art of two studio monitors and a rack of audio gear on a beach, with Chicago across Lake Michigan behind them"
     }),
+    h.canvas.attrs({ class: "lake-screens", "aria-hidden": "true" }),
     h.div.class("lake-bar mx-auto max-w-3xl px-6").children(
       h.button
         .attrs({ type: "button", class: "lake-hour font-mono", "data-hour": "now", "aria-label": "Time of day at the lake: now. Tap for the next" })

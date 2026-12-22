@@ -1,0 +1,505 @@
+import type { Box } from "./lake-scene.ts"
+
+// The rack's three screens in Lake Effect. Everything else in the picture is
+// pixel art that moves by changing colors; these are the exception: drawn
+// smoothly, at the display's own resolution, on a canvas laid over the rack.
+//
+// 1. A window onto a black hole. Its disk turns with the platter.
+// 2. A warm meter, with a needle that has weight.
+// 3. The spectrum of the deck being followed, and its waveform drawn as a
+//    figure on a slow phosphor.
+//
+// No DOM in here: it fills arrays of 32-bit RGBA words, one to a screen.
+
+type RGB = [number, number, number]
+
+export type Signal = {
+  speed: number // of the platter, 1 forward, negative backward; 0 stopped
+  level: number // 0 no music, 1 full
+  low: number // hits, 0 to 1 each: kick, snare, hat
+  mid: number
+  high: number
+  wave: Float32Array | null // the newest samples, -1 to 1
+  spectrum: Float32Array | null // decibels, one to a bin
+  hz: number // from one bin to the next
+  ramp: Float32Array | null // the cover's colors, r g b in a loop
+}
+
+export const QUIET: Signal = { speed: 0, level: 0, low: 0, mid: 0, high: 0, wave: null, spectrum: null, hz: 47, ramp: null }
+
+const TAU = 2 * Math.PI
+const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v)
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp((v - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
+const pack = (r: number, g: number, b: number) =>
+  ((255 << 24) | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r)) >>> 0
+const hash = (x: number, y: number) => {
+  let h = (x * 374761393 + y * 668265263) | 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  h = Math.imul(h ^ (h >>> 16), 2246822519)
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296
+}
+
+// Streaks of gas, wrapping in both directions: long around the disk (across),
+// fine from its inside to its outside (down).
+const GAS_W = 256, GAS_H = 64
+const makeGas = () => {
+  const out = new Float32Array(GAS_W * GAS_H)
+  for (const [cx, cy, a] of [[4, 8, 0.4], [8, 16, 0.32], [16, 32, 0.28]] as const) {
+    for (let y = 0; y < GAS_H; y++) for (let x = 0; x < GAS_W; x++) {
+      const u = (x / GAS_W) * cx, v = (y / GAS_H) * cy
+      const xi = Math.floor(u), yi = Math.floor(v)
+      const su = smooth(0, 1, u - xi), sv = smooth(0, 1, v - yi)
+      const at = (i: number, j: number) => hash(((xi + i) % cx) + cx * 7, ((yi + j) % cy) + cy * 13)
+      out[y * GAS_W + x]! += a * lerp(lerp(at(0, 0), at(1, 0), su), lerp(at(0, 1), at(1, 1), su), sv)
+    }
+  }
+  return out
+}
+
+// Two colors that stand out from a cover's ramp, brightened to glow.
+const accents = (ramp: Float32Array): [RGB, RGB] => {
+  const n = ramp.length / 3
+  const pick = (score: (r: number, g: number, b: number) => number): RGB => {
+    let best = -1, at = 0
+    for (let i = 0; i < n; i++) {
+      const v = score(ramp[i * 3]!, ramp[i * 3 + 1]!, ramp[i * 3 + 2]!)
+      if (v > best) [best, at] = [v, i]
+    }
+    return [ramp[at * 3]!, ramp[at * 3 + 1]!, ramp[at * 3 + 2]!]
+  }
+  const vivid = (r: number, g: number, b: number) => Math.max(r, g, b) - 0.6 * Math.min(r, g, b)
+  const a = pick(vivid)
+  const b = pick((r, g, bl) => Math.hypot(r - a[0], g - a[1], bl - a[2]) * (40 + vivid(r, g, bl)))
+  const glow = (v: RGB): RGB => {
+    const k = 235 / Math.max(30, ...v)
+    return [v[0] * k + 12, v[1] * k + 12, v[2] * k + 12]
+  }
+  return [glow(a), glow(b)]
+}
+
+const PINK: RGB = [255, 128, 190], BLUE: RGB = [84, 120, 255], CYAN: RGB = [104, 208, 255], VIOLET: RGB = [96, 104, 236]
+
+export type Screens = {
+  sizes: { w: number; h: number }[]
+  words: Uint32Array<ArrayBuffer>[]
+  step: (dt: number, s: Signal) => void
+  draw: () => void
+  settle: () => void // a still picture, the same every time
+}
+
+export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
+  const sizes = boxes.map((b) => ({ w: b.w * sub, h: b.h * sub }))
+  const words = sizes.map((s) => new Uint32Array(s.w * s.h))
+
+  // Behind glass: a shadow under the top edge, and a faint slanting sheen.
+  const glass = sizes.map(({ w, h }) => {
+    const shade = new Float32Array(w * h), sheen = new Float32Array(w * h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / h, v = (y + 0.5) / h
+      const edge = Math.min(u, w / h - u)
+      shade[y * w + x] = (0.45 + 0.55 * smooth(0, 0.16, v)) * (0.7 + 0.3 * smooth(0, 0.12, edge)) * (0.8 + 0.2 * smooth(0, 0.07, 1 - v))
+      const s = u + v * 0.55
+      sheen[y * w + x] = 9 * smooth(0.42, 0.5, s) * (1 - smooth(0.86, 0.94, s)) * (1 - v * 0.7) + 5 * smooth(1, 1.04, s) * (1 - smooth(1.1, 1.14, s)) * (1 - v)
+    }
+    return { shade, sheen }
+  })
+
+  let time = 0
+  let level = 0
+  let low = 0, mid = 0, high = 0
+  // Colors in use, easing to the cover's: disk, disk's far color, line, fill.
+  const rest: RGB[] = [PINK, BLUE, CYAN, VIOLET]
+  const ink = rest.map((v) => [...v] as RGB)
+
+  // --- 1: the window
+  const gas = makeGas()
+  const hole = (() => {
+    const { w, h } = sizes[0]!
+    // Each pixel may see the disk twice: straight on, and its far side bent over
+    // the top. For each: how bright, where around, how far out, and how fast.
+    const n = w * h
+    const sight = () => ({ glow: new Float32Array(n), turn: new Float32Array(n), out: new Float32Array(n), rate: new Float32Array(n), far: new Float32Array(n) })
+    const flat = sight(), bent = sight()
+    const rim = new Float32Array(n), stars = new Float32Array(n)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const at = y * w + x
+      const sx = ((x + 0.5 - w / 2) / h) * 2.3, sy = ((y + 0.5 - h * 0.52) / h) * 2.3
+      // Tip the whole thing a little.
+      const px = sx * 0.988 + sy * 0.156, py = -sx * 0.156 + sy * 0.988
+      const r = Math.hypot(px, py)
+      const px1 = 2.3 / h
+      const outside = smooth(0.47 - px1, 0.47 + px1, r)
+      const put = (o: ReturnType<typeof sight>, rd: number, th: number, glow: number) => {
+        o.glow[at] = glow
+        o.turn[at] = (th / TAU + 1) * GAS_W
+        o.out[at] = Math.log(rd + 0.3) * 30 + 200
+        o.rate[at] = (GAS_W * 0.16) / (rd + 0.25) ** 1.5
+        o.far[at] = clamp((rd - 0.6) / 1.9)
+      }
+      const z = py / 0.2
+      const rd = Math.hypot(px, z)
+      const front = smooth(-0.03, 0.03, py)
+      const side = 1 - 0.42 * (px / (rd + 0.01)) // the side turning toward us is brighter
+      put(flat, rd, Math.atan2(z, px), smooth(0.6, 0.74, rd) * Math.exp(-Math.max(0, rd - 0.75) * 0.95) * (1 - smooth(2.3, 3, rd)) * Math.max(front, outside) * side)
+      const up = py < 0 ? 1 : 0.42
+      const lean = 1 - 0.42 * (px / (r + 0.01))
+      put(bent, 0.6 + (r - 0.5) * 2.6, -Math.atan2(py, px), outside * smooth(0.48, 0.56, r) * Math.exp(-Math.max(0, r - 0.56) * (py < 0 ? 5.2 : 12)) * up * lean * (1 - 0.75 * front * smooth(0.55, 0.7, rd) * (1 - smooth(1.4, 2, rd))))
+      rim[at] = Math.exp(-(((r - 0.495) / 0.022) ** 2)) * (1 - front * smooth(0.6, 0.72, rd) * 0.85) * (0.75 - 0.25 * (px / (r + 0.01)))
+      const cell = Math.max(2, Math.round(h / 16))
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell)
+      if (r > 0.8 && hash(cx, cy + 900) > 0.93) {
+        const ox = (cx + 0.3 + 0.4 * hash(cx, cy)) * cell, oy = (cy + 0.3 + 0.4 * hash(cy, cx)) * cell
+        stars[at] = Math.exp(-((x + 0.5 - ox) ** 2 + (y + 0.5 - oy) ** 2) / (0.18 + h / 130)) * (0.3 + 0.7 * hash(cx + 3, cy))
+      }
+    }
+    return { flat, bent, rim, stars }
+  })()
+  let flow = 0 // how far the gas has drifted, in lives of a streak
+  const wave = { at: 9, force: 0 } // the ring a kick sends out through the disk
+  const heat = new Float32Array(256 * 3)
+
+  const gasAt = (turn: number, out: number) => {
+    const x = Math.floor(turn), y = Math.floor(out)
+    const fx = turn - x, fy = out - y
+    const x0 = x & (GAS_W - 1), x1 = (x + 1) & (GAS_W - 1)
+    const y0 = (y & (GAS_H - 1)) * GAS_W, y1 = ((y + 1) & (GAS_H - 1)) * GAS_W
+    const a = gas[y0 + x0]! + (gas[y0 + x1]! - gas[y0 + x0]!) * fx
+    const b = gas[y1 + x0]! + (gas[y1 + x1]! - gas[y1 + x0]!) * fx
+    return a + (b - a) * fy
+  }
+
+  const drawHole = () => {
+    const { w, h } = sizes[0]!
+    const { shade, sheen } = glass[0]!
+    const dst = words[0]!
+    const [a, b] = ink as [RGB, RGB]
+    for (let i = 0; i < 256; i++) {
+      const t = i / 255
+      for (let c = 0; c < 3; c++) {
+        const cool = b[c]! * smooth(0, 0.42, t) * 0.75
+        const warm = lerp(cool, a[c]!, smooth(0.22, 0.62, t))
+        heat[i * 3 + c] = lerp(warm, 255, smooth(0.6, 1, t) * 0.92)
+      }
+    }
+    // The gas shears as it turns, so each streak lives a while and fades into a
+    // fresh one: two layers, half a life apart.
+    const LIFE = 5
+    const p0 = flow - Math.floor(flow), p1 = (p0 + 0.5) % 1
+    const mix0 = 1 - Math.abs(2 * p0 - 1)
+    const n0 = Math.floor(flow) * 97, n1 = Math.floor(flow + 0.5) * 97 + 41
+    const see = (o: typeof hole.flat, i: number) => {
+      const glow = o.glow[i]!
+      if (glow < 0.004) return 0
+      const turn = o.turn[i]!, out = o.out[i]!, rate = o.rate[i]! * LIFE
+      const g = gasAt(turn - rate * (p0 - 0.5) + n0, out) * mix0 + gasAt(turn - rate * (p1 - 0.5) + n1, out + 21) * (1 - mix0)
+      const ring = wave.force * Math.exp(-(((o.far[i]! - wave.at) / 0.11) ** 2))
+      return glow * (0.12 + 2.6 * smooth(0.26, 0.78, g) * (0.75 + 0.35 * low) + ring * 1.1)
+    }
+    const lit = 0.72 + 0.16 * level + 0.2 * low
+    for (let i = 0; i < w * h; i++) {
+      const v = clamp((see(hole.flat, i) + see(hole.bent, i)) * lit * 0.62 + hole.rim[i]! * (0.5 + 0.3 * mid))
+      const k = ((v * 255) | 0) * 3
+      const st = hole.stars[i]! * (0.65 + 0.35 * Math.sin(time * 1.7)) * (120 + 90 * high)
+      const s = shade[i]!, q = sheen[i]!
+      dst[i] = pack((heat[k]! + 6 + st) * s + q, (heat[k + 1]! + 5 + st) * s + q, (heat[k + 2]! + 14 + st * 1.1) * s + q * 1.2)
+    }
+  }
+
+  // --- 2: the meter. The scale is drawn once; only the needle moves.
+  const SWING = 0.82 // radians to each side
+  const dial = (() => {
+    const { w, h } = sizes[1]!
+    const face = new Float32Array(w * h * 3)
+    const R = 1.62, top = 0.2
+    const cx = w / h / 2, cy = top + R
+    const soft = 1.1 / h
+    const line = (d: number, half: number) => 1 - smooth(half - soft * 0.6, half + soft * 0.6, d)
+    const seg = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+      const t = clamp(((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))
+      return Math.hypot(px - ax - t * (bx - ax), py - ay - t * (by - ay))
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / h, v = (y + 0.5) / h
+      const r = Math.hypot(u - cx, v - cy), a = Math.atan2(u - cx, cy - v)
+      // Lit from behind by one bulb, low and in the middle.
+      const bulb = Math.exp(-(((u - cx) / 1.05) ** 2) - ((v - 0.72) / 0.85) ** 2)
+      let c: RGB = [lerp(150, 255, bulb), lerp(82, 206, bulb), lerp(36, 122, bulb)]
+      const hot = a > SWING * 0.42
+      const ink: RGB = hot ? [176, 30, 24] : [58, 26, 18]
+      let d = 0
+      if (Math.abs(a) < SWING + 0.004) d = Math.max(d, line(Math.abs(r - R), hot ? 0.022 : 0.011))
+      for (let k = 0; k <= 20; k++) {
+        const big = k % 5 === 0
+        const t = -SWING + (k / 20) * 2 * SWING
+        const off = Math.abs(a - t) * r
+        if (r > R - 0.005 && r < R + (big ? 0.12 : 0.065)) d = Math.max(d, line(off, big ? 0.013 : 0.007) * (1 - smooth(R + (big ? 0.11 : 0.055), R + (big ? 0.13 : 0.075), r)))
+      }
+      // "VU", in six strokes.
+      const lx = u - cx, ly = v - 0.62
+      const letters = Math.min(
+        seg(lx, ly, -0.15, -0.075, -0.085, 0.075), seg(lx, ly, -0.02, -0.075, -0.085, 0.075),
+        seg(lx, ly, 0.035, -0.075, 0.035, 0.04), seg(lx, ly, 0.145, -0.075, 0.145, 0.04),
+        seg(lx, ly, 0.035, 0.04, 0.062, 0.072), seg(lx, ly, 0.145, 0.04, 0.118, 0.072), seg(lx, ly, 0.062, 0.072, 0.118, 0.072)
+      )
+      const word = line(letters, 0.012)
+      c = [lerp(c[0], ink[0], d * 0.9), lerp(c[1], ink[1], d * 0.9), lerp(c[2], ink[2], d * 0.9)]
+      c = [lerp(c[0], 70, word * 0.75), lerp(c[1], 32, word * 0.75), lerp(c[2], 22, word * 0.75)]
+      face.set(c, (y * w + x) * 3)
+    }
+    return { face, R, cx, cy }
+  })()
+  const needle = { at: 0.04, speed: 0 }
+  let loudest = 0.05
+  let peak = 0
+
+  const drawDial = () => {
+    const { w, h } = sizes[1]!
+    const { shade, sheen } = glass[1]!
+    const { face, R, cx, cy } = dial
+    const dst = words[1]!
+    const a = -SWING + clamp(needle.at, -0.03, 1.04) * 2 * SWING
+    const sin = Math.sin(a), cos = Math.cos(a)
+    const half = Math.max(0.012, 0.75 / h), soft = 1.2 / h
+    const bulb = 0.8 + 0.12 * level + 0.1 * low
+    const lampX = w / h - 0.2, lampY = 0.2
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      const u = (x + 0.5) / h, v = (y + 0.5) / h
+      const dx = u - cx, dy = cy - v
+      const across = Math.abs(dx * cos - dy * sin), along = dx * sin + dy * cos
+      const cast = Math.abs((dx - 0.05) * cos - (dy + 0.035) * sin)
+      const reach = 1 - smooth(R + 0.02, R + 0.05, along)
+      const n = (1 - smooth(half, half + soft, across)) * reach
+      const s = (1 - smooth(half, half + 0.05, cast)) * reach * 0.3 * (1 - n)
+      const keep = shade[i]! * bulb * (1 - s)
+      let r = face[i * 3]! * keep, g = face[i * 3 + 1]! * keep, b = face[i * 3 + 2]! * keep
+      r = lerp(r, 30, n)
+      g = lerp(g, 14, n)
+      b = lerp(b, 14, n)
+      const d = Math.hypot(u - lampX, v - lampY)
+      if (d < 0.3) {
+        const bead = 1 - smooth(0.045, 0.045 + soft, d), halo = peak * Math.exp(-((d / 0.11) ** 2))
+        r = lerp(r, lerp(96, 255, peak), bead) + 120 * halo * (1 - bead)
+        g = lerp(g, lerp(20, 88, peak), bead) + 16 * halo * (1 - bead)
+        b = lerp(b, lerp(16, 60, peak), bead)
+      }
+      const q = sheen[i]! * 1.6
+      dst[i] = pack(r + q, g + q, b + q)
+    }
+  }
+
+  // --- 3: the wide display
+  const wide = sizes[2]!
+  const split = Math.round(wide.w * 0.64)
+  const POINTS = 40
+  const bar = new Float32Array(POINTS), held = new Float32Array(POINTS)
+  const curve = new Float32Array(split), crest = new Float32Array(split)
+  const scopeW = wide.w - split
+  const phosphor = new Float32Array(scopeW * wide.h)
+  let gain = 0.2
+  let clean = new Float32Array(0)
+
+  // Smooth through the points: Catmull-Rom.
+  const along = (p: Float32Array, out: Float32Array) => {
+    for (let x = 0; x < split; x++) {
+      const t = ((x + 0.5) / split) * (POINTS - 1)
+      const i = Math.min(POINTS - 2, Math.floor(t)), f = t - i
+      const a = p[Math.max(0, i - 1)]!, b = p[i]!, c = p[i + 1]!, d = p[Math.min(POINTS - 1, i + 2)]!
+      out[x] = clamp(b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))))
+    }
+  }
+
+  const splat = (x: number, y: number, v: number) => {
+    const px = x - 0.5, py = y - 0.5
+    const xi = Math.floor(px), yi = Math.floor(py)
+    if (xi < 0 || yi < 0 || xi >= scopeW - 1 || yi >= wide.h - 1) return
+    const fx = px - xi, fy = py - yi
+    const at = yi * scopeW + xi
+    phosphor[at]! += v * (1 - fx) * (1 - fy)
+    phosphor[at + 1]! += v * fx * (1 - fy)
+    phosphor[at + scopeW]! += v * (1 - fx) * fy
+    phosphor[at + scopeW + 1]! += v * fx * fy
+  }
+
+  // Lay a closed or open path of light on the phosphor, `n` points long.
+  const trace = (n: number, light: number, at: (i: number) => readonly [number, number]) => {
+    const { h } = wide
+    const size = h * 0.42
+    let [x0, y0] = at(0)
+    for (let i = 1; i < n; i++) {
+      const [x1, y1] = at(i)
+      const len = Math.hypot(x1 - x0, y1 - y0) * size
+      const dots = Math.min(24, Math.max(1, Math.ceil(len / 0.8)))
+      for (let k = 0; k < dots; k++) {
+        const t = k / dots
+        splat(scopeW / 2 + lerp(x0, x1, t) * size, h / 2 + lerp(y0, y1, t) * size, light / dots)
+      }
+      x0 = x1
+      y0 = y1
+    }
+  }
+
+  const stepWide = (dt: number, s: Signal) => {
+    for (let i = 0; i < POINTS; i++) {
+      const u = i / (POINTS - 1)
+      let v = 0.1 + 0.07 * Math.sin(time * 0.8 + u * 9) + 0.05 * Math.sin(time * 1.3 - u * 17)
+      v *= 1 - 0.55 * u
+      if (s.spectrum && s.level > 0.02) {
+        // From 40 Hz to 15 kHz, by octaves, tipped up so the top end shows.
+        const from = (40 * 375 ** u) / s.hz, to = (40 * 375 ** ((i + 1) / (POINTS - 1))) / s.hz
+        let loud = -160
+        if (to - from < 1.5) {
+          const j = Math.min(s.spectrum.length - 2, Math.floor(from))
+          loud = lerp(s.spectrum[j]!, s.spectrum[j + 1]!, from - Math.floor(from))
+        } else for (let j = Math.floor(from); j < Math.min(s.spectrum.length, to); j++) loud = Math.max(loud, s.spectrum[j]!)
+        const heard = clamp((Math.max(-160, loud) + 74 + u * 22) / 62)
+        v = lerp(v, heard, clamp(s.level * 1.5))
+      }
+      bar[i]! += (v - bar[i]!) * ease(dt, v > bar[i]! ? 0.028 : 0.17)
+      held[i] = Math.max(bar[i]!, held[i]! - dt * 0.24)
+    }
+    along(bar, curve)
+    along(held, crest)
+
+    const fade = Math.exp(-dt / 0.085)
+    for (let i = 0; i < phosphor.length; i++) phosphor[i]! *= fade
+    const lines = dt * 60 // the same light whatever the frame rate
+    const scale = wide.h / 60
+    const idle = 1 - clamp(s.wave ? s.level * 2.5 : 0)
+    if (idle > 0.02) {
+      const turn = time * 0.35
+      trace(241, 0.2 * scale * idle * lines, (i) => {
+        const a = (i / 240) * TAU
+        return [0.8 * Math.sin(3 * a + turn), 0.72 * Math.sin(2 * a + turn * 0.4)]
+      })
+    }
+    if (s.wave && idle < 1) {
+      const n = s.wave.length
+      if (clean.length !== n) clean = new Float32Array(n)
+      // Take off the fizz, so the figure is drawn in curves.
+      let a = s.wave[0]!, b = a, top = 0
+      for (let i = 0; i < n; i++) {
+        a += (s.wave[i]! - a) * 0.2
+        b += (a - b) * 0.2
+        clean[i] = b
+        top = Math.max(top, Math.abs(b))
+      }
+      gain = Math.max(top, gain * Math.exp(-dt / 2.5), 0.02)
+      const lag = 72 // samples: a quarter turn of a note around 150 Hz
+      const k = 0.92 / gain
+      trace(n - lag, ((0.075 * 1024) / n) * scale * (1 - idle) * lines, (i) => {
+        const p = clean[i + lag]! * k, q = clean[i]! * k
+        return [(p - q) * 0.95, -(p + q) * 0.55]
+      })
+    }
+  }
+
+  const drawWide = () => {
+    const { w, h } = wide
+    const { shade, sheen } = glass[2]!
+    const dst = words[2]!
+    const line = ink[2]!, fill = ink[3]!
+    const lift = 0.85 + 0.15 * level
+    for (let y = 0; y < h; y++) {
+      const v = 1 - (y + 0.5) / h // up from the bottom
+      const rule = Math.abs(((v * 4 + 0.5) % 1) - 0.5) < 2 / h ? 1 : 0
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x
+        let l = 0, f = 0, hot = 0
+        if (x < split) {
+          const top = 0.06 + curve[x]! * 0.84, peakAt = 0.06 + crest[x]! * 0.84
+          const next = 0.06 + curve[Math.min(split - 1, x + 1)]! * 0.84, crestNext = 0.06 + crest[Math.min(split - 1, x + 1)]! * 0.84
+          // Distance to the line, allowing for how steep it is here.
+          const d = Math.abs(v - top) / Math.hypot(1, (next - top) * h)
+          const e = Math.abs(v - peakAt) / Math.hypot(1, (crestNext - peakAt) * h)
+          const wire = 1 - smooth(0.4 / h, 1.7 / h, d)
+          l = wire * 0.95 + 0.3 * Math.exp(-((d * 14) ** 2)) + 0.32 * (1 - smooth(0.3 / h, 1.4 / h, e))
+          hot = wire * 0.45
+          if (v < top) f = 0.16 + 0.62 * (v / top) ** 2
+          if (rule || Math.abs((((x + 0.5) / split) * 5 + 0.5) % 1 - 0.5) < (2.5 * 1) / split) f += 0.07
+        } else {
+          const p = phosphor[y * scopeW + x - split]!
+          const g = 1 - Math.exp(-p * 1.5)
+          l = g * 0.95
+          hot = g * g * 0.6
+          const cx = (x - split + 0.5 - scopeW / 2) / h, cy = v - 0.5
+          if (Math.abs(cx) < 0.6 / h || Math.abs(cy) < 0.6 / h) f = 0.12
+          if (x - split < Math.max(1, h / 40)) f = 0.3
+        }
+        const s = shade[i]! * lift, q = sheen[i]!
+        dst[i] = pack(
+          (8 + fill[0] * f * 0.8 + line[0] * l + 255 * hot) * s + q,
+          (12 + fill[1] * f * 0.8 + line[1] * l + 255 * hot) * s + q,
+          (26 + fill[2] * f * 0.8 + line[2] * l + 255 * hot) * s + q
+        )
+      }
+    }
+  }
+
+  // --- together
+  const step = (dt: number, s: Signal) => {
+    time += dt
+    level = s.level
+    if (s.low > low + 0.25) {
+      wave.at = 0
+      wave.force = s.low
+    }
+    low = s.low
+    mid = s.mid
+    high = s.high
+    wave.at += dt * 1.5
+    wave.force *= Math.exp(-dt / 0.5)
+    // Idle it drifts; with a deck it goes the way the platter goes.
+    flow += (dt / 5) * (lerp(0.55, s.speed * (1.3 + 0.7 * mid), clamp(s.level * 2)))
+
+    const goal = s.ramp && s.level > 0.02 ? accents(s.ramp) : null
+    const want = goal ? [goal[0], goal[1], goal[0], goal[1]] : rest
+    ink.forEach((v, i) => {
+      for (let c = 0; c < 3; c++) v[c]! += (want[i]![c]! - v[c]!) * ease(dt, 0.7)
+    })
+
+    let rms = 0
+    if (s.wave) {
+      for (let i = 0; i < s.wave.length; i++) rms += s.wave[i]! ** 2
+      rms = Math.sqrt(rms / s.wave.length)
+    }
+    loudest = Math.max(rms, loudest * Math.exp(-dt / 6), 0.02)
+    const aim = s.wave && s.level > 0.02 ? clamp((rms / loudest) * 0.78 + 0.12 * s.low) * clamp(s.level * 1.4) : 0.035 + 0.02 * Math.sin(time * 0.9)
+    // A needle on a spring: it takes a moment to get going, and just overshoots.
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 240) {
+      const t = Math.min(left, 1 / 240)
+      needle.speed += ((aim - needle.at) * 270 - needle.speed * 24) * t
+      needle.at += needle.speed * t
+    }
+    peak = Math.max(needle.at > 0.76 ? 1 : 0, peak * Math.exp(-dt / 0.18))
+    stepWide(dt, s)
+  }
+
+  const draw = () => {
+    drawHole()
+    drawDial()
+    drawWide()
+  }
+
+  const settle = () => {
+    time = 4
+    flow = 3.2
+    level = low = mid = high = peak = wave.force = 0
+    loudest = 0.05
+    ink.forEach((v, i) => v.splice(0, 3, ...rest[i]!))
+    needle.at = 0.05
+    needle.speed = 0
+    bar.fill(0)
+    held.fill(0)
+    phosphor.fill(0)
+    for (let i = 0; i < 24; i++) step(1 / 30, QUIET)
+    draw()
+  }
+
+  return { sizes, words, step, draw, settle }
+}
