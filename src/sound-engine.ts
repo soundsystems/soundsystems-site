@@ -220,6 +220,7 @@ class Deck extends AudioWorkletProcessor {
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
+          if (t.waveformHold) t.divert = false
           t.waveformHold = false
           t.waveformResume = null
           for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]

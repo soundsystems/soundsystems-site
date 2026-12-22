@@ -726,6 +726,9 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   const eng = getEngine()
   const src = decks[from]
   if (!eng || !src.track || !trackReady(from)) return
+  // Release the replaced deck before copying audio. Its Slip return must not
+  // run after (and overwrite) the new deck position.
+  waveApi?.cancelDeckWaveformDrag(to)
   assign(to, src.track, "front")
   decks[to].loadedId = src.loadedId
   decks[to].mode = src.mode === "idle" ? "paused" : src.mode
@@ -761,6 +764,7 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
   if (!src.track || !dst.track) return false
   if (src.track.id === dst.track.id) {
     if (!trackReady(from) || !trackReady(to)) return false
+    waveApi?.cancelDeckWaveformDrag(to)
     getEngine()?.double(from, to)
     matchPlatter(from, to)
     cuePoint[to] = cuePoint[from]

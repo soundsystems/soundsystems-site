@@ -145,6 +145,23 @@ test("waveform release lands and resets velocity inside the audio worklet", asyn
     assert.equal(deck.v[0].r, 0)
   }
 
+  // Instant Double during Slip must not return to the replaced track's hidden playhead.
+  for (const cancelBeforeCopy of [true, false]) {
+    const { deck, send, render } = makeDeck()
+    send({ voice: 1, slip: { on: true, divert: true, cruise: 1 } })
+    send({ voice: 1, waveformHold: true })
+    for (let i = 0; i < 16; i++) render(0, -17)
+    const endSlip = () => send({ voice: 1, slip: { on: true, divert: false, cruise: 1 } })
+    if (cancelBeforeCopy) {
+      send({ voice: 1, waveformRelease: { seconds: null, rate: 1 } })
+      endSlip()
+    }
+    send({ double: { from: 0, to: 1 } })
+    if (!cancelBeforeCopy) endSlip()
+    close(at(deck, 1), 5)
+    assert.equal(deck.v[1].waveformHold, false)
+  }
+
   const { deck, send, render } = makeDeck()
   send({ voice: 1, slip: { on: true, divert: true, cruise: 1 } })
   send({ voice: 1, waveformHold: true })

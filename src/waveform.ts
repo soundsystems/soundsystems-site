@@ -132,6 +132,8 @@ const releaseScrub = (d: Deck, commit = false) => {
   }
 }
 
+export const cancelDeckWaveformDrag = (d: Deck) => releaseScrub(d)
+
 const scrubTarget = (e: Event) => e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".dj-wave-scrub") : null
 const scrubDeck = (target: HTMLElement): Deck => target.dataset.waveDeck === "b" ? "b" : "a"
 
@@ -347,7 +349,6 @@ export const setWaveStemGains = (d: Deck, g: Gains) => {
 }
 
 export const copyDeckWave = (from: Deck, to: Deck) => {
-  releaseScrub(to)
   waves[to] = waves[from]
   gains[to] = { ...gains[from] }
   resetCoast(to)
