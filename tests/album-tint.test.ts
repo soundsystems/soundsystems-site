@@ -120,3 +120,29 @@ test("platter colors stay stable until the latest cover settles, with neutral re
   await Promise.resolve()
   assert.equal(styles.has("--platter-cover"), false)
 })
+
+
+test("cover marker is only present for a currently usable selected surface", async () => {
+  const pending: ((tint: RGB | null) => void)[] = []
+  const sync = makeCoverTint(() => new Promise(resolve => pending.push(resolve)))
+  const attrs = new Set<string>()
+  const node = { isConnected: true, style: { removeProperty() {}, setProperty() {} },
+    removeAttribute: (k: string) => attrs.delete(k), setAttribute: (k: string) => attrs.add(k)
+  } as unknown as HTMLElement
+  const marker = "data-cover-tint"
+  sync(node, "a", marker)
+  assert.equal(attrs.has(marker), false)
+  sync(node, "", marker)
+  pending[0]!([200, 90, 75])
+  await Promise.resolve()
+  assert.equal(attrs.has(marker), false)
+  sync(node, "b", marker)
+  pending[1]!([70, 140, 200])
+  await Promise.resolve()
+  assert.equal(attrs.has(marker), true)
+  sync(node, "gray", marker)
+  assert.equal(attrs.has(marker), false)
+  pending[2]!(null)
+  await Promise.resolve()
+  assert.equal(attrs.has(marker), false)
+})

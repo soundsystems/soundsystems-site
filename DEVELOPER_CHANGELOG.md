@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The mixer styles only its pressed A/B chip with a cover-sampled ring and underlay; same shared cache, neutral on missing art, white text immediately on tint, reduced motion respected.
+
 - Reuse the shared album sample for independent platter lighting. Typed color and blend strength settle over 625ms; while a replacement loads the last valid light stays, stale replies are ignored, and unavailable covers restore the stock lighting. Reduced motion updates immediately.
 
 - Keep the playlist’s loaded A/B rows mounted across state redraws and reuse the shared album sample for their background only. Clear pending tint on dialog close. Up-next rows, deck badges and queue controls keep their existing styling.
