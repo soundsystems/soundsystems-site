@@ -7,11 +7,13 @@
 - the home page now runs through **lake effect**, right above the decks: a sound system on the sand, with chicago across lake michigan. it shows the city's real time of day.
 - press play and night falls. the woofers push, the towers turn into meters, the yacht rocks, and the northern lights come out in your track's cover colors. waves come in with the music, and run backward when you scratch.
 - the screens in the rack follow the track: a spinning black hole, a needle meter, and the track's spectrum and waveform.
+- they follow your effects too. **reverb** opens the black hole into a nebula with two glowing rings, and its tail rings on after the music stops. filters draw their curve, **flanger** splits the waveform in two, **roll** holds it, and **trans** dims the rack in time.
 - a yacht, a sailboat and a jet ski go by now and then.
 - tap **lake effect** to change the time of day.
 
 ### home
 
+- on wide screens the mixer sits beside the big disc, so the decks and the rack fit on one screen.
 - the **sound systems** title has even dots on standard, non-retina monitors. it's a little larger there. sharper screens look the same as before.
 - the title and page headings load in their pixel fonts from the start, with no stand-in font first. a band of color runs through the title once as it wakes up.
 

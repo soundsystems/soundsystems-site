@@ -3420,6 +3420,52 @@ button:focus:not(:focus-visible),
   }
 }
 
+/* Room for two columns: the mixer sits level with the big disc, deck B and the
+   beat tools under it. The decks, the mixer and the lake's rack above them
+   then share a screen, so turning up an effect shows on the rack. The section
+   grows past the text column to both sides alike; its heading stays put. */
+@media (min-width: 72rem) {
+  .cd-section:has(.dj:not([hidden])) {
+    grid-template-columns: 30rem 26rem;
+    column-gap: 2.5rem;
+    align-items: start;
+    width: 58.5rem;
+    margin-inline: calc(50% - 29.25rem);
+  }
+
+  .cd-section:has(.dj:not([hidden])) > h2 {
+    grid-column: 1 / -1;
+    margin-left: 6.75rem;
+  }
+
+  .cd-section:has(.dj:not([hidden])) > :is(.cd-scene, .cd-hint, .cd-controls-wrap) {
+    grid-column: 1;
+  }
+
+  .cd-section:has(.dj:not([hidden])) > .cd-controls-wrap {
+    grid-row: 4 / span 2;
+  }
+
+  .cd-section .dj:not([hidden]) > :is(.mixer-dialog, .dj-disc-col, .dj-tools) {
+    grid-column: 2;
+  }
+
+  .cd-section .dj:not([hidden]) > .mixer-dialog {
+    grid-row: 2;
+    align-self: center;
+    margin: 0;
+  }
+
+  .cd-section .dj:not([hidden]) > .dj-disc-col {
+    grid-row: 3 / span 2;
+    margin-top: 1.25rem;
+  }
+
+  .cd-section .dj:not([hidden]) > .dj-tools {
+    grid-row: 5;
+  }
+}
+
 /* Slip toggles: small pills, lit while slip is on (aria-pressed). */
 .dj-slip {
   position: relative;
