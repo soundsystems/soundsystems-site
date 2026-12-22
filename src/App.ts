@@ -49,6 +49,7 @@ const titleOf = (route: AppRoute): string =>
     Home: () => "sound systems | design & engineering studio",
     Stack: () => "stack | sound systems",
     Changelog: () => "changelog | sound systems",
+    LakeEffect: () => "lake effect | sound systems",
     Work: () => "not found | sound systems",
     NotFound: () => "not found | sound systems"
   })
@@ -954,9 +955,9 @@ const DjPanel = AppDef.fragment((h) =>
   )
 )
 
-const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
+const ServicesCd = AppDef.fragment((h, flipped: boolean, heading: string) =>
   h.section.class("mb-16 cd-section").children(
-    h.h2.class("mb-6 page-heading").children("services"),
+    h.h2.class("mb-6 page-heading").children(heading),
     h.button
       .attrs({
         type: "button",
@@ -987,6 +988,23 @@ const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
       ),
     DiscControls(h, true),
     DjPanel(h)
+  )
+)
+
+const LakeEffectPage = AppDef.fragment((h, flipped: boolean) =>
+  h.div.class("lake-effect").children(
+    h.h1.class("page-heading mb-4").children("lake effect"),
+    h.div.class("lake-effect-stage").children(
+      h.iframe.attrs({
+        class: "lake-effect-frame",
+        src: "/lake-effect-scene.html?live=1",
+        title: "Lake Effect audio-reactive mural"
+      })
+    ),
+    h.p.class("lake-effect-note font-mono").children(
+      "chicago at dusk. play either deck to light up the scene."
+    ),
+    ServicesCd(h, flipped, "mixer")
   )
 )
 
@@ -1027,7 +1045,7 @@ const Home = AppDef.fragment((h, flipped: boolean) =>
         )
       )
     ),
-    ServicesCd(h, flipped)
+    ServicesCd(h, flipped, "services")
   )
 )
 
@@ -1214,6 +1232,7 @@ export const App = AppDef.make({
       Home: () => `${siteUrl}/`,
       Stack: () => `${siteUrl}/stack`,
       Changelog: () => `${siteUrl}/changelog`,
+      LakeEffect: () => `${siteUrl}/lake-effect`,
       Work: () => siteUrl,
       NotFound: () => siteUrl
     })
@@ -1221,12 +1240,14 @@ export const App = AppDef.make({
       Home: () => homeDescription,
       Stack: () => stackDescription,
       Changelog: () => changelogDescription,
+      LakeEffect: () => "a pixel mural of chicago and lake michigan that moves to the sound systems DJ mix.",
       Work: () => homeDescription,
       NotFound: () => homeDescription
     })
     const noindex =
       model.route._tag === "NotFound" ||
-      model.route._tag === "Work"
+      model.route._tag === "Work" ||
+      model.route._tag === "LakeEffect"
     return [
       Head.title(title),
       HtmlHead.meta({ name: "description", content: description }),
@@ -1260,6 +1281,7 @@ export const App = AppDef.make({
           Home: () => Home(h, flipped),
           Stack: () => StackPage(h),
           Changelog: () => ChangelogPage(h),
+          LakeEffect: () => LakeEffectPage(h, flipped),
           Work: ({ params }) => NotFound(h, `/work/${params.slug}`),
           NotFound: ({ params }) => NotFound(h, `/${params["*"]}`)
         })

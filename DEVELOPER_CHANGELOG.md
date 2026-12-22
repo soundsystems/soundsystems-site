@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the Lake Effect pixel mural route using the procedural v4 canvas scene. Connect its same-origin iframe to an analysis-only output tap; isolate the bridge to the mural page and detach it on navigation or backgrounding. Yacht motion follows the audible deck’s beat grid while the palette and rack displays follow the real master signal.
+
 ## 0.15.68 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
 

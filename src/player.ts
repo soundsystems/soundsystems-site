@@ -1431,7 +1431,10 @@ const loadPlaylist = async () => {
 // button while nothing plays, unfolded (disc + song name) while it does.
 // It sits in the layout, so route changes never remount it: one element, one
 // observer, listeners on document installed once.
-const isHome = () => location.pathname.replace(/\/+$/, "") === ""
+const hasPageTransport = () => {
+  const path = location.pathname.replace(/\/+$/, "")
+  return path === "" || path === "/lake-effect"
+}
 // The main transport row on home (the original play button lives in it).
 const MINI_WATCH = ".cd-controls"
 let miniIo: IntersectionObserver | null = null
@@ -1800,8 +1803,8 @@ const peekSync = (on: boolean) => {
 const syncMini = () => {
   const mini = document.querySelector<HTMLElement>(".mini")
   if (!mini) return
-  const home = isHome()
-  if (home) {
+  const pageTransport = hasPageTransport()
+  if (pageTransport) {
     // The observer keeps miniRowOut current; measuring here on every sync
     // forced a layout per frame while a fader moved.
     miniWatch()
@@ -1812,7 +1815,7 @@ const syncMini = () => {
   const d = miniPick()
   miniDeck = d
   if (playing || !decks[d].loading) miniTap = false
-  const shown = has && (!home || miniRowOut)
+  const shown = has && (!pageTransport || miniRowOut)
   const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
   const wasFull = mini.dataset.mini === "full"
   if (mini.dataset.mini !== state) mini.dataset.mini = state
@@ -1845,8 +1848,8 @@ const miniToggle = () => {
 
 const miniHome = (e: MouseEvent) => {
   const link = (e.target as Element | null)?.closest?.(".mini-home")
-  if (!link || !isHome()) return
-  // Already home: take the user back up to the player instead of navigating.
+  if (!link || !hasPageTransport()) return
+  // The player is on this page: scroll it into view instead of navigating.
   e.preventDefault()
   e.stopImmediatePropagation()
   const target = document.querySelector<HTMLElement>(".cd-controls-wrap")
