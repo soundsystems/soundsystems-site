@@ -75,11 +75,11 @@ test("the sun goes down behind the city, not over the lake", () => {
   const s = buildScene(480, raft)
   const out = new Uint32Array(s.px.length)
   renderScene(s, frame({ hour: HOURS.sunset, sail: 0 }), out)
-  // The brightest patch of sky, by column.
-  const red = (x: number) => { let n = 0; for (let y = 60; y < 90; y++) n += (out[y * 480 + x]! & 255) + ((out[y * 480 + x]! >> 8) & 255); return n }
-  let best = 0
-  for (let x = 1; x < 480; x++) if (red(x) > red(best)) best = x
-  assert.ok(best > 300 && best < 380, `at ${best}`)
+  // Its face shows between the towers.
+  let west = 0
+  for (let at = 0; at < 480 * HORIZON; at++) if (s.sky[at] && s.sun[at]! > 0 && s.sun[at]! < 7) if (at % 480 >= s.spot.split) west++
+  assert.ok(west > 200, `${west} pixels of sun`)
+  assert.ok(s.spot.sunX > 260 && s.spot.sunX < 330, `at ${s.spot.sunX}`)
 })
 
 test("the lake climbs the raft on the kick, and rings run out with the beat", () => {

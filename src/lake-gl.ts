@@ -95,7 +95,7 @@ void main() {
         much = uAmount.y * uWest.x;
         there = mix(uSun, uSunLow, float(sun - 1) / 5.0);
       }
-      much *= exp(-from / 34.0) * mix(1.0, broken, clamp(d / 14.0, 0.0, 0.9));
+      much *= exp(-from / 34.0) * mix(1.0, broken, clamp(0.4 + d / 14.0, 0.0, 0.9));
       if (bayer(p) < much) c = mix(c, there, window || much > 0.0 && !wall ? 0.75 : 0.5);
     }
   }

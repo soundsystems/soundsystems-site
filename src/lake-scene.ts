@@ -1,9 +1,9 @@
 // Lake Effect: Lake Michigan in the middle of the home page, as color-cycling
 // pixel art in the spirit of Mark Ferrari's 8-bit scenes.
 //
-// A sound system set up on a raft in the Playpen: two studio monitors and a
-// mastering rack, with the open lake on one side and Chicago down the shore on
-// the other (src/lake-view.ts), and boats going by. The rig, skyline and yacht come
+// A sound system set up on a raft off Oak Street Beach: two studio monitors and a
+// mastering rack, with the open lake on one side and Chicago standing over it on
+// the other (src/lake-raft.ts), and boats going by. The rig, skyline and yacht come
 // from the first Lake Effect mural (PR 95), redrawn here on one pixel grid.
 //
 // The picture is drawn once per width as palette indices and never
@@ -65,7 +65,8 @@ export const TUBE = LED + LED_N
 export const NEON = TUBE + 2, NEON_N = 12 // the strip of lamps round the raft, then their light on the water
 export const FLOAT = NEON + 2 * NEON_N // 4 pinks
 export const VOID = FLOAT + 4 // the page's black
-export const COLORS = VOID + 1
+export const DIM = VOID + 1, DIM_N = 4 // a wall on its way into that black
+export const COLORS = DIM + DIM_N
 
 // ---------------------------------------------------------------------- noise
 
@@ -598,7 +599,7 @@ export const buildColors = (f: Frame) => {
   set(BLOCK, mix(brick, o.trough, 0.12))
   set(BLOCK + 1, mix(brick, o.dune, 0.3))
   set(BLOCK + 2, mix(brick, o.low, 0.42))
-  const steel = mix(o.city, o.iron, 0.5)
+  const steel = mix(o.city, o.iron, f.place === "beach" ? 0.5 : 0.74)
   set(STEEL, steel)
   set(STEEL + 1, mix(steel, o.city, 0.42))
   set(STEEL + 2, mix(steel, o.low, 0.42))
@@ -731,6 +732,21 @@ export const buildColors = (f: Frame) => {
   set(HOUSE + 6, o.stoneDark)
   set(HOUSE + 7, mix(o.stoneDark, o.window, o.windowA * 0.85))
   set(HOUSE + 8, o.iron)
+  if (f.place !== "beach") {
+    // Off the city the same entries are its brick, its floodlit stone, and the
+    // red sign on the Drake.
+    const tan = mix(mix(o.city, o.dune, 0.42), o.roof, 0.1)
+    set(HOUSE, mix(tan, o.trough, 0.3))
+    set(HOUSE + 1, mix(tan, o.low, 0.16))
+    set(HOUSE + 2, mix(tan, o.horizon, 0.4))
+    for (let i = 0; i < 3; i++) set(HOUSE + 3 + i, mix(mix(o.wallDark, o.wall, 0.3 + 0.35 * i), [255, 236, 204], o.windowA * (0.12 + 0.3 * i)))
+    set(HOUSE + 6, mix(mix(o.city, o.roof, 0.7), [255, 92, 112], clamp(o.windowA * 1.1)))
+    // Traffic: white lamps coming, red ones going.
+    for (let i = 0; i < WHEEL_N; i++) {
+      const v = Math.exp(-((near(i % 6, loop(f.wheel, 6), 6) / 0.8) ** 2))
+      set(WHEEL + i, mix(mix(o.stoneDark, o.stone, 0.12), i < 6 ? [255, 240, 206] : [255, 62, 48], clamp((0.18 + 0.82 * o.windowA) * v)))
+    }
+  }
   set(LAMP, mix(mix(o.stoneDark, o.lamp, 0.45), o.lamp, clamp(lamp * 1.8)))
   for (let k = 0; k < 2; k++) {
     const flick = 0.5 + 0.5 * Math.sin((Math.PI * f.waves) / 4 + k * 2.6)
@@ -766,6 +782,7 @@ export const buildColors = (f: Frame) => {
   set(TUBE + 1, mix([110, 50, 30], [255, 226, 160 + 60 * f.heat], clamp(glowing * (0.5 + 0.35 * f.low + 0.3 * f.heat))))
 
   set(VOID, BLACK)
+  for (let i = 0; i < DIM_N; i++) set(DIM + i, mix(mix(o.city, o.duneDark, 0.4), BLACK, [0.42, 0.62, 0.78, 0.9][i]!))
 
   for (let i = 0; i < COLORS; i++) words[i] = pack(pal[i * 3]!, pal[i * 3 + 1]!, pal[i * 3 + 2]!)
 }
