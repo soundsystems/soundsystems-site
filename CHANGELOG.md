@@ -4,6 +4,8 @@
 
 ### Changes
 
+- the selected mixer deck button keeps its cover-colored rim, with a darker charcoal face so the label and outline do the work.
+
 - the selected A/B button in the mixer picks up its own cover color. the other button and mixer controls stay neutral.
 
 - each platter reflects its own track’s cover color. the big disc fades back to its stock rainbow if the cover has no usable color.
