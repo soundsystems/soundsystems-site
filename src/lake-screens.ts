@@ -296,12 +296,13 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
   // --- 3: the wide display
   const wide = sizes[2]!
   const split = Math.round(wide.w * 0.64)
+  const QUIETEST = -160 // decibels
   const POINTS = 40
-  const bar = new Float32Array(POINTS), held = new Float32Array(POINTS)
+  const goal = new Float32Array(POINTS), bar = new Float32Array(POINTS), held = new Float32Array(POINTS)
   const curve = new Float32Array(split), crest = new Float32Array(split)
   const scopeW = wide.w - split
   const phosphor = new Float32Array(scopeW * wide.h)
-  let gain = 0.2
+  let gain = 0.2, steep = 0.02
   let clean = new Float32Array(0)
 
   // Smooth through the points: Catmull-Rom.
@@ -352,14 +353,19 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
       if (s.spectrum && s.level > 0.02) {
         // From 40 Hz to 15 kHz, by octaves, tipped up so the top end shows.
         const from = (40 * 375 ** u) / s.hz, to = (40 * 375 ** ((i + 1) / (POINTS - 1))) / s.hz
-        let loud = -160
+        let loud = QUIETEST
+        const bin = (j: number) => Math.max(QUIETEST, s.spectrum![j]!) // silence reads as -Infinity
         if (to - from < 1.5) {
           const j = Math.min(s.spectrum.length - 2, Math.floor(from))
-          loud = lerp(s.spectrum[j]!, s.spectrum[j + 1]!, from - Math.floor(from))
-        } else for (let j = Math.floor(from); j < Math.min(s.spectrum.length, to); j++) loud = Math.max(loud, s.spectrum[j]!)
-        const heard = clamp((Math.max(-160, loud) + 74 + u * 22) / 62)
+          loud = lerp(bin(j), bin(j + 1), from - Math.floor(from))
+        } else for (let j = Math.floor(from); j < Math.min(s.spectrum.length, to); j++) loud = Math.max(loud, bin(j))
+        const heard = clamp((loud + 74 + u * 22) / 62)
         v = lerp(v, heard, clamp(s.level * 1.5))
       }
+      goal[i] = v
+    }
+    for (let i = 0; i < POINTS; i++) {
+      const v = 0.25 * goal[Math.max(0, i - 1)]! + 0.5 * goal[i]! + 0.25 * goal[Math.min(POINTS - 1, i + 1)]!
       bar[i]! += (v - bar[i]!) * ease(dt, v > bar[i]! ? 0.028 : 0.17)
       held[i] = Math.max(bar[i]!, held[i]! - dt * 0.24)
     }
@@ -390,12 +396,15 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
         top = Math.max(top, Math.abs(b))
       }
       gain = Math.max(top, gain * Math.exp(-dt / 2.5), 0.02)
-      const lag = 72 // samples: a quarter turn of a note around 150 Hz
-      const k = 0.92 / gain
-      trace(n - lag, ((0.075 * 1024) / n) * scale * (1 - idle) * lines, (i) => {
-        const p = clean[i + lag]! * k, q = clean[i]! * k
-        return [(p - q) * 0.95, -(p + q) * 0.55]
-      })
+      // Where the wave is, against how fast it is moving: every note is a loop.
+      const reach = 6
+      let fast = 0
+      for (let i = reach; i < n - reach; i++) fast = Math.max(fast, Math.abs(clean[i + reach]! - clean[i - reach]!))
+      steep = Math.max(fast, steep * Math.exp(-dt / 2.5), 0.002)
+      trace(n - 2 * reach, ((0.085 * 1024) / n) * scale * (1 - idle) * lines, (i) => [
+        ((clean[i + 2 * reach]! - clean[i]!) / steep) * 0.92,
+        (-clean[i + reach]! / gain) * 0.92
+      ])
     }
   }
 
@@ -419,14 +428,14 @@ export const makeScreens = (boxes: readonly Box[], sub: number): Screens => {
           const e = Math.abs(v - peakAt) / Math.hypot(1, (crestNext - peakAt) * h)
           const wire = 1 - smooth(0.4 / h, 1.7 / h, d)
           l = wire * 0.95 + 0.3 * Math.exp(-((d * 14) ** 2)) + 0.32 * (1 - smooth(0.3 / h, 1.4 / h, e))
-          hot = wire * 0.45
+          hot = wire * 0.28
           if (v < top) f = 0.16 + 0.62 * (v / top) ** 2
           if (rule || Math.abs((((x + 0.5) / split) * 5 + 0.5) % 1 - 0.5) < (2.5 * 1) / split) f += 0.07
         } else {
           const p = phosphor[y * scopeW + x - split]!
           const g = 1 - Math.exp(-p * 1.5)
           l = g * 0.95
-          hot = g * g * 0.6
+          hot = g * g * 0.4
           const cx = (x - split + 0.5 - scopeW / 2) / h, cy = v - 0.5
           if (Math.abs(cx) < 0.6 / h || Math.abs(cy) < 0.6 / h) f = 0.12
           if (x - split < Math.max(1, h / 40)) f = 0.3

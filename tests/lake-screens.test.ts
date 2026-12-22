@@ -38,9 +38,16 @@ test("a silent track, odd numbers and a long gap leave no holes", () => {
   const s = makeScreens(boxes, 2)
   const sig = { ...tone(100, 0), spectrum: new Float32Array(512).fill(-Infinity), ramp: new Float32Array(192) }
   for (const dt of [0, 0.5, 4]) s.step(dt, sig)
+  // The first moments of a real track: some bins still read as silence.
+  run(s, 0.2, { ...tone(300, 0.3), spectrum: Float32Array.from({ length: 512 }, (_, i) => (i < 9 ? -Infinity : -30)) })
   const out = run(s, 0.2, sig)
   assert.ok(out.every((w) => w.every((v) => v >>> 24 === 255)))
-  assert.ok(out[2]!.some((v) => (v & 255) > 60), "the spectrum's line is still drawn")
+  const { w, h } = s.sizes[2]!
+  for (let x = 2; x < w * 0.6; x++) {
+    let top = 0
+    for (let y = 0; y < h; y++) top = Math.max(top, (out[2]![y * w + x]! >> 16) & 255)
+    assert.ok(top > 60, `the spectrum's line reaches column ${x}`)
+  }
 })
 
 test("the needle swings up with the music and falls back after", () => {
