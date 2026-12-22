@@ -127,6 +127,16 @@ test("nobody throws confetti at the monster", () => {
   assert.equal(s.count().drops, 0)
 })
 
+test("half time over double time is in time on either beat", () => {
+  for (const on of [0, 1]) {
+    const s = set()
+    s.play(16)
+    s.desk.decks.b = s.deck({ bpm: 63, beat: (s.desk.decks.a!.beat! + on) / 2, level: 1 })
+    s.play(24, (b, d) => (d.decks.a!.level = 1 - (b / 24) * 0.5))
+    assert.deepEqual(s.seen, ["clean blend"])
+  }
+})
+
 test("a clean blend starts the conga line, once", () => {
   const s = set()
   s.play(16)

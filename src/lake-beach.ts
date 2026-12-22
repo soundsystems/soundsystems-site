@@ -51,7 +51,7 @@ const view = (w: number, bearing: number) => {
   return {
     small, mid, ground: FLOOR - 15, discX: Math.round(w * (small ? 0.55 : 0.5)) + 0.5, sunX, split: -1,
     lamp: { x: lightX + 0.5, y: deck - 27.6, wide: 2.6, reach: Math.min(w * 0.5, 170) },
-    party: Math.round(w * (small ? 0.62 : 0.56)), stand: [rootX, rocks, Math.round(deck + 4)] as const, lake: SURF + SURF_N - 20,
+    party: Math.round(w * (small ? 0.69 : 0.56)), stand: [rootX, rocks, Math.round(deck + 4)] as const, lake: SURF + SURF_N - 20,
     duneW, lightX, cityX, cityW, deck, headX, rootX, come, pierTop, pierFoot, rocks, wall, wallY
   }
 }
@@ -426,11 +426,16 @@ const paintPier = (b: Brush, v: View) => {
     }
     if (hash(Math.floor(x * 1.3), 3, 75) > 0.45) for (let Y = Math.round(foot * k); Y < (foot + 0.4) * k; Y++) lay(X, Y, foam(x, foot))
   }
-  // Its root goes into the beach under a drift of sand.
-  fill(rootX - 5, pierTop(rootX) - 1, rootX + 8, pierFoot(rootX) + 1.5, (x, y, X, Y) => {
-    const up = pierFoot(rootX) + 0.9 - y
-    return up < 6.6 * clamp(1 - (x - rootX) / 7.5) ** 1.5 * (0.85 + 0.3 * noise(x / 2, 1, 71)) ? tone(DUNE, DUNE_N, 4.6 + (hash(X, Y, 70) - 0.5) - (x - rootX) * 0.2, X, Y) : -1
-  })
+  // Its root goes into the beach under a drift of sand, of whatever lies beside it.
+  const edge = Math.round(rootX * k), sandy = (c: number) => (c >= SAND && c < SAND + SAND_N) || (c >= DUNE && c < DUNE + DUNE_N)
+  for (let X = edge; X < (rootX + 8) * k; X++) {
+    const x = (X + 0.5) / k, foot = pierFoot(x)
+    const high = 6.6 * clamp(1 - (x - rootX) / 7.5) ** 1.5 * (0.85 + 0.3 * noise(x / 2, 1, 71))
+    for (let Y = Math.round((foot - high) * k); Y < Math.round((foot + 0.4) * k); Y++) {
+      const beside = px[Y * W + edge - 1 - Math.floor(hash(X, Y, 70) * 1.5 * k)]!
+      px[Y * W + X] = sandy(beside) ? beside : tone(DUNE, DUNE_N, 4.6 + (hash(X, Y, 70) - 0.5), X, Y)
+    }
+  }
 
   // The catwalk: an iron deck on a row of trestles, each with its brackets, and a
   // rail. The keepers used it when waves came over the pier.

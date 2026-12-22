@@ -220,14 +220,14 @@ export const makeReader = (chance: () => number = Math.random) => {
     // ---- two at once
     const { a, b } = desk.decks
     if (a && b && a.level > 0.22 && b.level > 0.22 && !a.held && !b.held && a.beat !== null && b.beat !== null && Math.abs(a.speed) > 0.7 && Math.abs(b.speed) > 0.7) {
-      // Half time over double time is in time.
+      // Half time over double time is in time, on whichever of the quick beats.
       let ratio = a.bpm / b.bpm, x = a.beat, y = b.beat
       if (ratio > 1.5) {
         ratio /= 2
-        x /= 2
+        y *= 2
       } else if (ratio < 0.67) {
         ratio *= 2
-        y /= 2
+        x *= 2
       }
       const apart = off(x - y), drift = Math.abs(ratio - 1)
       const inTime = apart < 0.13 && drift < 0.012
@@ -244,7 +244,7 @@ export const makeReader = (chance: () => number = Math.random) => {
         over = 0 // it has to be clean from here
         if (loud && (apart > 0.2 || drift > 0.03)) bad = Math.min(11, bad + beats)
       }
-      if (inTime && !blended && over > 7 && moved > 0.22) {
+      if (inTime && !blended && over > 7 && moved > 0.15) {
         blended = true
         say("clean blend")
         ask("conga", 16)

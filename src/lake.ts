@@ -613,7 +613,7 @@ const bind = (root: HTMLElement): (() => void) => {
     }
 
     if (crew) {
-      crew.step(desk(), dt, moored())
+      crew.step(desk(), dt, moored(), !boatSeen)
       if (saidText) {
         const text = crew.said || (crew.crowd.scene ? "" : "listening")
         const line = `${text}${text ? ", " : ""}hype ${Math.min(100, Math.round(crew.hype * 100))}%`
@@ -680,7 +680,7 @@ const bind = (root: HTMLElement): (() => void) => {
   }
   // On a phone the decks and the lake don't share a screen. Mixing down there still
   // counts: nothing is drawn, but the boat hears it.
-  let ears = 0, heardAt = 0
+  let ears = 0, heardAt = 0, boatSeen = true
   const overhear = () => {
     const at = performance.now(), dt = Math.min(0.2, (at - heardAt) / 1000)
     heardAt = at
@@ -787,13 +787,20 @@ const bind = (root: HTMLElement): (() => void) => {
     { rootMargin: "100% 0px" }
   )
   early.observe(root)
+  // Down at the decks a big screen can still show the foot of the lake. The boat is
+  // what counts, across the middle of it.
   const io = new IntersectionObserver((entries) => {
-    onScreen = entries.at(-1)?.isIntersecting ?? onScreen
+    const e = entries.at(-1)
+    onScreen = e?.isIntersecting ?? onScreen
+    if (e) {
+      const { top, height } = e.boundingClientRect, view = e.rootBounds?.height ?? innerHeight
+      boatSeen = onScreen && top + height * 0.47 > 0 && top + height * 0.42 < view
+    }
     onScreen ? start() : stop()
     clearInterval(ears)
     heardAt = performance.now()
     ears = onScreen ? 0 : window.setInterval(overhear, 50)
-  })
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] })
   io.observe(root)
 
   return () => {
