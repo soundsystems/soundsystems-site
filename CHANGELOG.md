@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.69 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->
+
+### waveform scratching
+
+- drag either mixer waveform to scratch like you would on the disc. drag left to move forward or right to rewind. the other deck keeps playing.
+- release to play from where you landed. with **slip** on, the track picks up where it would have been without the scratch.
+
 ## 0.15.68 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
 

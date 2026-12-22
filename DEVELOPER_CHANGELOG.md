@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.69 - 2026-12-21
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:55:23+00:00" -->
+
+- Route waveform drags through the same signed platter frames and audio worklet as disc scratches. Settle the selected deck’s rate and landing atomically on release. Preserve Slip, keyboard seeking and the other deck; cancel the outgoing scratch before an Instant Double or same-track sync. Defer automatic advance while scratching at the tail.
+
 ## 0.15.68 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
 
