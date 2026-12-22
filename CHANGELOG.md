@@ -10,7 +10,7 @@
 - they follow your effects too. **reverb** opens the black hole into a nebula with two glowing rings, and its tail rings on after the music stops. filters draw their curve, **flanger** splits the waveform in two, **roll** holds it, and **trans** dims the rack in time.
 - a **party boat** cruises past with a crowd on two decks, a dj up top and the chicago flag flying. they stand around with drinks until you press play, then dance on the beat under lights in your track's cover colors. on the drop, hats go up and confetti comes down.
 - a yacht, a sailboat and a jet ski go by now and then too. by day, people sunbathe on the yacht.
-- it's drawn with nine times the pixels: zoom in on the dune grass, the windows of the towers or the people on deck. phones and computers that can't keep up get a simpler version of the same picture.
+- it's drawn with nine times the pixels, or sixteen on retina screens: zoom in on the dune grass, the windows of the towers or the people on deck. phones and computers that can't keep up get a simpler version of the same picture.
 - tap **lake effect** to change the time of day.
 
 ### home

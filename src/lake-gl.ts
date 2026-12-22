@@ -104,6 +104,7 @@ export type Lens = {
   draw: (f: Frame) => void
   free: () => void
   readonly most: number // finest step it keeps up at
+  readonly evens: boolean // can show a step that isn't a whole number of screen pixels
   readonly k: number // of the picture that is loaded, 0 for none
   readonly cols: number
   readonly cell: number
@@ -248,5 +249,5 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     gl.deleteFramebuffer(frame)
     gl.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  return { load, draw, free, most: 99, get k() { return k }, get cols() { return cols }, get cell() { return cell } }
+  return { load, draw, free, most: 99, evens: true, get k() { return k }, get cols() { return cols }, get cell() { return cell } }
 }

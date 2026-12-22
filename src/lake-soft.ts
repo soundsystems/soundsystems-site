@@ -120,5 +120,5 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     ctx.putImageData(image, 0, 0)
   }
 
-  return { load, draw, free: () => void (picture = image = null), most: 3, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
+  return { load, draw, free: () => void (picture = image = null), most: 3, evens: false, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
 }

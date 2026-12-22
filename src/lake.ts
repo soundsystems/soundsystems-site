@@ -3,6 +3,7 @@ import { BAND_NAMES, bands, onsetNew, onsetStep, RELEASES, type Band, type Onset
 import { crossfadeWordmark, deckMotion } from "./color-cycle-motion.ts"
 import { onDeckMove } from "./deck-moves.ts"
 import { onPlatterWork, isWorked, platterOmega } from "./cd-drag.ts"
+import { DETAIL, fit } from "./lake-detail.ts"
 import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
@@ -53,11 +54,8 @@ const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
 let art: typeof import("./lake-scene.ts") | null = null
 let glass: typeof import("./lake-screens.ts") | null = null
 let pick: Choice = "now"
-// How fine the picture is: fine pixels to a picture pixel, each way. 3 is nine
-// times the pixels, 4 is sixteen.
-const DETAIL = 3
-const SLOW = { fps: 15, seconds: 2, times: 3 } // three slow stretches in a row and the plain picture comes back
-let slow = false
+const SLOW = { fps: 15, seconds: 2, times: 3 } // three slow stretches in a row and it goes one step plainer
+let limit = Infinity // what this device has been found to keep up with
 
 // The mixer's effects, once its module is there (the player loads it too).
 let dj: typeof import("./dj.ts") | null = null
@@ -155,17 +153,6 @@ const bind = (root: HTMLElement): (() => void) => {
   let wantedK = 1 // fine pixels to a picture pixel, each way, on this screen
   let failed = false
   const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow)
-  const fit = () => {
-    if (slow || failed) return 1
-    const most = lens?.most ?? Infinity
-    // As many as the screen has, when that is about it.
-    if (cellNow <= DETAIL + 1 && cellNow <= most) return cellNow
-    // The GPU evens out a size that isn't a whole number of screen pixels.
-    if (DETAIL <= most && (most > DETAIL + 1 || cellNow % DETAIL === 0)) return DETAIL
-    let k = Math.min(DETAIL, most)
-    while (cellNow % k) k--
-    return k
-  }
   const plain = () => {
     wantedK = 1
     root.removeAttribute("data-lake-fine")
@@ -173,7 +160,7 @@ const bind = (root: HTMLElement): (() => void) => {
   }
   const refine = () => {
     if (!scene || !fineCanvas) return
-    wantedK = fit()
+    wantedK = failed ? 1 : fit(cellNow, window.devicePixelRatio || 1, { most: lens?.most ?? Infinity, evens: lens?.evens ?? true, limit })
     root.toggleAttribute("data-lake-fine", fineOn())
     if (wantedK < 2 || fineOn()) return
     if (!lens) {
@@ -209,7 +196,8 @@ const bind = (root: HTMLElement): (() => void) => {
     }
     worker.postMessage({ id, cols: scene.w, k: wantedK, screens: scene.screens })
   }
-  // A device that can't keep up goes back to the plain picture, and stays there.
+  // A device that can't keep up gets nine times the pixels in place of sixteen,
+  // then the plain picture, and stays there.
   const pace = { from: 0, last: 0, frames: 0, late: 0 }
   const keepUp = (at: number) => {
     if (!pace.frames || at - pace.last > 500) {
@@ -223,8 +211,10 @@ const bind = (root: HTMLElement): (() => void) => {
     pace.late = (pace.frames - 1) / seconds < SLOW.fps ? pace.late + 1 : 0
     pace.frames = 0
     if (pace.late < SLOW.times) return
-    slow = true
-    plain()
+    pace.late = 0
+    limit = wantedK > DETAIL ? DETAIL : 1
+    refine()
+    if (hour) draw()
   }
   // Phones take the GPU back from pages in the background.
   const onLost = (e: Event) => {
