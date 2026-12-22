@@ -18,14 +18,14 @@ const cmsEntry = {
   changes: ["Already released."],
 }
 
-const lint = (t, { markdown = clean, cms = cmsEntry, version = "1.2.3", args = [], env = {} } = {}) => {
+const lint = (t, { markdown = clean, cms = cmsEntry, history = [], version = "1.2.3", args = [], env = {} } = {}) => {
   const cwd = mkdtempSync(join(tmpdir(), "sndsys-release-lint-"))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   writeFileSync(join(cwd, "CHANGELOG.md"), markdown)
   writeFileSync(join(cwd, "CMS_CHANGELOG.json"), JSON.stringify({
     schemaVersion: 1,
     title: "Operator history",
-    entries: [cms],
+    entries: [cms, ...history],
   }))
   writeFileSync(join(cwd, "package.json"), JSON.stringify({ version }))
   return spawnSync(process.execPath, [cmd, ...args], {
@@ -85,4 +85,23 @@ test("malformed latest CMS note fails even if its declared version and date matc
   const result = lint(t, { cms: { ...cmsEntry, changes: [" "] } })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /needs a valid newest release/)
+})
+
+test("a malformed older CMS row would break the operator page and blocks release", (t) => {
+  const result = lint(t, {
+    history: [{ ...cmsEntry, version: "1.2.2", date: "2026-12-20", title: null }],
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /entries\[1\] is malformed/)
+})
+
+test("an out-of-order higher release fails even when the newest-looking headers agree", (t) => {
+  const publicRelease = lint(t, { markdown: clean + "\n## 9.0.0 - 2026-12-21\n- Hidden below.\n" })
+  const cmsRelease = lint(t, {
+    history: [{ ...cmsEntry, id: "higher-release", version: "9.0.0" }],
+  })
+  assert.equal(publicRelease.status, 1)
+  assert.match(publicRelease.stderr, /newer release below/)
+  assert.equal(cmsRelease.status, 1)
+  assert.match(cmsRelease.stderr, /newer release than/)
 })

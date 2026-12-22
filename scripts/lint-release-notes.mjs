@@ -13,6 +13,13 @@ const EMPTY_NOTE = /^(?:none|none yet|nothing yet|no changes|no changes yet)[.!]
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
 
 const hasText = (value) => typeof value === "string" && value.trim().length > 0
+// Compare the numeric components, not lexical order ("0.15.9" < "0.15.10").
+const newerVersion = (version, previous) => {
+  const left = version.split(".").map(BigInt)
+  const right = previous.split(".").map(BigInt)
+  const index = left.findIndex((component, i) => component !== right[i])
+  return index >= 0 && left[index] > right[index]
+}
 const validDate = (date) => {
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
   const day = new Date(date + "T00:00:00Z")
@@ -20,6 +27,15 @@ const validDate = (date) => {
 }
 const isPlaceholder = (line) =>
   !line || GROUP.test(line) || EMPTY_NOTE.test(RELEASE_BULLET.exec(line)?.[1] ?? line)
+
+// The authenticated operator route rejects a malformed row anywhere in the
+// file. Keep this at least as strict as readCmsChangelog in api/admin.ts.
+const validCmsEntry = (entry) =>
+  hasText(entry?.id) && validDate(entry.date) &&
+  (entry.kind === "release" || entry.kind === "backfill") &&
+  hasText(entry.title) && hasText(entry.summary) &&
+  Array.isArray(entry.changes) && entry.changes.every(hasText) &&
+  (entry.version === undefined || (typeof entry.version === "string" && VERSION.test(entry.version)))
 
 const check = () => {
   const errors = []
@@ -56,6 +72,11 @@ const check = () => {
     if (new Set(versions).size !== versions.length) {
       errors.push("CHANGELOG.md has duplicate release versions.")
     }
+    if (releases.slice(1).some((release) =>
+      release.date > latest.date || newerVersion(release.version, latest.version)
+    )) {
+      errors.push("CHANGELOG.md lists a newer release below the first dated release.")
+    }
     const headingIndex = headings.findIndex(({ line }) => RELEASE_HEADING.test(line))
     for (const line of lines.slice(headings[headingIndex].index + 1, headings[headingIndex + 1]?.index)) {
       if (line && !GROUP.test(line) && !RELEASE_BULLET.test(line)) {
@@ -68,20 +89,29 @@ const check = () => {
     errors.push(`package.json version (${version}) must match the newest public release (${latest?.version ?? "missing"}).`)
   }
 
-  const cmsReleases = Array.isArray(cms?.entries)
-    ? cms.entries.filter((entry) => entry?.kind === "release")
-    : []
-  const cmsLatest = cmsReleases[0]
-  if (
-    cms?.schemaVersion !== 1 || !hasText(cms.title) || !cmsLatest ||
-    !hasText(cmsLatest.id) || !hasText(cmsLatest.title) || !hasText(cmsLatest.summary) ||
-    !Array.isArray(cmsLatest.changes) || !cmsLatest.changes.length ||
-    !cmsLatest.changes.every(hasText) || !validDate(cmsLatest.date) ||
-    typeof cmsLatest.version !== "string" || !VERSION.test(cmsLatest.version)
-  ) {
-    errors.push("CMS_CHANGELOG.json needs a valid newest release with a version, date, title, summary and changes.")
-  } else if (cmsLatest.version !== latest?.version || cmsLatest.date !== latest.date) {
-    errors.push(`CMS release ${cmsLatest.version} (${cmsLatest.date}) must match the newest public release version and date.`)
+  if (cms?.schemaVersion !== 1 || !hasText(cms.title) || !Array.isArray(cms.entries)) {
+    errors.push("CMS_CHANGELOG.json needs a valid schema version, title and entries.")
+  } else {
+    for (const [index, entry] of cms.entries.entries()) {
+      if (!validCmsEntry(entry)) {
+        errors.push(`CMS_CHANGELOG.json entries[${index}] is malformed.`)
+      }
+    }
+    const cmsReleases = cms.entries.filter((entry) => entry?.kind === "release")
+    const cmsLatest = cmsReleases[0]
+    if (!cmsLatest || !validCmsEntry(cmsLatest) || !cmsLatest.version || !cmsLatest.changes.length) {
+      errors.push("CMS_CHANGELOG.json needs a valid newest release with a version, date, title, summary and changes.")
+    } else {
+      if (cmsLatest.version !== latest?.version || cmsLatest.date !== latest.date) {
+        errors.push(`CMS release ${cmsLatest.version} (${cmsLatest.date}) must match the newest public release version and date.`)
+      }
+      if (cmsReleases.slice(1).some((entry) =>
+        validCmsEntry(entry) && (entry.date > cmsLatest.date ||
+          (entry.version !== undefined && newerVersion(entry.version, cmsLatest.version)))
+      )) {
+        errors.push("CMS_CHANGELOG.json lists a newer release than its first release.")
+      }
+    }
   }
   return errors
 }
