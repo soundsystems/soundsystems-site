@@ -8,6 +8,7 @@
 // block (type, dry/wet, step, filter position, on/off); pitch link, the 33/66
 // range and sync; and the crossfader along the bottom.
 
+import { syncCoverTint } from "./color-cycle-art.ts"
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
@@ -512,8 +513,10 @@ const sync = (force = false) => {
       }
       const chip = root.querySelector<HTMLElement>(`.dj-chip[data-deck="${d}"]`)
       if (chip) {
-        chip.classList.toggle("is-target", target === d)
-        chip.setAttribute("aria-pressed", target === d ? "true" : "false")
+        const selected = target === d
+        chip.classList.toggle("is-target", selected)
+        chip.setAttribute("aria-pressed", selected ? "true" : "false")
+        syncCoverTint(chip, selected ? currentTrack(d)?.art ?? "" : "", "data-cover-tint")
       }
       const bpmEl = document.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
       if (bpmEl) {

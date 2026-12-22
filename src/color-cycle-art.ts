@@ -135,16 +135,18 @@ export const artTint = async (src: string) => (await artSample(src))?.tint ?? nu
 
 export const makeCoverTint = (sample = artTint) => {
   const pending = new WeakMap<HTMLElement, { src: string }>()
-  return (element: HTMLElement, src: string) => {
+  return (element: HTMLElement, src: string, marker?: string) => {
     if ((pending.get(element)?.src ?? "") === src) return
     const current = { src }
     pending.set(element, current)
     element.style.removeProperty("--album-tint")
+    if (marker) element.removeAttribute(marker)
     if (!src) return
     void sample(src).then((tint) => {
       // Even an A → B → A swap owns its own generation.
       if (pending.get(element) !== current || !element.isConnected || !tint) return
       element.style.setProperty("--album-tint", `rgb(${tint.join(" ")})`)
+      if (marker) element.setAttribute(marker, "")
     })
   }
 }

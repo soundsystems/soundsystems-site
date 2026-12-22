@@ -4,6 +4,8 @@
 
 ### Changes
 
+- the selected A/B button in the mixer picks up its own cover color. the other button and mixer controls stay neutral.
+
 - each platter reflects its own track’s cover color. the big disc fades back to its stock rainbow if the cover has no usable color.
 
 - in the playlist, the two loaded deck rows pick up their own album colors. the color is a soft, short wash behind the start of the title. up next and the deck badges stay neutral.
