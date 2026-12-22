@@ -7,6 +7,7 @@
 // page behind is inert.
 
 import type { Deck } from "./cd-drag.ts"
+import { syncCoverTint } from "./color-cycle-art.ts"
 import { getQueue, loadToDeck, moveNext, onPlayerChange, type Track } from "./player.ts"
 
 let dialog: HTMLDialogElement | null = null
@@ -51,15 +52,25 @@ const say = (msg: string) => {
   if (l) l.textContent = msg
 }
 
-const deckRow = (d: Deck, t: Track | null, state: string) => {
-  const row = el("li", "queue-deck")
-  row.appendChild(el("span", "queue-deck-tag font-mono", { "aria-hidden": "true" }, d))
-  const body = el("span", "queue-title", undefined, t?.title ?? "empty")
-  body.title = t?.title ?? ""
-  row.appendChild(body)
-  row.appendChild(el("span", "queue-state font-mono", undefined, t ? state : ""))
-  row.setAttribute("aria-label", `Deck ${d.toUpperCase()}: ${t ? `${t.title}, ${state}` : "empty"}`)
+const deckRow = (d: Deck) => {
+  const row = el("li", "queue-deck", { "data-deck": d })
+  row.append(
+    el("span", "queue-deck-tag font-mono", { "aria-hidden": "true" }, d),
+    el("span", "queue-title"),
+    el("span", "queue-state font-mono")
+  )
   return row
+}
+
+const syncDeckRow = (row: HTMLElement, d: Deck, t: Track | null, state: string) => {
+  const title = row.querySelector<HTMLElement>(".queue-title")!
+  const label = t?.title ?? "empty"
+  if (title.textContent !== label) title.textContent = label
+  title.title = t?.title ?? ""
+  const badge = row.querySelector<HTMLElement>(".queue-state")!
+  if (badge.textContent !== (t ? state : "")) badge.textContent = t ? state : ""
+  row.setAttribute("aria-label", `Deck ${d.toUpperCase()}: ${t ? `${t.title}, ${state}` : "empty"}`)
+  syncCoverTint(row, t?.art ?? "")
 }
 
 const loadButton = (t: Track, i: number, d: Deck) => {
@@ -95,7 +106,8 @@ const render = () => {
   const restore = focusAfter?.sel ?? selectorFor(document.activeElement)
   focusAfter = null
   const decks = dialog.querySelector<HTMLElement>(".queue-decks")!
-  decks.replaceChildren(deckRow("a", q.a, q.state.a), deckRow("b", q.b, q.state.b))
+  syncDeckRow(decks.children[0] as HTMLElement, "a", q.a, q.state.a)
+  syncDeckRow(decks.children[1] as HTMLElement, "b", q.b, q.state.b)
   const list = dialog.querySelector<HTMLOListElement>(".queue-list")!
   const keep = list.scrollTop
   list.replaceChildren()
@@ -281,6 +293,7 @@ const wire = (dlg: HTMLDialogElement) => {
   })
   dlg.addEventListener("close", () => {
     endDrag(false)
+    if (!dlg.open) dlg.querySelectorAll<HTMLElement>(".queue-deck").forEach((row) => syncCoverTint(row, ""))
     document.documentElement.classList.remove("queue-open")
     if (opener?.isConnected) opener.focus({ preventScroll: true })
     opener = null
@@ -300,6 +313,7 @@ const build = () => {
   head.appendChild(close)
   panel.appendChild(head)
   const decks = el("ol", "queue-decks", { "aria-label": "On the decks" })
+  decks.append(deckRow("a"), deckRow("b"))
   panel.appendChild(decks)
   panel.appendChild(el("h3", "queue-sub font-mono", undefined, "up next"))
   panel.appendChild(el("p", "queue-empty font-mono", undefined, "nothing else queued"))

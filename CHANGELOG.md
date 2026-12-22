@@ -4,6 +4,8 @@
 
 ### Changes
 
+- in the playlist, the two loaded deck rows pick up their own album colors. up next stays neutral.
+
 - the floating player and each deck’s track strip pick up a soft tint from the cover art. the floating player follows the track it shows; the deck strips keep their own colors.
 
 - the **sound systems** wordmark comes alive with the music. slide the crossfader left for deck A across both words, right for deck B, or anywhere in between to blend them. kicks light the letters from the bottom, snares light their middle, and hi-hats sparkle along the tops. when neither deck is playing it stays plain.

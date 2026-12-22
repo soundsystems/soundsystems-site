@@ -4280,3 +4280,13 @@ button.dj-track-btn:not(.is-skel) {
   button.cd-track-btn:not(.is-skel),
   button.dj-track-btn:not(.is-skel) { transition: none; }
 }
+
+/* Only the two live deck cards, never an up-next or action button. */
+.queue-deck {
+  background-image: radial-gradient(ellipse 75% 135% at 25px 50%,
+    color-mix(in srgb, var(--album-tint) 38%, transparent), transparent 96%);
+  transition: --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-deck { transition: none; }
+}

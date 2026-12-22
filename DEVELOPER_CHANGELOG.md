@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the playlist’s loaded A/B rows mounted across state redraws and reuse the shared album sample for their background only. Clear pending tint on dialog close. Up-next rows, deck badges and queue controls keep their existing styling.
+
 - Share one cached cover sample between the wordmark and all three album-tint surfaces. Tint only the full mini player and each ready deck title strip; generation checks ignore stale cover reads, and reduced motion removes the tint transition.
 
 - Color-cycling wordmark on the home page. `src/color-cycle-word.ts` holds "sound systems" as the dot grid read out of Geist Pixel Grid (30 unit dots on a 38 unit pitch, 177 x 23 dots) and animates it only by rotating one 48-step palette range with fractional blending (a saturated ramp with a white-hot band). Seven ramps: neon, sunset, ice, syst, earth, rain, rust, plus the track art. No DOM, so frames render in Node. `src/color-cycle.ts` scales the grid to device pixels from the h1's font size (dots and gaps rounded per dot; below 5 device pixels a dot it draws at a whole multiple and scales down smoothly), lays the canvas over the text at the font's grid origin (0.004em, 0.137em with line-height 1) and hides the glyphs with `[data-cc-ready]`, which the view never sets. The h1 text stays for screen readers and no-JS.
