@@ -125,10 +125,21 @@ const wake = (g: Pen, f: Frame, x: number, long: number, seed: number, high = 0.
 
 // ------------------------------------------------------------------- people
 
-type Person = { i: number; x: number; y: number; size?: number; dj?: boolean }
+// A straw hat with a band: on somebody's head, or on its way up.
+const sunhat = (g: Pen, x: number, y: number, turn: number, straw: string, band: string) => {
+  g.save()
+  g.translate(x, y)
+  g.rotate(turn)
+  shape(g, straw, (p) => p.ellipse(0, 0, 1.75, 0.42, 0, 0, TAU))
+  shape(g, straw, (p) => p.arc(0, -0.05, 0.92, Math.PI, TAU))
+  box(g, -0.92, -0.34, 1.84, 0.28, band)
+  g.restore()
+}
+
+type Person = { i: number; x: number; y: number; size?: number; dj?: boolean; hat?: boolean; bottle?: boolean }
 // One of the crowd. Everyone has their own look, step and place in the bar, and
 // gives in to the music at their own moment.
-const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, y, size = 1, dj = false }: Person) => {
+const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, y, size = 1, dj = false, hat = false, bottle = false }: Person) => {
   const h = (n: number) => hash(i, n, 240)
   const into = smooth(clamp((on - 0.15 - 0.5 * h(1)) / 0.3))
   const beat = f.sway + (h(2) > 0.7 ? 0.5 : 0) // some take the off beat
@@ -138,12 +149,19 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
   const idle = (1 - into) * Math.sin(f.drift * (0.5 + 0.4 * h(4)) + i) // weight from foot to foot
   const tint = hue(i + Math.floor(f.sway))
   const seen = (v: RGB) => css(mix(of(v), mix(v, tint, 0.24 * on), night * (0.74 + 0.24 * on * pulse)))
-  const top = seen(TOPS[Math.floor(h(5) * TOPS.length)]!)
+  const woman = !dj && i % 2 === 0
+  const cloth = TOPS[Math.floor(h(5) * TOPS.length)]!
+  const top = seen(cloth)
   const skin = seen(SKIN[Math.floor(h(6) * SKIN.length)]!)
   const legs = seen(JEANS[Math.floor(h(7) * JEANS.length)]!)
-  const hair = seen(([[38, 28, 32], [66, 40, 30], [214, 170, 96], [120, 52, 34]] as RGB[])[Math.floor(h(8) * 4)]!)
-  const long = h(9) > 0.5, dress = long && h(10) > 0.45
-  const tall = (0.92 + 0.16 * h(11)) * size
+  const hair = seen(([[34, 26, 34], [84, 50, 34], [226, 182, 104], [150, 62, 40], [44, 32, 30]] as RGB[])[Math.floor(h(8) * 5)]!)
+  // Hers is long, in a tail, up in a bun, a bob or a round afro.
+  const cut = woman ? (["long", "tail", "long", "bun", "bob", "afro"] as const)[Math.floor(h(9) * 6)]! : "short"
+  // A bikini, a sundress, a skirt and top, or a swimsuit under shorts. Some of
+  // the men are in swim trunks.
+  const wear = woman ? (h(10) < 0.4 ? "bikini" : h(10) < 0.7 ? "dress" : h(10) < 0.86 ? "skirt" : "swim") : !dj && h(10) > 0.66 ? "trunks" : "shirt"
+  const bareLegs = woman || wear === "trunks" || h(18) > 0.62
+  const tall = (0.97 + 0.1 * h(11)) * size
 
   g.save()
   g.translate(x, y)
@@ -152,37 +170,90 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
   const hipX = into * swing * 0.62 + idle * 0.22
   const hipY = -(3.5 - into * dip * 0.55) - lift
   const lean = into * swing * (h(12) > 0.5 ? 0.5 : -0.35)
-  const neckX = hipX * 0.55 + lean, neckY = hipY - 2.75
+  const neckX = hipX * 0.55 + lean, neckY = hipY - (woman ? 2.6 : 2.75)
+  const broad = woman ? 0.76 : 1
   // Legs, knees out as they dip.
   for (const s of [-1, 1]) {
     const footX = s * 0.72 + (into > 0.5 && h(13) > 0.5 ? s * swing * 0.35 : 0)
     const knee = 0.25 + into * dip * 0.55
-    limb(g, 0.82, dress ? skin : legs, hipX + s * 0.38, hipY, (hipX + footX) / 2 + s * knee, hipY / 2 - lift / 2, footX, -0.35 - lift)
-    limb(g, 0.6, css(of([40, 36, 48])), footX, -0.3 - lift, footX + 0.45, -0.3 - lift)
+    limb(g, woman ? 0.62 : 0.8, bareLegs ? skin : legs, hipX + s * 0.38, hipY, (hipX + footX) / 2 + s * knee, hipY / 2 - lift / 2, footX, -0.35 - lift)
+    if (woman && h(19) > 0.4) {
+      // Heels.
+      limb(g, 0.34, top, footX - 0.12, -0.5 - lift, footX + 0.5, -0.16 - lift)
+      limb(g, 0.16, top, footX - 0.14, -0.5 - lift, footX - 0.18, -0.06 - lift)
+    } else limb(g, 0.6, bareLegs ? css(of([236, 232, 226])) : css(of([40, 36, 48])), footX, -0.3 - lift, footX + 0.45, -0.3 - lift)
   }
-  if (long) {
-    // Hair behind, a little late.
-    const lag = into * Math.sin(Math.PI * beat - 0.9) * 0.6
-    limb(g, 1.25, hair, neckX, neckY - 1.05, neckX - lag * 0.6, neckY + 0.2, neckX - lag, neckY + 1.1)
-  }
-  // Top, or a dress that swings.
-  shape(g, top, (p) => {
-    p.moveTo(neckX - 0.95, neckY + 0.1)
-    p.lineTo(neckX + 0.95, neckY + 0.1)
-    if (dress) {
-      p.lineTo(hipX + 0.7, hipY - 0.4)
-      p.lineTo(hipX * 0.6 + 1.5 - swing * into * 0.4, hipY + 1.5)
-      p.lineTo(hipX * 0.6 - 1.5 - swing * into * 0.4, hipY + 1.5)
-      p.lineTo(hipX - 0.7, hipY - 0.4)
-    } else {
+  // Hair behind, a little late.
+  const lag = into * Math.sin(Math.PI * beat - 0.9) * 0.7
+  if (cut === "long") {
+    limb(g, 1.7, hair, neckX, neckY - 1.1, neckX - lag * 0.6, neckY + 0.2)
+    limb(g, 1.35, hair, neckX - lag * 0.6, neckY + 0.2, neckX - lag * 1.2, neckY + 1.5)
+  } else if (cut === "tail") limb(g, 0.72, hair, neckX - 0.7, neckY - 1.7, neckX - 1.35 - lag * 0.6, neckY - 1.1, neckX - 1.25 - lag * 1.4, neckY + 0.7)
+  else if (cut === "bob") limb(g, 2.05, hair, neckX, neckY - 1.1, neckX - lag * 0.2, neckY - 0.55)
+  else if (cut === "afro") dot(g, neckX, neckY - 1.55, 1.62, hair)
+  // What they have on. Skirts swing a little behind the hips.
+  const flare = swing * into * 0.45
+  const waistX = lerp(neckX, hipX, 0.62), waistY = lerp(neckY, hipY, 0.6)
+  const bodice = (c: string, from: number, to: number) =>
+    shape(g, c, (p) => {
+      p.moveTo(neckX - 0.78 * (1 - from * 0.2), lerp(neckY, waistY, from) + 0.1)
+      p.lineTo(neckX + 0.78 * (1 - from * 0.2), lerp(neckY, waistY, from) + 0.1)
+      if (to > 1) {
+        p.lineTo(waistX + 0.56, waistY)
+        p.lineTo(hipX + 0.86, hipY + 0.3)
+        p.lineTo(hipX - 0.86, hipY + 0.3)
+      } else p.lineTo(waistX + 0.6, lerp(neckY, waistY, to))
+      p.lineTo(waistX - (to > 1 ? 0.56 : 0.6), to > 1 ? waistY : lerp(neckY, waistY, to))
+    })
+  const skirt = (c: string, wide: number, deep: number) =>
+    shape(g, c, (p) => {
+      p.moveTo(waistX - 0.58, waistY)
+      p.lineTo(waistX + 0.58, waistY)
+      p.quadraticCurveTo(hipX + 0.95, hipY - 0.2, hipX * 0.7 + wide - flare, hipY + deep)
+      p.quadraticCurveTo(hipX * 0.7 - flare, hipY + deep + 0.3, hipX * 0.7 - wide - flare, hipY + deep)
+      p.quadraticCurveTo(hipX - 0.95, hipY - 0.2, waistX - 0.58, waistY)
+    })
+  if (wear === "shirt" || wear === "trunks") {
+    shape(g, wear === "trunks" ? skin : top, (p) => {
+      p.moveTo(neckX - 0.98, neckY + 0.1)
+      p.lineTo(neckX + 0.98, neckY + 0.1)
       p.lineTo(hipX + 0.8, hipY + 0.35)
       p.lineTo(hipX - 0.8, hipY + 0.35)
+    })
+    if (bareLegs) for (const s of [-1, 1]) limb(g, 0.95, wear === "trunks" ? top : legs, hipX + s * 0.4, hipY + 0.2, hipX * 0.8 + s * 0.6, hipY + 1.35)
+  } else {
+    bodice(skin, 0, 2)
+    if (wear === "dress") {
+      bodice(top, 0.16, 2)
+      skirt(top, 1.6, 1.75)
+      g.strokeStyle = top
+      for (const s of [-1, 1]) limb(g, 0.18, top, neckX + s * 0.42, neckY, neckX + s * 0.5, neckY + 0.5)
+    } else if (wear === "skirt") {
+      bodice(top, 0.12, 0.92)
+      skirt(legs, 1.35, 1.15)
+    } else if (wear === "bikini") {
+      bodice(top, 0.2, 0.62)
+      for (const s of [-1, 1]) limb(g, 0.18, top, neckX + s * 0.4, neckY, neckX + s * 0.48, neckY + 0.6)
+      shape(g, top, (p) => {
+        p.moveTo(hipX - 0.82, hipY - 0.45)
+        p.lineTo(hipX + 0.82, hipY - 0.45)
+        p.lineTo(hipX + 0.84, hipY + 0.2)
+        p.lineTo(hipX, hipY + 0.62)
+        p.lineTo(hipX - 0.84, hipY + 0.2)
+      })
+    } else {
+      // A one-piece, with shorts over it.
+      bodice(top, 0.2, 2)
+      for (const s of [-1, 1]) {
+        limb(g, 0.18, top, neckX + s * 0.42, neckY, neckX + s * 0.5, neckY + 0.6)
+        limb(g, 0.9, legs, hipX + s * 0.36, hipY + 0.15, hipX * 0.85 + s * 0.52, hipY + 0.75)
+      }
     }
-  })
+  }
   // Arms: up in the air, pumping in turn, or low and loose. Or round a drink.
   const style = dj ? 0 : Math.floor(h(14) * 3.4)
   for (const s of [-1, 1]) {
-    const shX = neckX + s * 0.98, shY = neckY + 0.4
+    const shX = neckX + s * 0.98 * broad, shY = neckY + 0.4
     const wave = Math.sin(Math.PI * beat + s * 0.7 + h(15) * 2)
     let el: [number, number], hand: [number, number]
     if (style === 0) {
@@ -199,27 +270,38 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
       el = s > 0 ? [0.9, 1] : [1, -0.8]
       hand = s > 0 ? [1.35, 0.25] : [1.2 + wave * 0.5, -2.6]
     }
-    const drink = !dj && s > 0 && (h(16) > 0.45 || style === 3)
+    const drink = !dj && !bottle && s > 0 && (h(16) > 0.45 || style === 3)
     const restEl: [number, number] = drink ? [0.7, 1.15] : [0.45, 1.3], rest: [number, number] = drink ? [1.45, 0.65] : [0.35 + 0.1 * idle, 2.5]
     if (dj && into < 0.5) rest[1] = 1.6
     const mixTo = (a: [number, number], b: [number, number]) => [shX + s * lerp(a[0], b[0], into), shY + lerp(a[1], b[1], into)] as const
     const [ex, ey] = mixTo(restEl, el), [hx, hy] = mixTo(rest, hand)
-    limb(g, 0.62, top, shX, shY, lerp(shX, ex, 0.6), lerp(shY, ey, 0.6))
-    limb(g, 0.5, skin, lerp(shX, ex, 0.6), lerp(shY, ey, 0.6), ex, ey, hx, hy)
+    limb(g, woman ? 0.44 : 0.62, woman || wear === "trunks" ? skin : top, shX, shY, lerp(shX, ex, 0.6), lerp(shY, ey, 0.6))
+    limb(g, woman ? 0.42 : 0.5, skin, lerp(shX, ex, 0.6), lerp(shY, ey, 0.6), ex, ey, hx, hy)
     if (drink && (into < 0.6 || style === 3)) {
       const c = hue(i + 2)
       box(g, hx - 0.32, hy - 0.95, 0.64, 0.95, css(mix(of([240, 240, 250]), WHITE, night * 0.5), 0.55))
       box(g, hx - 0.26, hy - 0.62, 0.52, 0.58, css(mix(of([255, 170, 70]), c, night * 0.6)))
     }
   }
+  // The champagne, held high: shaken up first, then it goes.
+  if (bottle && into > 0.5) {
+    const hx = neckX + 0.9, hy = neckY - 2.9
+    limb(g, 0.42, skin, neckX + 0.7, neckY + 0.4, neckX + 1.2, neckY - 1, hx, hy)
+    limb(g, 0.62, css(mix(of([40, 92, 60]), tint, night * 0.3)), hx - 0.2, hy + 0.3, hx + 0.35, hy - 0.9)
+    limb(g, 0.3, css(mix(of([230, 190, 90]), WHITE, 0.2)), hx + 0.4, hy - 1, hx + 0.62, hy - 1.5)
+  }
   // Head, nodding.
   const headY = neckY - 1.15 + into * dip * 0.22
   limb(g, 0.55, skin, neckX, neckY + 0.1, neckX, headY)
-  dot(g, neckX, headY, 0.92, skin)
+  dot(g, neckX, headY, woman ? 0.86 : 0.92, skin)
+  const low = cut === "short" ? 1.02 : 0.9
   shape(g, hair, (p) => {
-    p.arc(neckX, headY - 0.1, 1, Math.PI * (long ? 0.92 : 1.02), Math.PI * (long ? 2.08 : 1.98))
+    p.arc(neckX, headY - 0.1, woman ? 0.98 : 1, Math.PI * low, Math.PI * (3 - low))
     p.quadraticCurveTo(neckX + 0.2, headY - 0.55, neckX - 0.98, headY - 0.05)
   })
+  if (cut === "bun") dot(g, neckX - 0.25, headY - 1.35, 0.58, hair)
+  if (cut === "long" || cut === "bob") for (const s of [-1, 1]) limb(g, 0.36, hair, neckX + s * 0.86, headY - 0.3, neckX + s * 0.9 - lag * 0.3, headY + (cut === "bob" ? 0.7 : 1.3))
+  if (hat) sunhat(g, neckX, headY - 0.62, 0, seen([240, 214, 150]), top)
   if (dj) {
     limb(g, 0.24, css(of([40, 40, 52])), neckX - 0.95, headY - 0.1, neckX - 0.6, headY - 1.05, neckX + 0.6, headY - 1.05, neckX + 0.95, headY - 0.1)
     for (const s of [-1, 1]) dot(g, neckX + s * 0.95, headY, 0.36, css(mix(of([60, 60, 80]), hue(1), on * night)))
@@ -228,6 +310,46 @@ const person = (g: Pen, f: Frame, { of, night, on, hue, pulse }: Light, { i, x, 
 }
 
 // -------------------------------------------------------------- party boat
+
+const guest = (i: number) => -28.5 + i * 6.1 + (hash(i, 4, 244) - 0.5) * 1.6 // at the rail of the top deck
+const HATS = [0, 3, 6], POURS = 5
+const TOSS = 3.4 // beats a hat is in the air
+// Beats since the last drop. One comes every 16.
+const since = (f: Frame) => (f.aurora < 0.6 ? 99 : loop(f.sway, 16))
+
+// On the drop: hats go up, confetti comes down, and somebody opens champagne.
+const drop = (g: Pen, f: Frame, { of, night, hue }: Light) => {
+  const t = since(f)
+  if (t > 9) return
+  const lit = (v: RGB) => mix(of(v), v, night * 0.85)
+  if (t < TOSS) {
+    for (const i of HATS) {
+      const u = t / TOSS, wild = hash(i, 1, 260)
+      sunhat(g, guest(i) + Math.sin(Math.PI * u) * (wild - 0.5) * 5, -25.2 - 4 * (9 + 5 * wild) * u * (1 - u), Math.sin(u * TAU + i) * 0.75, css(lit([240, 214, 150])), css(hue(i)))
+    }
+  }
+  // Two cannons by the booth. Paper flutters, so it shows and hides its face.
+  for (let i = 0; i < 150; i++) {
+    const a = hash(i, 2, 260), b = hash(i, 3, 260), c = hash(i, 4, 260)
+    const age = t - c * 0.5
+    if (age < 0) continue
+    const side = i & 1 ? 1 : -1
+    const out = 1 - Math.exp(-age * 1.6), fall = Math.max(0, age - 0.7)
+    const x = (side > 0 ? 12 : -30) - side * out * (6 + 24 * a) + Math.sin(age * 2.4 + i) * 0.9
+    const y = -23 - out * (6 + 14 * b) + fall * fall * (0.42 + 0.25 * c)
+    if (y > -5) continue
+    const face = Math.abs(Math.sin(age * (5 + 4 * a) + i))
+    box(g, x, y, 0.75, 0.2 + 0.55 * face, css(lit(LAMPS[i % LAMPS.length]!), clamp((9 - t) / 2)))
+  }
+  if (t < 5) {
+    const x = guest(POURS) + 1.5, y = -28.2
+    for (let i = 0; i < 90; i++) {
+      const age = loop(f.drift * 1.7 + hash(i, 5, 260), 1), a = hash(i, 6, 260)
+      const push = clamp(1.2 - t / 5)
+      dot(g, x + age * (3 + 6 * a) * push, y - age * (7 + 5 * hash(i, 7, 260)) * push + age * age * 9, 0.13 + 0.2 * age * a, css(mix(lit([255, 240, 200]), WHITE, 0.4), 0.95 * (1 - age)))
+    }
+  }
+}
 
 const party = (g: Pen, f: Frame, l: Light) => {
   const { of, hull, side, low, night, on, hue, pulse } = l
@@ -292,7 +414,7 @@ const party = (g: Pen, f: Frame, l: Light) => {
   limb(g, 0.16, css(side), 17, -12, 26, -12)
 
   // Lower deck: two rows deep.
-  for (let i = 0; i < 7; i++) person(g, f, l, { i: i + 60, x: -25 + i * 6.4 + (hash(i, 1, 244) - 0.5) * 2, y: -5.6, size: 0.86 })
+  for (let i = 0; i < 7; i++) person(g, f, l, { i: i + 60, x: -25 + i * 6.4 + (hash(i, 1, 244) - 0.5) * 2, y: -5.6, size: 0.96 })
   for (let i = 0; i < 9; i++) person(g, f, l, { i, x: -27.5 + i * 6 + (hash(i, 2, 244) - 0.5) * 1.6, y: -5.1 })
   for (let u = -31; u <= 29; u += 12) box(g, u - 0.35, -15, 0.7, 10, css(side))
   for (const v of [8.4, 6.8]) box(g, -31.5, -v, 61, v > 8 ? 0.55 : 0.26, css(side, v > 8 ? 1 : 0.8))
@@ -312,10 +434,12 @@ const party = (g: Pen, f: Frame, l: Light) => {
   box(g, -32.5, -16, 63.5, 1.7, css(hull))
   box(g, -32.5, -14.6, 63.5, 0.5, css(side))
   for (let i = 0; i < 12; i++) dot(g, -31 + i * 5.5, -15.2, 0.32, css(mix(low, hue(i + beat), on * night * (loop(i - beat, 2) ? 0.4 : 1))))
-  for (let i = 0; i < 6; i++) person(g, f, l, { i: i + 80, x: -26 + i * 6.6 + (hash(i, 3, 244) - 0.5) * 2, y: -16.4, size: 0.88 })
-  for (let i = 0; i < 7; i++) person(g, f, l, { i: i + 20, x: -28.5 + i * 6.1 + (hash(i, 4, 244) - 0.5) * 1.6, y: -16 })
+  for (let i = 0; i < 6; i++) person(g, f, l, { i: i + 80, x: -26 + i * 6.6 + (hash(i, 3, 244) - 0.5) * 2, y: -16.4, size: 0.97 })
+  for (let i = 0; i < 7; i++) person(g, f, l, { i: i + 20, x: guest(i), y: -16, hat: HATS.includes(i) && since(f) > TOSS, bottle: i === POURS })
   for (const v of [19, 17.6]) box(g, -32.4, -v, 45, v > 18 ? 0.42 : 0.2, css(side, 0.9))
   for (let u = -32; u < 13; u += 1.8) box(g, u, -19, 0.16, 3, css(side, 0.65))
+
+  drop(g, f, l)
 
   // The DJ, behind two decks and a mixer, between stacks of speakers.
   person(g, f, l, { i: 40, x: 21.5, y: -17, dj: true })
@@ -350,7 +474,7 @@ const party = (g: Pen, f: Frame, l: Light) => {
     }
   }
   // Masts, and a canopy over the booth.
-  for (const u of [-32, -9, 13, 30.4]) limb(g, 0.42, css(low), u, -16, u, -28.6)
+  for (const u of [-9, 13, 30.4]) limb(g, 0.42, css(low), u, -16, u, -28.6)
   shape(g, css(mix(of([255, 120, 92]), hue(0), on * night * 0.6)), (p) => {
     p.moveTo(12.4, -27.6)
     p.quadraticCurveTo(21.7, -30.6, 31, -27.6)
@@ -380,13 +504,31 @@ const party = (g: Pen, f: Frame, l: Light) => {
       dot(g, x, y + 0.4, 0.38, css(mix(low, mix(c, WHITE, 0.45), (0.3 + 0.7 * night) * s)))
     }
   }
-  // A flag at the stern.
+  // Chicago's flag at the stern, big enough for its stars.
+  limb(g, 0.42, css(low), -32, -16, -32, -40.4)
+  dot(g, -32, -40.6, 0.5, css(of([240, 206, 110])))
+  const dye = (v: RGB) => mix(of(v), v, night * 0.42)
+  const wind = (u: number) => Math.sin(f.drift * 4 - u * 0.62) * 0.75 * Math.min(1, u / 6) + u * 0.05
+  const fold = (u: number) => 0.9 + 0.1 * Math.cos(f.drift * 4 - u * 0.62) * Math.min(1, u / 4)
+  const bars = [[0, 1.45, 0], [1.45, 2.9, 1], [2.9, 5.7, 0], [5.7, 7.15, 1], [7.15, 8.6, 0]] as const
+  for (let u = 0; u < 13; u += 0.5) {
+    for (const [from, to, blue] of bars) {
+      const c = dye(blue ? [120, 200, 240] : [252, 250, 246])
+      shape(g, css([c[0] * fold(u), c[1] * fold(u), c[2] * fold(u)]), (p) => {
+        p.moveTo(-32 - u, -40 + from + wind(u))
+        p.lineTo(-32.6 - u, -40 + from + wind(u + 0.6))
+        p.lineTo(-32.6 - u, -40 + to + 0.06 + wind(u + 0.6))
+        p.lineTo(-32 - u, -40 + to + 0.06 + wind(u))
+      })
+    }
+  }
   for (let i = 0; i < 4; i++) {
-    const wind = (u: number) => Math.sin(f.drift * 4 - u * 0.9) * 0.45 * (u / 7)
-    shape(g, css(of(i === 1 || i === 2 ? [250, 246, 240] : [96, 176, 224])), (p) => {
-      p.moveTo(-32, -28 + i)
-      for (let u = 0; u <= 7; u++) p.lineTo(-32 - u, -28 + i + wind(u))
-      for (let u = 7; u >= 0; u--) p.lineTo(-32 - u, -27 + i + wind(u))
+    const u = 1.95 + i * 3.05
+    shape(g, css(dye([226, 24, 48])), (p) => {
+      for (let j = 0; j < 12; j++) {
+        const r = j % 2 ? 0.66 : 1.4, a = (j / 12) * TAU - Math.PI / 2
+        p.lineTo(-32 - u + Math.cos(a) * r, -35.7 + wind(u) + Math.sin(a) * r)
+      }
     })
   }
 
@@ -433,17 +575,54 @@ const party = (g: Pen, f: Frame, l: Light) => {
 
 // ------------------------------------------------------------------- yacht
 
+// On their back on a towel, one knee up, sunglasses on and a drink in reach.
+const sunbather = (g: Pen, f: Frame, { of }: Light, i: number, x: number, y: number) => {
+  const c = (v: RGB) => css(of(v))
+  const skin = c(i ? [150, 98, 70] : [232, 178, 140]), suit = c(i ? [250, 206, 70] : [236, 72, 104])
+  const breath = Math.sin(f.drift * 1.3 + i * 2) * 0.03
+  g.save()
+  g.translate(x, y)
+  g.scale(0.98, 0.98)
+  box(g, -0.6, -0.28, 5.9, 0.34, c(i ? [80, 170, 214] : [250, 246, 236]))
+  for (const u of [0, 4.7]) box(g, u - 0.3, -0.28, 0.4, 0.34, c(i ? [250, 246, 236] : [240, 120, 90]))
+  shape(g, c([250, 246, 236]), (p) => p.ellipse(0.1, -0.5, 0.75, 0.3, 0, 0, TAU))
+  limb(g, 0.52, skin, 2.9, -0.62, 4.1, -0.52, 5.2, -0.5)
+  limb(g, 0.52, skin, 2.9, -0.66, 3.9, -1.7, 4.5, -0.5)
+  limb(g, 0.8, skin, 1.1, -0.72 - breath, 2.8, -0.68)
+  limb(g, 0.84, suit, 1.4, -0.74 - breath, 1.62, -0.73 - breath)
+  limb(g, 0.84, suit, 2.72, -0.7, 2.95, -0.69)
+  limb(g, 0.36, skin, 1.1, -0.8, 0.5, -1.5, -0.1, -1)
+  shape(g, c(i ? [34, 26, 34] : [150, 62, 40]), (p) => p.ellipse(-0.05, -0.8, 0.72, 0.52, 0, 0, TAU))
+  dot(g, 0.2, -0.95, 0.52, skin)
+  box(g, 0.05, -1.38, 0.55, 0.24, c([24, 22, 34]))
+  // The drink, with a straw.
+  box(g, -1.2, -0.9, 0.42, 0.85, css(of([255, 150, 70])))
+  limb(g, 0.12, c([250, 246, 236]), -1, -0.9, -0.8, -1.45)
+  if (i) {
+    // A parasol, leaning off the head end.
+    limb(g, 0.16, c([250, 246, 236]), 5.4, 0, 4.7, -4.6)
+    for (let j = 0; j < 4; j++) shape(g, c(j % 2 ? [250, 246, 236] : [240, 96, 80]), (p) => {
+      p.moveTo(4.65, -5)
+      p.quadraticCurveTo(2.9 + j * 0.9, -4.8, 2.1 + j * 1.25, -3.55 - (j ? 0.05 : 0))
+      p.lineTo(3.35 + j * 1.25, -3.6)
+      p.quadraticCurveTo(3.8 + j * 0.9, -4.8, 4.65, -5)
+    })
+  }
+  g.restore()
+}
+
 const yacht = (g: Pen, f: Frame, l: Light) => {
   const { hull, side, low, north, night, on } = l
   const o = f.hour
   const glass = css(mix(low, o.window, clamp(o.windowA * 0.9 + 0.1)))
+  g.scale(1.25, 1.25)
   mirror(g, f, -15, 15, 8, 250, (_u, y) => [y < 2.5 ? low : side, 0.5])
   wake(g, f, -16, 26, 251, 0.5)
   g.save()
   g.translate(0, -Math.cos(TAU * f.sway) * 0.35 * on)
   g.rotate((Math.sin(Math.PI * f.sway) * (0.35 + 0.8 * on)) / 22)
   // Three decks, each set back from the one below.
-  for (const [a, b, y, h] of [[-13, 9.5, 6.6, 2.7], [-10.5, 5.5, 9, 2.3], [-7, 2, 10.8, 1.6]] as const) {
+  for (const [a, b, y, h] of [[-9, 9.5, 6.6, 2.7], [-7.4, 5.5, 9, 2.3], [-5, 2, 10.8, 1.6]] as const) {
     shape(g, css(hull), (p) => {
       p.moveTo(a, -y + h)
       p.lineTo(a + 0.6, -y)
@@ -481,6 +660,8 @@ const yacht = (g: Pen, f: Frame, l: Light) => {
   // Rail at the bow.
   limb(g, 0.12, css(side), 9.8, -5.6, 17, -5.6)
   for (let u = 10; u < 17.2; u += 1.2) limb(g, 0.1, css(side), u, -5.6, u, -4.3)
+  // By day two of them lie out, one on the foredeck and one at the stern. At night they are up with the rest.
+  if (night < 0.45) for (const [i, u] of [[0, 11.2], [1, -15.2]] as const) sunbather(g, f, l, i, u, i ? -4.05 : -4.4)
   if (on > 0.05) {
     for (let i = 0; i < 6; i++) person(g, f, { ...l }, { i: i + 100, x: i < 3 ? 10.8 + i * 1.7 : -15.4 + (i - 3) * 1.3, y: i < 3 ? -4.3 : -4, size: 0.34 })
     for (let i = 0; i < 14; i++) {

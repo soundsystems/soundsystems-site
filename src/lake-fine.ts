@@ -15,6 +15,7 @@ import {
   PANES, PIER, SAND, SAND_N, SILVER, SINK, SKY, SKY_N, smooth, STREAK, STREAK_N, SUN_R, SURF, SURF_N, TUBE, WATER,
   WHEEL, WHEEL_N, WOOD, WOOD_N, ZONES, type Box
 } from "./lake-scene.ts"
+import { buildDune, farShore, meet } from "./lake-dune.ts"
 
 export type Fine = {
   w: number // in fine pixels
@@ -253,17 +254,22 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   }
   done?.(0.5)
 
-  // The beach: the same contours for the wash to climb, with finer lobes, and
-  // foam in thin threads.
+  // The beach: the same contours for the wash to climb, with finer lobes. Along
+  // the shore they crowd together and spread out again, so the foam is thin in
+  // one place and wide in the next, and it draws in to a thread far away.
   for (let X = 0; X < W; X++) {
     const x = (X + 0.5) / k
     const s = shoreY(x)
     const lobeA = (noise(x / 21, 7, 20) - 0.5) * 7
-    for (let Y = Math.max((HORIZON + 2) * k, Math.floor((s - 26) * k)); Y < H; Y++) {
+    const crowd = 0.62 + 0.95 * noise(x / 13, 11, 41) * (0.6 + 0.8 * noise(x / 4.2, 12, 42))
+    const bay = x < duneW * 1.5
+    for (let Y = Math.max((HORIZON + 2) * k, bay ? 0 : Math.floor((s - 26) * k)); Y < H; Y++) {
       const y = (Y + 0.5) / k
       const scale = 0.2 + 0.8 * depth(y)
       const lobe = lobeA + (noise(x / 7, y / 9, 21) - 0.5) * 3.4 + (noise(x / 2.3, y / 3, 29) - 0.5) * 1.3
-      const t = (y - s) / scale + lobe
+      let t = (y - s) / scale + lobe
+      if (bay) t = meet(t, farShore(x, y, duneW, HORIZON))
+      if (t < 16 && t > -12) t = 5 + (t - 5) / lerp(1, crowd, clamp((16 - Math.abs(t - 5)) / 5))
       const b = dith(X, Y)
       if (t > 14) {
         const dry = clamp((t - 14) / 16)
@@ -279,14 +285,27 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
           const wisp = 0.65 * noise(x / (3 + scale * 7), y * 1.5, 24) + 0.35 * noise(x / (1 + scale * 2), y * 3.4, 25)
           if (wisp > 0.52 + (t + 3) * 0.013) continue
         }
-        let at = SURF + clamp(Math.floor(t + (SURF_N - 14) + b - 0.5), 0, SURF_N - 1)
-        if (scale > 0.42 && t > -2 && t < 10) {
-          const bend = noise(x / 15, y / 6, 28) * 1.5
-          const net = Math.abs(noise(x / 8 + bend, y / 2.3, 26) - 0.5)
-          const net2 = Math.abs(noise(x / 4.5 + 40, y / 1.9, 27) - 0.5) * 1.6
-          const net3 = Math.abs(noise(x / 1.9 + bend, y / 0.85, 37) - 0.5) * 2.4
-          const thread = Math.min(net, net2, net3 + 0.012)
-          if (thread < 0.017 + 0.012 * noise(x, y, 38) || (thread < 0.06 && hash(X, Y, 39) > 0.86)) at = LACE + clamp(Math.floor(t + 2), 0, LACE_N - 1)
+        // The edge frays, more on the sand than out in the water.
+        const fray = (noise(x * 1.7, y * 1.9, 43) - 0.5) * 2.2 * clamp((t + 4) / 6)
+        let at = SURF + clamp(Math.floor(t + fray + (SURF_N - 14) + b - 0.5), 0, SURF_N - 1)
+        if (scale > 0.3 && t > -2 && t < 10) {
+          // What a wave leaves behind: a net of foam that has pulled apart,
+          // its holes stretched along the shore and larger toward us.
+          const v = t / 3 + 0.9 * (noise(x / 9, y / 5, 44) - 0.5)
+          const u = x / (2.2 + 5.2 * scale) + 0.8 * (noise(x / 6, y / 3, 45) - 0.5)
+          const uc = Math.floor(u), vc = Math.floor(v)
+          let d1 = 9, d2 = 9
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+            const cx = uc + i + 0.15 + 0.7 * hash(uc + i, vc + j, 46), cy = vc + j + 0.15 + 0.7 * hash(uc + i, vc + j, 47)
+            const d = Math.hypot(u - cx, v - cy)
+            if (d < d1) {
+              d2 = d1
+              d1 = d
+            } else if (d < d2) d2 = d
+          }
+          const whole = noise(x / 7, y / 3.2, 48) - 0.08 * clamp(4 - t, 0, 4)
+          const wide = 0.3 / (k * (0.6 + scale)) + 0.09 * clamp((whole - 0.42) * 2.6)
+          if (whole > 0.3 && d2 - d1 < wide) at = LACE + clamp(Math.floor(t + 2), 0, LACE_N - 1)
         }
         px[Y * W + X] = at
       }
@@ -462,74 +481,99 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   done?.(0.72)
 
   // -------------------------------------------------------------------- dune
-  const ridge = (x: number) => {
-    const u = clamp(1 - x / duneW)
-    return HORIZON + 5 - (small ? 26 : 36) * smooth(u) ** 0.85 - 3.5 * Math.sin(x / 17 + 1) * u + (noise(x / 5, 1, 30) - 0.5) * 2.2 * u + (noise(x / 1.3, 1, 30) - 0.5) * 0.4 * u
-  }
-  const foot = (x: number) => {
-    const u = clamp(1 - x / duneW)
-    return HORIZON + 5 + 44 * u ** 1.25 + (noise(x / 9, 4, 31) - 0.5) * 5 * u + (noise(x / 2, 4, 31) - 0.5) * 1.2 * u
-  }
-  for (let X = 0; X < duneW * k; X++) {
-    const x = (X + 0.5) / k
-    const top = ridge(x), bot = foot(x)
-    if (bot - top < 0.6) continue
-    for (let Y = Math.ceil(top * k); Y <= bot * k; Y++) {
-      const y = (Y + 0.5) / k
-      const t = (y - top) / Math.max(1, bot - top)
-      const face = (q: number) => fbm(x / 26 - t * 1.7 + q, t * 3.1 + x / 60, 32) + 0.16 * noise(x / 6 - t * 5 + q * 3, t * 11 + x / 14, 36)
-      const slope = face(0) - face(0.14)
-      const comb = Math.sin((t * 46 + 3 * noise(x / 9, t * 6, 34)) * 2) * 0.32 * (0.4 + t)
-      lay(X, Y, tone(DUNE, DUNE_N, 2.1 + (1 - t) * 1.4 + slope * 21 + (x / duneW) * 1.8 + comb + (hash(X, Y, 35) - 0.5) * 0.7, X, Y))
+  const dune = buildDune(duneW, HORIZON, k, small)
+  for (let y = 0; y < dune.rows; y++) {
+    const Y = y + dune.Y0
+    for (let X = 0; X < dune.X1; X++) {
+      const at = y * dune.X1 + X, v = dune.tone[at]!
+      if (v < 0) continue
+      const grain = (hash(X, Y, 35) - 0.5) * 0.7
+      // The foot of it is the beach, so the two run into each other.
+      const beach = dune.sandy[at]!
+      if (beach > 0 && hash(X, Y, 37) * 0.5 + dith(X, Y) * 0.5 < beach) {
+        if (hash(X, Y, 38) > beach ** 2) lay(X, Y, tone(SAND, SAND_N, 1.4 + v * 6 + grain - 0.5, X, Y))
+      } else lay(X, Y, tone(DUNE, DUNE_N, v * (DUNE_N - 0.4) + grain - 0.5, X, Y))
     }
   }
 
-  // Grass in single blades, several to each of the old ones.
+  // Grass in single blades: each clump comes up out of the sand over a patch of
+  // ground, leans off the lake wind, and has its shadow beside it.
   const blade = (bx: number, by: number, tall: number, lean: number, shade: number, wide = 0.5) =>
     stroke((t) => [bx + lean * t * t, by - tall * t], tall * 1.15, wide, 0.1, (t, X, Y) => tone(GRASS, GRASS_N, shade + 0.2 + t * 2.7, X, Y))
-  const tuft = (bx: number, by: number, size: number, seed: number) => {
-    const count = Math.round(6 + size * 2.2)
+  for (const { x, y, size, seed, kind } of dune.tufts) {
+    const spread = size * (kind < 0.3 ? 0.62 : 0.4)
+    fill(x - size * 1.5, y - size * 0.22, x + spread, y + size * 0.3, (ax, ay, X, Y) => {
+      const at = Y * W + X, is = px[at]! & 511
+      const far = ((ax - x + size * 0.45) / (size * 1.0)) ** 2 + ((ay - y - size * 0.05) / (size * 0.2)) ** 2
+      const deep = (1 - far) * 3.4
+      if (deep <= 0) return -1
+      const down = Math.floor(deep + dith(X, Y))
+      if (is >= DUNE && is < DUNE + DUNE_N) return Math.max(DUNE, is - down)
+      return is >= SAND && is < SAND + SAND_N ? Math.max(SAND, is - down) : -1
+    })
+    const count = Math.round((kind < 0.3 ? 5 : kind > 0.8 ? 14 : 9) + size * 2.6)
     for (let i = 0; i < count; i++) {
-      const o = (i / (count - 1) - 0.5) * 2 + (hash(i, seed, 57) - 0.5) * 0.3
-      const r = hash(i, seed, 50)
-      blade(bx + o * size * 0.28, by, size * (0.5 + r * 0.62) * (1 - Math.abs(o) * 0.3), o * size * 0.46 + size * 0.22 * (0.5 + r), r > 0.6 ? 0.8 : 0, 0.3)
+      const o = hash(i, seed, 57) * 2 - 1, r = hash(i, seed, 50), q = hash(i, seed, 58)
+      const tall = size * (0.35 + 0.75 * r) * (1 - 0.45 * Math.abs(o)) * (kind < 0.3 ? 0.8 : 1.1)
+      const lean = (o * 0.55 + 0.32 + 0.3 * (q - 0.5)) * tall * (0.6 + 0.8 * q)
+      const root = y + (q - 0.5) * size * 0.2
+      stroke((t) => [x + o * spread + lean * t * t, root - tall * (t - 0.12 * t * t * t)], tall * 1.2, 0.34, 0.08, (t, X, Y) =>
+        t < 0.3 && dith(X + i, Y) > 0.35 + t * 2.2 ? -1 : tone(GRASS, GRASS_N, 0.5 + r * 0.9 + t * 2.5, X, Y))
     }
   }
-  for (let x = 1; x < duneW * 0.9; x += 2 + Math.floor(hash(x, 1, 51) * 5)) {
-    const u = 1 - x / duneW
-    if (hash(x, 2, 52) < 0.25 + (1 - u) * 0.4) continue
-    tuft(x, ridge(x) + 0.8, 2.5 + u * 5 * hash(x, 3, 53) + 1, x)
-  }
-  const drifts: [number, number, number, number][] = []
-  for (let i = 0; i < duneW * 0.75; i++) {
-    const x = hash(i, 1, 54) * duneW * 0.86
-    const t = hash(i, 2, 54) ** 1.3
-    const y0 = lerp(ridge(x), foot(x), 0.1 + t * 0.84)
-    if (noise(x / 24, y0 / 9, 55) < 0.56) continue
-    drifts.push([y0, x, 1.6 + (0.4 + t) * 4.5 * (1 - x / duneW) + hash(i, 3, 54) * 1.6, i + 400])
-  }
-  for (const [y0, x, size, seed] of drifts.sort((a, b) => a[0] - b[0])) tuft(x, y0, size, seed)
 
   // ------------------------------------------------------------ pier and light
-  const endX = lightX - 9
-  const pierTop = (x: number) => HORIZON + 5 + (Math.max(0, x - endX) / (w + 14 - endX)) ** 1.35 * (small ? 13 : 19)
+  // The pier ends in a level head, wide enough for the house, and comes toward
+  // us from there. Everything on it stands at `deck`.
+  const deck = HORIZON + 5
+  const endX = lightX - 10, headX = lightX + 11
+  const come = (x: number) => clamp((x - headX) / (w + 14 - headX), 0, 1)
+  const pierTop = (x: number) => deck + come(x) ** 1.3 * (small ? 13 : 19)
+  const pierFoot = (x: number) => pierTop(x) + 5.4 + come(x) * 5.5
+  // White water: some of it holds, the rest comes and goes with the waves.
+  const surf = (x: number, y: number) => (hash(Math.floor(x), Math.floor(y * 3), 75) > 0.45 ? CLOUD + CLOUD_N - 2 : GLINT + Math.floor(hash(Math.floor(x * 1.5), 1, 75) * CYCLE))
   for (let X = Math.max(0, endX * k); X < W; X++) {
     const x = (X + 0.5) / k
-    const u = (x - endX) / (w + 14 - endX)
-    const top = pierTop(x), deep = 4 + u * 6
-    for (let Y = Math.round(top * k); Y < (top + deep) * k; Y++) {
+    const u = come(x)
+    const top = pierTop(x), foot = pierFoot(x), deep = foot - top
+    // What it stands in: its own dark, broken up by the waves.
+    for (let Y = Math.round(foot * k); Y < (foot + deep * 1.3) * k && Y < H; Y++) {
+      const y = (Y + 0.5) / k, at = Y * W + X, is = px[at]!
+      if (is < WATER || is >= WATER + (ZONES - 1) * CYCLE) continue
+      if (noise(x / 2.4, y * 2.2, 76) > 0.3 + ((y - foot) / deep) * 0.4) px[at] = is + CYCLE
+    }
+    for (let Y = Math.round(top * k); Y < foot * k; Y++) {
       const v = (Y + 0.5) / k - top
-      const block = 5 + u * 6, course = Math.floor(v / 1.7)
-      const joint = mod(x + course * block * 0.5, block) < 0.22 || mod(v, 1.7) < 0.2
-      const wet = step(deep - 2.4, deep - 0.6, v)
-      const rough = (noise(x * 1.1, v * 1.6, 72) - 0.5) * 1.2
-      lay(X, Y, v < 0.7 ? PIER : joint ? PIER + 3 : tone(PIER + 1, 3, 0.55 + v * 0.14 + rough + wet * 1.6, X, Y))
+      const long = 4.6 + u * 6, high = 1.55 + u * 0.5
+      const course = Math.floor((v - 0.95) / high)
+      const joint = v > 0.95 && (mod(x + course * long * 0.5, long) < 0.2 || mod(v - 0.95, high) < 0.18)
+      // Dry stone, then a dark wet band that ends at the water.
+      const wet = step(deep - 2.3, deep - 1.5, v + (noise(x / 1.6, 1, 77) - 0.5) * 0.7)
+      const rough = (noise(x * 1.1, v * 1.6, 72) - 0.5) * 1.3
+      const end = x - endX < 0.5 ? -0.8 : 0
+      lay(X, Y, v < 0.62 ? PIER : v < 0.95 ? PIER + 3 : joint ? PIER + 3 : tone(PIER, 4, 0.95 + v * 0.1 + rough + wet * 1.7 + end, X, Y))
     }
   }
+  // Rock tipped along its foot, and the lake working at it.
+  for (let i = 0, x = endX - 1.6; x < w + 2; i++) {
+    const near = 1 + come(x) * 0.9
+    const r = (0.7 + 1.15 * hash(i, 1, 78)) * near, high = r * (0.62 + 0.3 * hash(i, 2, 78))
+    const cy = pierFoot(x) + 0.25 - 0.3 * hash(i, 3, 78)
+    fill(x - r, cy - high, x + r, cy + 0.35, (ax, ay, X, Y) => {
+      const dx = (ax - x) / r, dy = (cy - ay) / high
+      const edge = dx * dx + Math.max(0, dy) ** 2 + (noise(ax * 1.4, ay * 1.7 + i * 9, 79) - 0.5) * 0.45
+      return edge > 1 ? -1 : tone(PIER, 4, 2.9 - dy * 2.2 + dx * 0.7 + (dy < 0.25 ? 0.6 : 0), X, Y)
+    })
+    for (let j = 0; j < 3; j++) {
+      const fx = x + (hash(i, 5 + j, 78) - 0.5) * 3 * near, fy = cy + 0.3 + j * 0.42 * near, half = (0.5 + 1.1 * hash(i, 8 + j, 78)) * near
+      if (hash(i, 11 + j, 78) > 0.3 + j * 0.2) fill(fx - half, fy, fx + half, fy + 0.34, (ax, ay) => surf(ax, ay))
+    }
+    x += r * (1.15 + 0.7 * hash(i, 4, 78))
+  }
   // Catwalk: a deck on trestles, with a rail.
-  let post = 0
+  let post = 2
   const walkTop = (x: number) => {
-    const u = (x - endX) / (w + 14 - endX)
+    const u = come(x)
     return [pierTop(x), 9 + u * 9, 3 + u * 2] as const
   }
   for (let x = lightX + 7; x < w + 4; x++) {
@@ -542,8 +586,7 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
       if (post % 3 === 0) line(x, t0 - up0, x, t0 - up0 - r0, 0.2, PIER + 4)
       continue
     }
-    const u = (x - endX) / (w + 14 - endX)
-    const gap = Math.round(8 + u * 9)
+    const gap = Math.round(8 + come(x) * 9)
     post = gap
     line(x, t0, x, t0 - up0 - r0, 0.55, PIER + 4)
     line(x + 0.35, t0, x + 0.35, t0 - up0, 0.16, PIER + 5)
@@ -552,8 +595,11 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
     line(x, t0 - up0, x + gap, t2, 0.3, PIER + 4)
   }
   // The keeper's house: boards, sashes, shingles.
-  const lb = HORIZON + 5
+  // It stands on a footing of its own, two steps above the deck.
+  const lb = deck - 1.5
   const hx = lightX - 7
+  fill(hx - 0.8, lb, hx + 15.8, deck, (x, y, X, Y) => (y < lb + 0.35 ? PIER : tone(PIER, 3, 0.7 + (x - hx) / 11 + (noise(x * 1.3, y * 2, 80) - 0.5), X, Y)))
+  fill(hx - 0.8, deck, hx + 16.6, deck + 0.4, PIER + 2)
   fill(hx, lb - 13, hx + 15, lb, (x, y, X, Y) => {
     const board = mod(y, 0.85) < 0.16 ? 0.55 : 0
     const side = x < hx + 5 ? 0 : x < hx + 11 ? 0.95 : 1.9
@@ -569,6 +615,12 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   sash(hx + 12, lb - 10, 2, 3, false)
   fill(hx + 6.7, lb - 5.3, hx + 9.3, lb, HOUSE)
   fill(hx + 7, lb - 5, hx + 9, lb, (x, y) => (Math.hypot(x - hx - 8.6, y - lb + 2.4) < 0.2 ? HOUSE + 7 : mod(y - lb, 2.3) < 0.2 ? HOUSE + 2 : HOUSE + 6))
+  // The wall is darker close under the eaves, and two steps go up to the door.
+  fill(hx, lb - 13, hx + 15, lb - 12.3, (x) => (x < hx + 11 ? HOUSE + 1 : HOUSE + 2))
+  fill(hx + 6.4, lb, hx + 9.6, lb + 0.4, HOUSE)
+  fill(hx + 6.4, lb + 0.4, hx + 9.6, lb + 0.75, PIER + 2)
+  fill(hx + 5.8, lb + 0.75, hx + 10.2, lb + 1.15, HOUSE)
+  fill(hx + 5.8, lb + 1.15, hx + 10.2, deck, PIER + 2)
   fill(hx - 1, lb - 21, hx + 16, lb - 13, (x, y, X, Y) => {
     const up = lb - 13 - y
     const inset = up * 0.75
@@ -594,8 +646,8 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   })
   disc(tx, lb - 34, 0.6, () => HOUSE + 8)
   line(tx, lb - 34, tx, lb - 37, 0.2, HOUSE + 8)
-  // Its lamp, broken up on the water below the pier.
-  for (let y = lb + 5; y < shoreY(tx) - 8; y += 0.5) {
+  // Its lamp, broken up on the water from the foot of the rocks down.
+  for (let y = pierFoot(tx) + 1.4; y < shoreY(tx) - 8; y += 0.5) {
     const d = y - HORIZON, i = Math.round(y * 2)
     const cx = tx + (hash(i, 1, 70) - 0.5) * d * 0.16
     const half = hash(i, 2, 70) * (0.8 + d * 0.09)

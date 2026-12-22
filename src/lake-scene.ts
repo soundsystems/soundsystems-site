@@ -18,6 +18,11 @@
 // No DOM in here, so frames can be rendered outside a browser.
 // src/lake.ts puts it on a canvas and drives the clock.
 
+import { clamp, fbm, hash, lerp, noise, smooth } from "./lake-noise.ts"
+import { buildDune, farShore, meet } from "./lake-dune.ts"
+
+export { clamp, fbm, hash, lerp, noise, smooth }
+
 export type RGB = readonly [number, number, number]
 
 // ---------------------------------------------------------------- palette map
@@ -58,26 +63,7 @@ export const COLORS = VOID + 1
 
 // ---------------------------------------------------------------------- noise
 
-export const hash = (x: number, y: number, s = 0) => {
-  let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  h = Math.imul(h ^ (h >>> 16), 2246822519)
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296
-}
-export const smooth = (t: number) => t * t * (3 - 2 * t)
-export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-export const noise = (x: number, y: number, s = 0) => {
-  const xi = Math.floor(x), yi = Math.floor(y)
-  const u = smooth(x - xi), v = smooth(y - yi)
-  return lerp(
-    lerp(hash(xi, yi, s), hash(xi + 1, yi, s), u),
-    lerp(hash(xi, yi + 1, s), hash(xi + 1, yi + 1, s), u),
-    v
-  )
-}
-export const fbm = (x: number, y: number, s = 0) =>
-  noise(x, y, s) * 0.55 + noise(x * 2.1, y * 2.1, s + 1) * 0.3 + noise(x * 4.3, y * 4.3, s + 2) * 0.15
+
 
 // 4x4 ordered dither, the checker look of old hand-dithered skies.
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
@@ -277,11 +263,13 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   const lace = new Uint16Array(n)
   for (let x = 0; x < w; x++) {
     const s = shoreY(x)
-    for (let yy = Math.max(HORIZON + 2, Math.floor(s) - 26); yy < h; yy++) {
+    const bay = x < duneW * 1.5
+    for (let yy = Math.max(HORIZON + 2, bay ? 0 : Math.floor(s) - 26); yy < h; yy++) {
       const scale = 0.2 + 0.8 * depth(yy)
       // Scalloped edges: each contour is a slightly different lobe.
       const lobe = (noise(x / 21, 7, 20) - 0.5) * 7 + (noise(x / 7, yy / 9, 21) - 0.5) * 3.4
-      const t = (yy - s) / scale + lobe
+      let t = (yy - s) / scale + lobe
+      if (bay) t = meet(t, farShore(x + 0.5, yy + 0.5, duneW, HORIZON))
       if (t > 14) {
         // Dry sand: soft ripples, a darker band where it is still damp.
         const dry = clamp((t - 14) / 16)
@@ -422,73 +410,54 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     }
   }
 
-  // --- the dune
-  const ridge = (x: number) => {
-    const u = clamp(1 - x / duneW)
-    return HORIZON + 5 - (small ? 26 : 36) * smooth(u) ** 0.85 - 3.5 * Math.sin(x / 17 + 1) * u + (noise(x / 5, 1, 30) - 0.5) * 2.2 * u
-  }
-  const foot = (x: number) => {
-    const u = clamp(1 - x / duneW)
-    return HORIZON + 5 + 44 * u ** 1.25 + (noise(x / 9, 4, 31) - 0.5) * 5 * u
-  }
-  for (let x = 0; x < duneW; x++) {
-    const top = ridge(x), bot = foot(x)
-    if (bot - top < 1.5) continue
-    for (let yy = Math.ceil(top); yy <= bot; yy++) {
-      const t = (yy - top) / Math.max(1, bot - top)
-      // Wind-cut faces: light on slopes that lean toward the lake.
-      const slope = fbm(x / 26 - t * 1.7, t * 3.1 + x / 60, 32) - fbm(x / 26 - t * 1.7 + 0.14, t * 3.1 + x / 60, 32)
-      const v = 2.6 + (1 - t) * 1.4 + slope * 26 + (x / duneW) * 1.8
-      put(x, yy, DUNE + clamp(Math.floor(v + bayer(x, yy) - 0.5), 0, DUNE_N - 1))
-    }
-  }
-
-  // Marram grass: thin blades that bend together, lighter toward the tips.
   const blade = (bx: number, by: number, tall: number, lean: number, tone: number) => {
     for (let k = 0; k < tall; k++) {
       const t = k / Math.max(1, tall - 1)
       put(bx + lean * t * t, by - k, GRASS + Math.min(GRASS_N - 1, tone + (t > 0.55 ? 1 : 0) + (t > 0.85 ? 1 : 0)))
     }
   }
-  const tuft = (bx: number, by: number, size: number, seed: number) => {
-    const count = Math.round(3 + size * 0.9)
-    for (let i = 0; i < count; i++) {
-      const o = (i / (count - 1) - 0.5) * 2
-      const r = hash(i, seed, 50)
-      blade(bx + o * size * 0.28, by, Math.max(2, Math.round(size * (0.55 + r * 0.5) * (1 - Math.abs(o) * 0.3))), o * size * 0.4 + size * 0.2, r > 0.6 ? 1 : 0)
+
+  // --- the dune, running down into the beach, with marram grass in clumps
+  const dune = buildDune(duneW, HORIZON, 1, small)
+  for (let y = 0; y < dune.rows; y++) {
+    for (let x = 0; x < dune.X1; x++) {
+      const at = y * dune.X1 + x, v = dune.tone[at]!, yy = y + dune.Y0
+      if (v < 0 || bayer(x, yy) < dune.sandy[at]!) continue
+      put(x, yy, DUNE + clamp(Math.floor(v * (DUNE_N - 0.4) + bayer(x, yy) - 0.5), 0, DUNE_N - 1))
     }
   }
-  for (let x = 1; x < duneW * 0.9; x += 2 + Math.floor(hash(x, 1, 51) * 5)) {
-    const u = 1 - x / duneW
-    if (hash(x, 2, 52) < 0.25 + (1 - u) * 0.4) continue
-    tuft(x, ridge(x) + 1, 2.5 + u * 5 * hash(x, 3, 53) + 1, x)
-  }
-  // On the face it grows in drifts, not evenly.
-  for (let i = 0; i < duneW * 0.75; i++) {
-    const x = hash(i, 1, 54) * duneW * 0.86
-    const t = hash(i, 2, 54) ** 1.3
-    const y0 = lerp(ridge(x), foot(x), 0.1 + t * 0.84)
-    if (noise(x / 24, y0 / 9, 55) < 0.56) continue
-    const u = 1 - x / duneW
-    tuft(x, y0, 1.6 + (0.4 + t) * 4.5 * u + hash(i, 3, 54) * 1.6, i + 400)
+  for (const { x, y, size, seed } of dune.tufts) {
+    const count = Math.round(3 + size * 0.8)
+    for (let i = 0; i < count; i++) {
+      const o = hash(i, seed, 57) * 2 - 1, r = hash(i, seed, 50)
+      const tall = Math.max(2, Math.round(size * (0.4 + 0.7 * r) * (1 - 0.4 * Math.abs(o))))
+      blade(x + o * size * 0.42, y, tall, (o * 0.5 + 0.3) * tall, r > 0.5 ? 1 : 0)
+    }
   }
 
   // --- the pier and catwalk, running in from the right edge to the light
-  const endX = lightX - 9
-  const pierTop = (x: number) => HORIZON + 5 + ((x - endX) / (w + 14 - endX)) ** 1.35 * (small ? 13 : 19)
+  // It ends in a level head that the house stands on.
+  const deck = HORIZON + 5
+  const endX = lightX - 10, headX = lightX + 11
+  const come = (x: number) => clamp((x - headX) / (w + 14 - headX))
+  const pierTop = (x: number) => deck + come(x) ** 1.3 * (small ? 13 : 19)
   for (let x = endX; x < w; x++) {
-    const u = (x - endX) / (w + 14 - endX)
+    const u = come(x)
     const top = Math.round(pierTop(x))
-    const deep = Math.round(4 + u * 6)
+    const deep = Math.round(6 + u * 5)
     for (let k = 0; k < deep; k++) {
       const joint = (x + Math.floor(k / 3) * 5) % (7 + Math.floor(u * 7)) === 0
-      put(x, top + k, k === 0 ? PIER : k === 1 ? PIER + 1 : k > deep - 2 ? PIER + 3 : joint ? PIER + 3 : PIER + 2)
+      put(x, top + k, k === 0 ? PIER : k > deep - 3 || joint ? PIER + 3 : k === 1 ? PIER + 1 : PIER + 2)
     }
+    // Rock at its foot, and white water between.
+    const high = Math.floor(hash(Math.floor(x / 2), 1, 78) * 3)
+    for (let k = 0; k < high; k++) put(x, top + deep - k, k === high - 1 ? PIER + 1 : PIER + 3)
+    if (hash(x, 2, 78) > 0.6) put(x, top + deep + 1, CLOUD + CLOUD_N - 2)
   }
   // Catwalk: a deck on tall frames, with a rail.
-  let post = 0
+  let post = 2
   for (let x = lightX + 7; x < w + 4; x++) {
-    const u = (x - endX) / (w + 14 - endX)
+    const u = come(x)
     const top = Math.round(pierTop(x))
     const up = Math.round(9 + u * 9)
     put(x, top - up, PIER + 5)
@@ -505,8 +474,9 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   }
 
   // --- the light: a square house, red hip roof, octagonal lantern
-  const lb = Math.round(HORIZON + 5)
+  const lb = deck - 1
   const hx = lightX - 7
+  rect(hx - 1, lb, 17, 1, PIER + 1)
   // House, lake side lit, landward side in shade.
   rect(hx, lb - 13, 15, 13, HOUSE + 1)
   rect(hx, lb - 13, 5, 13, HOUSE)
@@ -544,7 +514,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
   rect(tx, lb - 36, 1, 3, HOUSE + 8)
 
   // Its lamp, broken up on the water below the pier.
-  for (let yy = lb + 5; yy < shoreY(tx) - 8; yy++) {
+  for (let yy = deck + 8; yy < shoreY(tx) - 8; yy++) {
     const d = yy - HORIZON
     const c = tx + Math.round((hash(yy, 1, 70) - 0.5) * d * 0.16)
     const half = Math.round(hash(yy, 2, 70) * (1 + d * 0.09))
@@ -1519,8 +1489,11 @@ const party = (f: Frame, xc: number, dot: Dot, { of, hull, side, low, night }: L
     const lit = loop(i - beat, 3) === 0 ? 1 : 0.45
     plot(u, v - 0.6, mix(mix(low, warm, 0.35 + 0.65 * night), hue(i), on * 0.85), 1 - 0.55 * on * (1 - lit))
   }
-  // A flag at the stern.
-  for (let v = 0; v < 4; v++) for (let u = 1; u < 7; u++) plot(-32 - u, 27 - v + Math.round(Math.sin(f.drift * 4 - u * 0.9) * 0.6), of(v === 1 || v === 2 ? [250, 246, 240] : [96, 176, 224]))
+  // Chicago's flag at the stern.
+  for (let u = 1; u < 10; u++) for (let v = 0; v < 7; v++) {
+    const star = v === 3 && u % 2 === 0
+    plot(-32 - u, 34 - v + Math.round(Math.sin(f.drift * 4 - u * 0.8) * 0.6), of(star ? [226, 24, 48] : v === 1 || v === 5 ? [120, 200, 240] : [250, 246, 240]))
+  }
 
   // Hull: a raked bow, a stripe that glows, a dark foot.
   bar(-LONG + 1, LONG - 3, 5, hull)
