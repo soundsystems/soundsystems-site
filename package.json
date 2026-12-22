@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.15.67",
+  "version": "0.15.68",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",

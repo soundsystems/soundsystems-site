@@ -3,6 +3,19 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "wordmark-and-album-lighting",
+      "date": "2026-12-21",
+      "version": "0.15.68",
+      "kind": "release",
+      "title": "Mixer wordmark and album-cover lighting",
+      "summary": "Published the notes for the mixer and artwork display changes already live on the site.",
+      "changes": [
+        "Color artwork is sampled once per cover. Readable black, white or gray covers cast a neutral reflection; missing or unreadable covers keep the stock styling.",
+        "The loaded cover lights its own deck, playlist title and selected A/B mixer button. Queued tracks do not light up, and the floating player follows the song it shows.",
+        "The home wordmark follows the crossfader and each deck’s brake. Listeners’ saved palette choices are kept; no action is needed in the CMS."
+      ]
+    },
+    {
       "id": "mixer-beat-markers",
       "date": "2026-12-18",
       "version": "0.15.67",
