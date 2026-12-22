@@ -8,6 +8,7 @@ import { BOATS, clamp, hash, HORIZON, JEANS, LAMPS, lerp, loop, mix, rampAt, SKI
 type Pen = CanvasRenderingContext2D
 type Boat = { kind: (typeof BOATS)[number]["kind"]; way: number; x: number }
 export const TILE = { w: 156, h: 104 } // units
+export const KEEL = TILE.h - 24 // the row of it that is the waterline
 const LINE = { yacht: 8, party: 24, sail: 15, ski: 27 } as const // the waterline, below the horizon
 const TAU = 2 * Math.PI
 
@@ -51,7 +52,7 @@ const lightOf = (f: Frame): Light => {
 export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number } => {
   const line = HORIZON + LINE[b.kind]
   const x = Math.round((b.x - TILE.w / 2) * k) / k
-  const y = line - TILE.h + 24
+  const y = line - KEEL
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, TILE.w * k, TILE.h * k)
   // Origin on the waterline, x forward, y up the page as always.

@@ -3473,8 +3473,11 @@ button:focus:not(:focus-visible),
   .cd-section:has(.dj:not([hidden])) {
     --booth: min(100vw - 5rem, 91rem);
     grid-template-columns: minmax(0, 1fr) 26rem minmax(0, 1fr);
+    /* A little air at the sides, so the ring around a picked deck isn't cut. */
+    box-sizing: content-box;
     width: var(--booth);
-    margin-inline: calc(50% - var(--booth) / 2);
+    padding-inline: 0.5rem;
+    margin-inline: calc(50% - var(--booth) / 2 - 0.5rem);
   }
 
   .cd-section:has(.dj:not([hidden])) > h2 {
@@ -3542,6 +3545,11 @@ button:focus:not(:focus-visible),
 
   .cd-section .dj:not([hidden]) .dj-label-mark {
     width: 3px;
+  }
+
+  /* Both decks have the same play button here. */
+  .cd-section .dj:not([hidden]) .deck-play {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
   }
 
   .cd-section .dj:not([hidden]) .dj-deck-ctl {
@@ -4631,10 +4639,10 @@ button.dj-track-btn:not(.is-skel) {
   position: relative;
   padding-top: 1rem;
 }
-.lake-detail {
+:is(.lake-water, .lake-detail) {
   margin-left: 1.5rem;
 }
-:is(.lake-hour, .lake-detail) {
+:is(.lake-hour, .lake-water, .lake-detail) {
   padding: 0.5rem 0;
   font-size: 0.8125rem;
   color: #a3a3b2;
@@ -4644,16 +4652,20 @@ button.dj-track-btn:not(.is-skel) {
   content: ", " attr(data-hour);
   color: #ededed;
 }
+.lake-water::after {
+  content: ", " attr(data-water);
+  color: #ededed;
+}
 .lake-detail::after {
   content: ", " attr(data-detail);
   color: #ededed;
 }
 @media (hover: hover) {
-  :is(.lake-hour, .lake-detail):hover {
+  :is(.lake-hour, .lake-water, .lake-detail):hover {
     color: #ededed;
   }
 }
-:is(.lake-hour, .lake-detail):focus-visible {
+:is(.lake-hour, .lake-water, .lake-detail):focus-visible {
   outline: 1px solid currentColor;
   outline-offset: 0.25rem;
 }

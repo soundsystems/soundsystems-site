@@ -1009,6 +1009,9 @@ const Lake = AppDef.fragment((h) =>
         .attrs({ type: "button", class: "lake-hour font-mono", "data-hour": "now", "aria-label": "Time of day at the lake: now. Tap for the next" })
         .children("lake effect"),
       h.button
+        .attrs({ type: "button", class: "lake-water font-mono", "data-water": "mirror", "aria-label": "Water: mirror. Tap for color cycling only" })
+        .children("water"),
+      h.button
         .attrs({ type: "button", class: "lake-detail font-mono", "data-detail": "1x", "aria-label": "Detail of the picture: 1x. Tap for the next" })
         .children("detail")
     )

@@ -523,6 +523,7 @@ export const hourAt = (now: Date): Hour => {
 export type Frame = {
   hour: Hour // the colors of the time of day
   waves: number // steps the waves have run (16 to a cycle)
+  bend?: number // how much the water bends its reflections, where a GPU draws it; 1 when left out
   surf: number // the slow swell running out from the raft, a whole number each
   beam: number // turns of the lamp
   wheel: number // steps of the ferris wheel (12 to a turn of its colors)

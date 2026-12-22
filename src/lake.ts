@@ -105,6 +105,8 @@ const bind = (root: HTMLElement): (() => void) => {
   const button = root.querySelector<HTMLButtonElement>(".lake-hour")
   const fineCanvas = root.querySelector<HTMLCanvasElement>(".lake-fine")
   const detailButton = root.querySelector<HTMLButtonElement>(".lake-detail")
+  const waterButton = root.querySelector<HTMLButtonElement>(".lake-water")
+  let mirror = true // the test preview can show the water with and without its reflections
   const ctx = canvas?.getContext("2d", { alpha: false })
   const panelCtx = panel?.getContext("2d")
   if (!canvas || !ctx || !panel || !panelCtx || !button) return () => {}
@@ -219,6 +221,13 @@ const bind = (root: HTMLElement): (() => void) => {
     stats = `${soft}, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms`
     frames = busy = 0
     detailLabel()
+  }
+  const onWater = () => {
+    mirror = !mirror
+    waterButton!.dataset.water = mirror ? "mirror" : "cycling only"
+    waterButton!.setAttribute("aria-label", mirror ? "Water: mirror. Tap for color cycling only" : "Water: color cycling only. Tap for the mirror")
+    if (hour) draw()
+    if (reduceMotion()) start()
   }
   const onDetail = () => {
     detail = steps().find((n) => n > wantedK) ?? 1
@@ -376,7 +385,7 @@ const bind = (root: HTMLElement): (() => void) => {
 
   const draw = () => {
     if (!art || !scene || !image || !hour) return
-    const f: Frame = { hour, ...now, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
+    const f: Frame = { hour, ...now, bend: mirror ? 1 : 0, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
     const from = performance.now()
     if (fineOn()) lens!.draw(f)
     else {
@@ -526,6 +535,7 @@ const bind = (root: HTMLElement): (() => void) => {
   label()
   button.addEventListener("click", onPick)
   detailButton?.addEventListener("click", onDetail)
+  waterButton?.addEventListener("click", onWater)
   document.addEventListener("visibilitychange", onVisibility)
   motion?.addEventListener?.("change", onMotion)
   const ro =
@@ -561,6 +571,7 @@ const bind = (root: HTMLElement): (() => void) => {
     io.disconnect()
     button.removeEventListener("click", onPick)
     detailButton?.removeEventListener("click", onDetail)
+    waterButton?.removeEventListener("click", onWater)
     worker?.terminate()
     lens?.free()
     document.removeEventListener("visibilitychange", onVisibility)
