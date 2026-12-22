@@ -19,7 +19,9 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
   let out = new Uint32Array(0)
   const flat = new Uint32Array(COLORS)
 
-  const load = (next: Fine) => {
+  let cell = 0
+  const load = (next: Fine, screen: number) => {
+    cell = screen
     picture = next
     canvas.width = next.w
     canvas.height = next.h
@@ -117,5 +119,5 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     ctx.putImageData(image, 0, 0)
   }
 
-  return { load, draw, free: () => void (picture = image = null), most: 3, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 } }
+  return { load, draw, free: () => void (picture = image = null), most: 3, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
 }

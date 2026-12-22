@@ -81,31 +81,51 @@ void main() {
   color = vec4(c * pow(1.0 - down, 1.5), 1.0);
 }`
 
+// Where a fine pixel isn't a whole number of screen pixels, the picture is drawn
+// at its own size first and then spread over the screen: a screen pixel that
+// straddles two fine ones is a mix of both, so every fine pixel is as wide as
+// the next.
+const SPREAD = `#version 300 es
+precision highp float;
+uniform sampler2D uFrom;
+uniform vec2 uFine; // the picture's size
+uniform float uTimes; // screen pixels to a fine one
+out vec4 color;
+void main() {
+  vec2 at = gl_FragCoord.xy / uTimes, edge = floor(at + 0.5);
+  color = vec4(texture(uFrom, (edge + clamp((at - edge) * uTimes, -0.5, 0.5)) / uFine).rgb, 1.0);
+}`
+
 export type Lens = {
-  load: (picture: Fine) => boolean
+  load: (picture: Fine, cell: number) => boolean // with how many screen pixels one of the picture's takes
   draw: (f: Frame) => void
   free: () => void
   readonly most: number // finest step it keeps up at
   readonly k: number // of the picture that is loaded, 0 for none
   readonly cols: number
+  readonly cell: number
 }
 
 export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" })
   if (!gl) return null
-  const program = gl.createProgram()!
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-    const s = gl.createShader(type)!
-    gl.shaderSource(s, source)
-    gl.compileShader(s)
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-      console.warn("lake: shader", gl.getShaderInfoLog(s))
-      return null
+  const build = (fragment: string) => {
+    const made = gl.createProgram()!
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      const s = gl.createShader(type)!
+      gl.shaderSource(s, source)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        console.warn("lake: shader", gl.getShaderInfoLog(s))
+        return null
+      }
+      gl.attachShader(made, s)
     }
-    gl.attachShader(program, s)
+    gl.linkProgram(made)
+    return gl.getProgramParameter(made, gl.LINK_STATUS) ? made : null
   }
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
+  const program = build(FRAGMENT), spread = build(SPREAD)
+  if (!program || !spread) return null
   gl.useProgram(program)
   gl.bindVertexArray(gl.createVertexArray())
   const at = (name: string) => gl.getUniformLocation(program, name)
@@ -127,14 +147,36 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
 
   const pens = Array.from({ length: TILES }, () => document.createElement("canvas").getContext("2d"))
   const boxes = new Int32Array(TILES * 4)
-  let k = 0, cols = 0
+  let k = 0, cols = 0, cell = 0, w = 0, h = 0
+  let uneven = false
+  const page = gl.createTexture(), frame = gl.createFramebuffer()
+  textures.push(page)
 
-  const load = (picture: Fine) => {
+  const load = (picture: Fine, screen: number) => {
+    cell = screen
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
     if (picture.w > max || picture.h > max || gl.isContextLost()) return false
-    canvas.width = picture.w
-    canvas.height = picture.h
-    gl.viewport(0, 0, picture.w, picture.h)
+    w = picture.w
+    h = picture.h
+    uneven = cell % picture.k !== 0
+    const times = uneven ? cell / picture.k : 1
+    canvas.width = Math.round(w * times)
+    canvas.height = Math.round(h * times)
+    gl.activeTexture(gl.TEXTURE6)
+    gl.bindTexture(gl.TEXTURE_2D, page)
+    if (uneven) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR)
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page, 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.useProgram(spread)
+      gl.uniform1i(gl.getUniformLocation(spread, "uFrom"), 6)
+      gl.uniform2f(gl.getUniformLocation(spread, "uFine"), w, h)
+      gl.uniform1f(gl.getUniformLocation(spread, "uTimes"), times)
+    }
+    gl.useProgram(program)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     for (const [i, data, rows] of [[0, picture.px, picture.h], [1, picture.light, picture.rows], [2, picture.veil, picture.rows]] as const) {
@@ -182,14 +224,24 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     for (const [name, v] of [["uGlow", o.glow], ["uSun", o.sun], ["uSunLow", o.sunLow], ["uMoon", o.moon], ["uMare", o.mare], ["uHalo", o.halo], ["uLamp", o.lamp]] as const) gl.uniform3f(u[name]!, v[0], v[1], v[2])
     gl.uniform4f(u.uAmount!, o.glowA * (1 + 0.5 * f.low * f.aurora), o.sunA, o.moonA, o.haloA)
     gl.uniform3f(u.uStar!, o.starA, f.aurora * o.auroraA, f.drift % 3600)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, uneven ? frame : null)
+    gl.viewport(0, 0, w, h)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (!uneven) return
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(spread)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.useProgram(program)
   }
 
   const free = () => {
     k = 0
     textures.forEach((t) => gl.deleteTexture(t))
     gl.deleteProgram(program)
+    gl.deleteProgram(spread)
+    gl.deleteFramebuffer(frame)
     gl.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  return { load, draw, free, most: 99, get k() { return k }, get cols() { return cols } }
+  return { load, draw, free, most: 99, get k() { return k }, get cols() { return cols }, get cell() { return cell } }
 }

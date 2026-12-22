@@ -55,7 +55,7 @@ let glass: typeof import("./lake-screens.ts") | null = null
 let pick: Choice = "now"
 // The definition test: 0 is the picture as it was, 1 about nine times the
 // pixels, 2 as many as the screen has, up to 64 times.
-let detail: 0 | 1 | 2 = 2
+let detail = 4 // fine pixels to a picture pixel, each way, or the nearest step under it
 
 // The mixer's effects, once its module is there (the player loads it too).
 let dj: typeof import("./dj.ts") | null = null
@@ -153,13 +153,15 @@ const bind = (root: HTMLElement): (() => void) => {
   let failed = false
   let frames = 0, busy = 0, since = 0
   let stats = ""
-  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w)
-  const steps = (): [number, number, number] => {
+  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow)
+  const steps = () => {
     let most = Math.min(cellNow, FINEST, lens?.most ?? FINEST)
-    // Every fine pixel is a whole number of screen pixels.
     while (cellNow % most) most--
     const middle = most % 3 === 0 && most > 3 ? 3 : most % 2 === 0 && most > 2 ? 2 : most
-    return [1, middle, most]
+    // Four each way isn't a whole number of screen pixels everywhere, so the
+    // GPU evens it out.
+    const four = most > 4 && (lens?.most ?? FINEST) > 4 ? 4 : most
+    return [...new Set([1, middle, four, most])].sort((a, b) => a - b)
   }
   const detailLabel = () => {
     if (!detailButton) return
@@ -171,7 +173,7 @@ const bind = (root: HTMLElement): (() => void) => {
   }
   const refine = () => {
     if (!scene || !fineCanvas) return
-    wantedK = steps()[detail]!
+    wantedK = steps().filter((n) => n <= detail).at(-1)!
     root.toggleAttribute("data-lake-fine", fineOn())
     detailLabel()
     if (wantedK < 2 || fineOn() || failed) return
@@ -190,14 +192,14 @@ const bind = (root: HTMLElement): (() => void) => {
       return
     }
     worker ??= new Worker(new URL("./lake-fine-worker.ts", import.meta.url), { type: "module" })
-    const id = ++order
+    const id = ++order, cell = cellNow
     worker.onerror = () => {
       failed = true
       detailLabel()
     }
     worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine }>) => {
       if (!alive || e.data.id !== order || !lens) return
-      failed = !lens.load(e.data.picture)
+      failed = !lens.load(e.data.picture, cell)
       stats = ""
       frames = busy = 0
       if (!failed && hour) draw()
@@ -219,10 +221,7 @@ const bind = (root: HTMLElement): (() => void) => {
     detailLabel()
   }
   const onDetail = () => {
-    // On a plain screen the last two steps are the same, so skip one.
-    const at = steps()
-    detail = ((detail + 1) % 3) as 0 | 1 | 2
-    if (detail === 2 && at[1] === at[2]) detail = 0
+    detail = steps().find((n) => n > wantedK) ?? 1
     stats = ""
     frames = busy = 0
     refine()
