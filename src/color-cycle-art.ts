@@ -149,3 +149,30 @@ export const makeCoverTint = (sample = artTint) => {
   }
 }
 export const syncCoverTint = makeCoverTint()
+
+/** One pending cover per platter; keep its old light until the new sample is
+ * ready. Neutral means the stock rainbow/clear reflections, not a black tint. */
+export const makePlatterTint = (sample = artTint) => {
+  const picks = new WeakMap<HTMLElement, { src: string }>()
+  return (element: HTMLElement, src: string) => {
+    if ((picks.get(element)?.src ?? "") === src) return
+    const current = { src }
+    picks.set(element, current)
+    if (!src) {
+      element.style.removeProperty("--platter-cover")
+      return
+    }
+    void sample(src).then((tint) => {
+      if (picks.get(element) !== current || !element.isConnected) return
+      if (tint) {
+        element.style.setProperty("--platter-tint", `rgb(${tint.join(" ")})`)
+        element.style.setProperty("--platter-cover", "100%")
+      } else {
+        // Keep the previous hue while its contribution fades to zero.
+        element.style.removeProperty("--platter-cover")
+      }
+    })
+  }
+}
+
+export const syncPlatterTint = makePlatterTint()

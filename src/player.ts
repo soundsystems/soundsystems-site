@@ -12,7 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
-import { syncCoverTint } from "./color-cycle-art.ts"
+import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
@@ -1355,6 +1355,11 @@ const syncUi = () => {
     b.disabled = !upNext.length
     const prev = b.classList.contains("cd-prev")
     setLabel(b, `${prev ? "Previous" : "Next"} track on deck ${d.toUpperCase()}`)
+  })
+  // Album light belongs to the physical deck, never the crossfader winner.
+  document.querySelectorAll<HTMLElement>(".cd-scene,.dj-disc").forEach((el) => {
+    const d: Deck = el.classList.contains("dj-disc") ? "b" : "a"
+    syncPlatterTint(el, decks[d].track?.art ?? "")
   })
   document.querySelectorAll<HTMLElement>(".cd-track,.dj-track").forEach((el) => {
     const d: Deck = el.dataset.deck === "b" ? "b" : "a"

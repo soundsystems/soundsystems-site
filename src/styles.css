@@ -441,6 +441,29 @@ html {
   box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
 }
 
+/* Album light animates only during cover changes, independently per deck.
+   Inherited typed values let the existing fixed-direction surfaces use the
+   same tint without touching the rotation or audio loop. */
+@property --platter-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: white;
+}
+@property --platter-cover {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.cd-scene,
+.dj-disc {
+  transition: --platter-tint 625ms cubic-bezier(0.333, 0, 0.667, 1),
+    --platter-cover 625ms cubic-bezier(0.333, 0, 0.667, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-scene,
+  .dj-disc { transition: none; }
+}
+
 /* Rim ring, painted above the rainbow layer. */
 .cd-face::after {
   content: "";
@@ -481,6 +504,25 @@ html {
       #a8f0ff 315deg,
       #d9d9d9 360deg
     );
+}
+
+@supports (background: conic-gradient(color-mix(in oklab, white calc(60% * 0.5), black), white)) {
+  .cd-face::before {
+    background:
+      radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+      conic-gradient(
+        from 200deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 0deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.18), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.74), #9fe8ff)) 45deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.25), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.88), #c9d6ff)) 90deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.44), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.71), #e0a8ff)) 135deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.62), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.44), #ffc9e3)) 180deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.59), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.20), #ffe39a)) 225deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.45), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.17), #c8ffd8)) 270deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.27), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.33), #a8f0ff)) 315deg,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 360deg
+      );
+  }
 }
 
 /* WebKit (iOS Safari) only honours backface-visibility on an element that
@@ -1554,6 +1596,26 @@ html {
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
+}
+
+/* A directional light on each groove field, separate from the label. */
+.cd-grooves::before,
+.dj-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: var(--platter-cover, 0%);
+}
+.cd-grooves::before {
+  background: radial-gradient(ellipse 53% 38% at 9% 4%,
+    color-mix(in oklab, var(--platter-tint, white) 76%, transparent), transparent 95%);
+  mask-image: radial-gradient(circle closest-side, transparent 54%, #000 70%);
+}
+.dj-light::before {
+  background: radial-gradient(ellipse 72% 55% at 10% 16%,
+    color-mix(in oklab, var(--platter-tint, white) 74%, transparent), transparent 96%);
+  mask-image: radial-gradient(circle closest-side, transparent 48%, #000 69%);
 }
 
 /* Streak on its own layer: follows the platter speed through opacity only. */
@@ -4283,8 +4345,9 @@ button.dj-track-btn:not(.is-skel) {
 
 /* Only the two live deck titles, never the badge, up-next or controls. */
 .queue-deck {
-  background-image: radial-gradient(ellipse 75% 135% at 0.75rem 50%,
-    color-mix(in srgb, var(--album-tint) 38%, transparent), transparent 96%);
+  background-image: radial-gradient(ellipse 4.25rem 85% at 4.25rem 50%,
+    color-mix(in oklab, var(--album-tint) 28%, transparent),
+    color-mix(in oklab, var(--album-tint) 12%, transparent) 42%, transparent 100%);
   /* Leave the transparent A/B badge column exactly as it was. */
   background-size: calc(100% - 2.375rem) 100%;
   background-position: right center;

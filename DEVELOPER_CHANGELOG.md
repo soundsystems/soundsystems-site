@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse the shared album sample for independent platter lighting. Typed color and blend strength settle over 625ms; while a replacement loads the last valid light stays, stale replies are ignored, and unavailable covers restore the stock lighting. Reduced motion updates immediately.
+
 - Keep the playlist’s loaded A/B rows mounted across state redraws and reuse the shared album sample for their background only. Clear pending tint on dialog close. Up-next rows, deck badges and queue controls keep their existing styling.
 
 - Share one cached cover sample between the wordmark and all three album-tint surfaces. Tint only the full mini player and each ready deck title strip; generation checks ignore stale cover reads, and reduced motion removes the tint transition.

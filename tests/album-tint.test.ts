@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { artRamp, artTint, makeCoverTint, stopsFromPixels } from "../src/color-cycle-art.ts"
+import { artRamp, artTint, makeCoverTint, makePlatterTint, stopsFromPixels } from "../src/color-cycle-art.ts"
 import type { RGB } from "../src/color-cycle-word.ts"
 
 test("the ramp and tint share one decode and sample per URL, including neutral covers", async () => {
@@ -87,4 +87,36 @@ test("tint ignores out-of-order samples, folds and detached surfaces", async () 
   pending[4]!([5, 6, 7])
   await Promise.resolve()
   assert.equal(value, "")
+})
+
+test("platter colors stay stable until the latest cover settles, with neutral reset", async () => {
+  const pending = new Map<string, (tint: RGB | null) => void>()
+  const sync = makePlatterTint(src => new Promise(resolve => pending.set(src, resolve)))
+  const styles = new Map<string, string>()
+  const node = { isConnected: true, style: {
+    removeProperty: (key: string) => { styles.delete(key) },
+    setProperty: (key: string, value: string) => { styles.set(key, value) }
+  } } as unknown as HTMLElement
+  sync(node, "warm")
+  pending.get("warm")?.([220, 151, 68])
+  await Promise.resolve()
+  assert.equal(styles.get("--platter-tint"), "rgb(220 151 68)")
+  assert.equal(styles.get("--platter-cover"), "100%")
+  sync(node, "slow")
+  sync(node, "cold")
+  assert.equal(styles.get("--platter-tint"), "rgb(220 151 68)")
+  pending.get("cold")?.([53, 106, 216])
+  pending.get("slow")?.([194, 50, 85])
+  await Promise.resolve()
+  assert.equal(styles.get("--platter-tint"), "rgb(53 106 216)")
+  sync(node, "gray")
+  pending.get("gray")?.(null)
+  await Promise.resolve()
+  assert.equal(styles.has("--platter-cover"), false)
+  assert.equal(styles.get("--platter-tint"), "rgb(53 106 216)")
+  sync(node, "late")
+  sync(node, "")
+  pending.get("late")?.([1, 2, 3])
+  await Promise.resolve()
+  assert.equal(styles.has("--platter-cover"), false)
 })
