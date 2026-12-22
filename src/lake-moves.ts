@@ -318,7 +318,9 @@ export const makeReader = (chance: () => number = Math.random) => {
     // By hand, from the test preview.
     call: (name: Scene) => {
       wanted.length = 0
-      end()
+      // Nobody is left in the lake: whoever is out there gets back on board first.
+      if (c.scene && WATER.includes(c.scene.name)) say(`${name === "swim" ? "all in" : name} is next`)
+      else end()
       wanted.push({ name, until: clock + 200 })
     },
     drop: (big: number) => {

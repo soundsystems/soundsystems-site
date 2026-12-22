@@ -283,6 +283,19 @@ test("nobody flies out of the lake: they climb a ladder, and stay wet for a whil
   }
 })
 
+test("a button pressed while they are in the lake waits until they are out", () => {
+  const s = set(0.9)
+  s.play(16)
+  s.reader.call("swim")
+  s.play(20)
+  s.reader.call("conga")
+  s.play(4)
+  assert.equal(s.reader.crowd.scene?.name, "swim")
+  s.play(30)
+  assert.equal(s.reader.crowd.scene?.name, "conga")
+  assert.equal(s.reader.crowd.damp?.name, "swim")
+})
+
 test("every effect moves the crowd a long way, and more the further it is turned up", () => {
   const hands = (c: Partial<Crowd>) => ALL.map((i) => poseOf(i, i % 30, { ...CALM, ...c }, { sway: 4.25, drift: 2, low: 0, aurora: 1 }))
   const far = (a: ReturnType<typeof hands>, b: ReturnType<typeof hands>) => a.reduce((sum, p, i) => sum + Math.hypot(p.arms[1][1][0] - b[i]!.arms[1][1][0], p.arms[1][1][1] - b[i]!.arms[1][1][1]) + Math.abs(p.hipY - p.lift - b[i]!.hipY + b[i]!.lift), 0) / a.length
