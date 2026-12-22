@@ -1393,7 +1393,8 @@ html {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mixer-dialog .dj-chip { transition: none; }
+  .mixer-dialog .dj-chip,
+  .mixer-dialog .dj-chip.is-target[data-cover-tint] { transition: none; }
 }
 
 .dj-chip:focus-visible,
