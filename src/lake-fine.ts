@@ -13,7 +13,7 @@ import {
   BLACKS, BLACKS_N, CLOUD, CLOUD_N, CONE, CONE_N, clamp, fbm, GREY, GREY_N, hash, HEIGHT, HORIZON, LED, LED_N, MOON_R, NAVY, noise, SAND,
   SAND_N, SILVER, SKY, SKY_N, smooth, SUN_R, TUBE, WOOD, WOOD_N, type Box
 } from "./lake-scene.ts"
-import { brushOf, dith, paintCity, paintFloat, paintRaft, paintWater, viewOf } from "./lake-view.ts"
+import { brushOf, dith, mod, type Place, type Spot } from "./lake-view.ts"
 
 export type Fine = {
   w: number // in fine pixels
@@ -23,13 +23,18 @@ export type Fine = {
   px: Uint16Array // palette index, plus OPEN where a boat can sail
   light: Uint16Array // sky 2 bits, sun 4, moon 4, beam 6
   veil: Uint16Array // aurora 8 bits, star 8
+  place: Place["name"]
+  spot: Spot
 }
 export const OPEN = 0x8000
+// Some things stand out in the water, like a pier. For those, how many rows
+// under the horizon they meet it: a boat nearer than that sails in front.
+export const NEAR = 9 // the bits from here up, 5 of them
 
 const step = (a: number, b: number, v: number) => smooth(clamp((v - a) / (b - a)))
-const mod = (a: number, n: number) => ((a % n) + n) % n
 
-export const buildFine = (cols: number, k: number, screens: readonly Box[], done?: (part: number) => void): Fine => {
+export type Order = { cols: number; k: number; screens: readonly Box[]; bearing: number }
+export const buildFine = (place: Place, { cols, k, screens, bearing }: Order, done?: (part: number) => void): Fine => {
   const W = cols * k, H = HEIGHT * k, rows = HORIZON * k
   const w = cols
   const n = W * H
@@ -38,7 +43,7 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   const light = new Uint16Array(W * rows)
   const veil = new Uint16Array(W * rows)
 
-  const view = viewOf(w)
+  const view = place.view(w, bearing)
   const { small, mid, discX, sunX } = view
   const sunY = HORIZON - 11.5
   const moonY = HORIZON - 63.5
@@ -175,17 +180,10 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   }
   done?.(0.35)
 
-  paintWater(brush, view)
-  done?.(0.55)
-  paintCity(brush, view)
-  done?.(0.72)
-  const behind = px.slice()
-  paintFloat(brush, view)
-  paintRaft(brush, view)
+  const kept = place.back(brush, view, done)
 
   // The beam: shells of a narrow cone each way from the lamp.
-  const ly = HORIZON - 10.8, tx = view.lightX
-  const far = Math.min(w * 0.4, 130)
+  const { x: tx, y: ly, wide, reach: far } = view.lamp
   for (let Y = 0; Y < rows; Y++) {
     const y = (Y + 0.5) / k
     for (let X = 0; X < W; X++) {
@@ -194,7 +192,7 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
       if (!sky[at] || (m && m < 7)) continue
       const dx = (X + 0.5) / k - tx
       const r = Math.abs(dx)
-      if (r < 1.2) continue
+      if (r < wide) continue
       const off = Math.abs(y - ly + r * 0.075) / (0.8 + r * 0.055)
       if (off > 1) continue
       const s = Math.floor((r / far) * 16 + (dith(X, Y) - 0.5) * 0.9)
@@ -409,11 +407,16 @@ export const buildFine = (cols: number, k: number, screens: readonly Box[], done
   }
   done?.(0.93)
 
-  // Boats sail in front of everything but the raft and what is on it.
+  place.front(brush, view)
+
+  const nearer = place.before(brush, view, kept)
+  const flags = new Uint16Array(n)
   for (let i = 0; i < n; i++) {
-    if (px[i] === behind[i]) px[i]! |= OPEN
-    if (i < sky.length) light[i]! |= sky[i]!
+    const row = nearer(i)
+    flags[i] = row === 0 ? OPEN : row < 32 ? row << NEAR : 0
   }
+  for (let i = 0; i < n; i++) px[i]! |= flags[i]!
+  for (let i = 0; i < sky.length; i++) light[i]! |= sky[i]!
   done?.(1)
-  return { w: W, h: H, k, rows, px, light, veil }
+  return { w: W, h: H, k, rows, px, light, veil, place: place.name, spot: view }
 }

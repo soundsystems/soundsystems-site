@@ -9,6 +9,7 @@ import type { Frame, Hour, Scene } from "./lake-scene.ts"
 import type { Screens, Signal } from "./lake-screens.ts"
 import type { Fine } from "./lake-fine.ts"
 import type { Lens } from "./lake-gl.ts"
+import type { Place } from "./lake-view.ts"
 
 // Drives Lake Effect on the home page (src/lake-scene.ts, and the
 // rack's screens in src/lake-screens.ts; both are only fetched once the page is
@@ -30,7 +31,13 @@ import type { Lens } from "./lake-gl.ts"
 // - and its effects: reverb, flanger, filters, rolls and the trans gate, each as
 //   far as it is turned up. The gate dims the rack's lamps too.
 //
-// The button steps through the hours by hand. A picked hour stays, music or not.
+// One button steps through the hours by hand. A picked hour stays, music or not.
+// The other changes the view: from a raft off Oak Street Beach (src/lake-raft.ts)
+// or from the sand at Michigan City (src/lake-beach.ts). Only the one that is
+// showing is fetched.
+//
+// It draws as often as the display asks, and does less on a device that can't
+// keep that up (`keepUp`).
 //
 // Reduced motion: a still picture, repainted only when something changes.
 
@@ -39,7 +46,7 @@ type Choice = (typeof PICKS)[number]
 const DECKS = ["a", "b"] as const
 type Deck = (typeof DECKS)[number]
 
-const FRAME_MS = 1000 / 30
+const EASY_MS = 1000 / 30 // between frames without a GPU, or on a phone that can't keep up
 const IDLE = { waves: 3.2, surf: 1 / 9, beam: 1 / 11, curtain: 2, wheel: 1.6, sway: 0.4 } // a second
 const ROUND = 240 // seconds for every boat to have had its turn
 const SCREEN_MS = 1000 / 60
@@ -53,6 +60,20 @@ const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds)
 let art: typeof import("./lake-scene.ts") | null = null
 let glass: typeof import("./lake-screens.ts") | null = null
 let pick: Choice = "now"
+
+type ViewName = Place["name"]
+let view: ViewName = "raft"
+const places: Partial<Record<ViewName, Place>> = {}
+const fetchPlace = async (name: ViewName): Promise<Place> =>
+  (places[name] ??= name === "raft" ? (await import("./lake-raft.ts")).raft : (await import("./lake-beach.ts")).beach)
+const painter = (name: ViewName) =>
+  name === "raft"
+    ? new Worker(new URL("./lake-fine-raft.ts", import.meta.url), { type: "module" })
+    : new Worker(new URL("./lake-fine-beach.ts", import.meta.url), { type: "module" })
+const SEEN: Record<ViewName, { from: string; picture: string }> = {
+  raft: { from: "from a raft off Oak Street Beach", picture: "on a raft off Oak Street Beach, with the towers of Chicago standing over them" },
+  beach: { from: "from the dunes at Michigan City", picture: "on the beach at Michigan City, with Mount Baldy, the pierhead lighthouse and Chicago far across Lake Michigan" }
+}
 // The definition test: 0 is the picture as it was, 1 about nine times the
 // pixels, 2 as many as the screen has, up to 64 times.
 let detail = 4 // fine pixels to a picture pixel, each way, or the nearest step under it
@@ -106,6 +127,8 @@ const bind = (root: HTMLElement): (() => void) => {
   const fineCanvas = root.querySelector<HTMLCanvasElement>(".lake-fine")
   const detailButton = root.querySelector<HTMLButtonElement>(".lake-detail")
   const waterButton = root.querySelector<HTMLButtonElement>(".lake-water")
+  const viewButton = root.querySelector<HTMLButtonElement>(".lake-view")
+  const rateText = root.querySelector<HTMLElement>(".lake-rate")
   let mirror = true // the test preview can show the water with and without its reflections
   const ctx = canvas?.getContext("2d", { alpha: false })
   const panelCtx = panel?.getContext("2d")
@@ -135,6 +158,7 @@ const bind = (root: HTMLElement): (() => void) => {
   let wobble = 0 // the filter effect's sweep, in turns
   let rolling: { deck: Deck; from: number } | null = null // where a roll began
   let screenAcc = 0
+  let easy = false // every other frame, for a phone that can't keep up
   let near = false
   let onScreen = false
   let alive = true
@@ -143,19 +167,24 @@ const bind = (root: HTMLElement): (() => void) => {
   const label = () => {
     button.dataset.hour = pick
     button.setAttribute("aria-label", `Time of day at the lake: ${pick}. Tap for the next`)
+    if (!viewButton) return
+    viewButton.dataset.view = view === "raft" ? "raft" : "dunes"
+    viewButton.setAttribute("aria-label", `View: ${SEEN[view].from}. Tap for the other`)
+    canvas.setAttribute("aria-label", `Pixel art of two studio monitors and a rack of audio gear ${SEEN[view].picture}`)
   }
 
   // ---- the definition test
   let lens: Lens | null = null
   let lensAsked = false
-  let worker: Worker | null = null
+  let worker: { name: ViewName; at: Worker } | null = null
+  const drawn = new Map<string, Fine>() // the last two fine pictures, one to a view
   let order = 0
   let cellNow = 1
   let wantedK = 1 // fine pixels to a picture pixel, each way
   let failed = false
-  let frames = 0, busy = 0, since = 0
-  let stats = ""
-  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow)
+  let limit = Infinity // the finest step this device has been found to keep up at
+  let chosen = false // a step picked by hand stays
+  const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow && lens.place === scene.place)
   const steps = () => {
     let most = Math.min(cellNow, FINEST, lens?.most ?? FINEST)
     while (cellNow % most) most--
@@ -168,14 +197,14 @@ const bind = (root: HTMLElement): (() => void) => {
   const detailLabel = () => {
     if (!detailButton) return
     const waiting = wantedK > 1 && !fineOn() && !failed
-    const text = `${wantedK * wantedK}x${failed ? " (not on this browser)" : waiting ? ", drawing" : stats}`
+    const text = `${wantedK * wantedK}x${failed ? " (not on this browser)" : waiting ? ", drawing" : lens && !lens.gpu && wantedK > 1 ? ", no GPU" : ""}`
     if (detailButton.dataset.detail === text) return
     detailButton.dataset.detail = text
     detailButton.setAttribute("aria-label", `Detail of the picture: ${wantedK * wantedK} times the pixels. Tap for the next`)
   }
   const refine = () => {
     if (!scene || !fineCanvas) return
-    wantedK = steps().filter((n) => n <= detail).at(-1)!
+    wantedK = steps().filter((n) => n <= Math.min(detail, limit)).at(-1)!
     root.toggleAttribute("data-lake-fine", fineOn())
     detailLabel()
     if (wantedK < 2 || fineOn() || failed) return
@@ -193,34 +222,98 @@ const bind = (root: HTMLElement): (() => void) => {
       })
       return
     }
-    worker ??= new Worker(new URL("./lake-fine-worker.ts", import.meta.url), { type: "module" })
-    const id = ++order, cell = cellNow
-    worker.onerror = () => {
-      failed = true
-      detailLabel()
-    }
-    worker.onmessage = (e: MessageEvent<{ id: number; picture: Fine }>) => {
-      if (!alive || e.data.id !== order || !lens) return
-      failed = !lens.load(e.data.picture, cell)
-      stats = ""
-      frames = busy = 0
+    const show = (picture: Fine) => {
+      failed = !lens!.load(picture, cellNow)
+      pace.from = 0
       if (!failed && hour) draw()
       root.toggleAttribute("data-lake-fine", fineOn())
       detailLabel()
     }
-    worker.postMessage({ id, cols: scene.w, k: wantedK, screens: scene.screens })
+    const { w: cols, place: name } = scene
+    const id = ++order
+    const key = `${name}/${cols}/${wantedK}/${Math.round(bearing)}`
+    const kept = drawn.get(key)
+    if (kept) return show(kept)
+    if (worker?.name !== name) {
+      worker?.at.terminate()
+      worker = { name, at: painter(name) }
+    }
+    worker.at.onerror = () => {
+      failed = true
+      detailLabel()
+    }
+    worker.at.onmessage = (e: MessageEvent<{ id: number; picture: Fine }>) => {
+      if (!alive || e.data.id !== order || !lens) return
+      drawn.set(key, e.data.picture)
+      if (drawn.size > 2) drawn.delete(drawn.keys().next().value!)
+      show(e.data.picture)
+    }
+    worker.at.postMessage({ id, cols, k: wantedK, screens: scene.screens, bearing })
   }
-  // Frames a second and the work behind each, for judging the test on a phone.
-  const tally = (ms: number) => {
-    const at = performance.now()
-    if (!frames) since = at
-    frames++
-    busy += ms
-    if (at - since < 2000 || (wantedK > 1 && !fineOn())) return
-    const soft = wantedK > 1 && lens && lens.most < FINEST ? ", no GPU" : ""
-    stats = `${soft}, ${Math.round(((frames - 1) * 1000) / (at - since))} fps, ${(busy / frames).toFixed(1)} ms`
-    frames = busy = 0
-    detailLabel()
+
+  // Keeps to the display's own rate, up to 60 a second at least. When frames
+  // come late for a while, it first holds still for a moment to see how often
+  // the browser would call if there was nothing to draw: a phone saving its
+  // battery only calls 30 times a second, and drawing less would change nothing.
+  // Otherwise it goes from sixteen times the pixels to nine, then to every other
+  // frame, then to the plain picture, and stays there.
+  const pace = { from: 0, last: 0, calls: 0, frames: 0, late: 0, own: 60, rate: 60, hold: 0, quick: Infinity, asked: 0 }
+  const keepUp = (at: number, drew: boolean): boolean => {
+    const gap = at - pace.last
+    pace.last = at
+    if (pace.hold) {
+      // The first few of these still wait on what was drawn before.
+      if (--pace.hold < 4) pace.quick = Math.min(pace.quick, gap)
+      if (pace.hold) return true
+      pace.own = Math.min(240, 1000 / pace.quick)
+      pace.from = 0
+      if (pace.late >= 2 && !fits(pace.rate)) easier()
+      pace.late = 0
+      return false
+    }
+    if (!pace.from || gap > 500) {
+      pace.from = at
+      pace.calls = pace.frames = 0
+      return false
+    }
+    pace.calls++
+    if (drew) pace.frames++
+    const seconds = (at - pace.from) / 1000
+    if (seconds < 1) return false
+    pace.rate = pace.calls / seconds
+    if (rateText) rateText.textContent = `${Math.round(pace.frames / seconds)} fps`
+    if (pace.rate > pace.own) pace.own = pace.rate
+    pace.from = at
+    pace.calls = pace.frames = 0
+    if (!fineOn() && !easy && wantedK > 1) return false // still loading
+    pace.late = fits(pace.rate) ? 0 : pace.late + 1
+    if (pace.late < 3 || at - pace.asked < 8000) return false
+    pace.asked = at
+    pace.hold = 7
+    pace.quick = Infinity
+    return true
+  }
+  const fits = (rate: number) => (lens?.gpu === false ? rate > 15 : rate > 0.8 * Math.min(60, pace.own) * (easy ? 0.6 : 1))
+  const easier = () => {
+    if (chosen) return
+    if (lens?.gpu && wantedK > 3) limit = 3
+    else if (!easy && lens?.gpu) easy = true
+    else limit = 1
+    refine()
+    if (hour) draw()
+  }
+  // Phones take the GPU back from pages in the background.
+  const onLost = (e: Event) => {
+    e.preventDefault()
+    if (!alive) return
+    lens = null
+    root.removeAttribute("data-lake-fine")
+    if (hour) draw()
+  }
+  const onRestored = () => {
+    if (!alive) return
+    lensAsked = false
+    refine()
   }
   const onWater = () => {
     mirror = !mirror
@@ -230,9 +323,10 @@ const bind = (root: HTMLElement): (() => void) => {
     if (reduceMotion()) start()
   }
   const onDetail = () => {
+    limit = Infinity
+    chosen = true
+    easy = false
     detail = steps().find((n) => n > wantedK) ?? 1
-    stats = ""
-    frames = busy = 0
     refine()
     if (hour) draw()
     if (reduceMotion()) start()
@@ -240,8 +334,10 @@ const bind = (root: HTMLElement): (() => void) => {
 
   // One picture pixel is a whole number of device pixels: about 2 CSS pixels
   // on phones, 3 on wider screens, 4 on very wide ones.
+  let bearing = 286
   const layout = () => {
-    if (!art) return
+    const place = places[view]
+    if (!art || !place) return
     const width = root.clientWidth
     if (!width) return
     const dpr = window.devicePixelRatio || 1
@@ -255,8 +351,11 @@ const bind = (root: HTMLElement): (() => void) => {
     }
     canvas.style.width = `${(cols * cell) / dpr}px`
     canvas.style.height = `${(art.HEIGHT * cell) / dpr}px`
-    const grown = scene?.w !== cols
-    if (grown) scene = art.buildScene(cols)
+    const grown = scene?.w !== cols || scene.place !== view
+    if (grown) {
+      bearing = art.sunsetBearing(new Date())
+      scene = art.buildScene(cols, place, bearing)
+    }
     if (scene) layScreens(scene, cell, dpr, grown)
     if (!grown || !scene) {
       if (resized) refine()
@@ -386,14 +485,12 @@ const bind = (root: HTMLElement): (() => void) => {
   const draw = () => {
     if (!art || !scene || !image || !hour) return
     const f: Frame = { hour, ...now, bend: mirror ? 1 : 0, ramp, low: hits.kick.level, mid: hits.snare.level, high: hits.hat.level, dark }
-    const from = performance.now()
     if (fineOn()) lens!.draw(f)
     else {
       art.renderScene(scene, f, dst)
       ctx.putImageData(image, 0, 0)
     }
-    tally(performance.now() - from)
-    root.dataset.lakeReady = ""
+    if (!("lakeReady" in root.dataset)) root.dataset.lakeReady = ""
   }
 
   const step = (at: number, dt: number) => {
@@ -455,7 +552,9 @@ const bind = (root: HTMLElement): (() => void) => {
     last = at
     acc += dt
     screenAcc += dt
-    if (acc * 1000 >= FRAME_MS - 2 || !hour) {
+    const draws = !hour || acc * 1000 >= (fineOn() && lens!.gpu && !easy ? 0 : EASY_MS - 2)
+    if (keepUp(at, draws)) return
+    if (draws) {
       step(at, acc)
       acc = 0
       draw()
@@ -503,7 +602,7 @@ const bind = (root: HTMLElement): (() => void) => {
   const load = () => {
     if (asked) return
     asked = true
-    Promise.all([import("./lake-scene.ts"), import("./lake-screens.ts")]).then(
+    Promise.all([import("./lake-scene.ts"), import("./lake-screens.ts"), fetchPlace(view)]).then(
       ([scenery, displays]) => {
         art = scenery
         glass = displays
@@ -520,6 +619,29 @@ const bind = (root: HTMLElement): (() => void) => {
     label()
     if (reduceMotion()) start()
   }
+  // Through black, so neither view shows half drawn.
+  let turning = false
+  const onView = async () => {
+    if (turning || !scene) return
+    turning = true
+    const to: ViewName = view === "raft" ? "beach" : "raft"
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+    root.dataset.lakeTurning = ""
+    try {
+      await Promise.all([fetchPlace(to), wait(reduceMotion() ? 0 : 300)])
+      if (!alive) return
+      view = to
+      label()
+      layout()
+      if (hour) draw()
+      if (reduceMotion()) start()
+      for (let i = 0; i < 30 && wantedK > 1 && !failed && !fineOn(); i++) await wait(50)
+    } catch {
+      // The other view couldn't be fetched, so this one stays.
+    }
+    delete root.dataset.lakeTurning
+    turning = false
+  }
   const onVisibility = () => (document.hidden ? stop() : start())
   const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
   const onMotion = () => {
@@ -534,6 +656,9 @@ const bind = (root: HTMLElement): (() => void) => {
 
   label()
   button.addEventListener("click", onPick)
+  viewButton?.addEventListener("click", onView)
+  fineCanvas?.addEventListener("webglcontextlost", onLost)
+  fineCanvas?.addEventListener("webglcontextrestored", onRestored)
   detailButton?.addEventListener("click", onDetail)
   waterButton?.addEventListener("click", onWater)
   document.addEventListener("visibilitychange", onVisibility)
@@ -570,9 +695,12 @@ const bind = (root: HTMLElement): (() => void) => {
     early.disconnect()
     io.disconnect()
     button.removeEventListener("click", onPick)
+    viewButton?.removeEventListener("click", onView)
+    fineCanvas?.removeEventListener("webglcontextlost", onLost)
+    fineCanvas?.removeEventListener("webglcontextrestored", onRestored)
     detailButton?.removeEventListener("click", onDetail)
     waterButton?.removeEventListener("click", onWater)
-    worker?.terminate()
+    worker?.at.terminate()
     lens?.free()
     document.removeEventListener("visibilitychange", onVisibility)
     motion?.removeEventListener?.("change", onMotion)

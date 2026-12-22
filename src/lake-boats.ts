@@ -3,13 +3,12 @@
 // one. Lengths are in the original picture's pixels; the canvas has as many to
 // each as the picture does. Everybody on board has joints now.
 
-import { BOATS, clamp, hash, HORIZON, JEANS, LAMPS, lerp, loop, mix, rampAt, SKIN, smooth, TOPS, type Frame, type RGB } from "./lake-scene.ts"
+import { BOATS, clamp, hash, HORIZON, JEANS, LAMPS, lerp, LINE, loop, mix, rampAt, SKIN, smooth, TOPS, type Frame, type RGB } from "./lake-scene.ts"
 
 type Pen = CanvasRenderingContext2D
 type Boat = { kind: (typeof BOATS)[number]["kind"]; way: number; x: number }
 export const TILE = { w: 156, h: 104 } // units
 export const KEEL = TILE.h - 24 // the row of it that is the waterline
-const LINE = { yacht: 8, party: 24, sail: 15, ski: 27 } as const // the waterline, below the horizon
 const TAU = 2 * Math.PI
 
 // Who is on the lake, far ones first.
@@ -48,11 +47,12 @@ const lightOf = (f: Frame): Light => {
   }
 }
 
-// Draws one boat into its canvas, and says where the canvas goes, in units.
-export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number } => {
-  const line = HORIZON + LINE[b.kind]
-  const x = Math.round((b.x - TILE.w / 2) * k) / k
-  const y = line - KEEL
+// Where a boat's canvas goes, in units, and the row it floats at.
+export const placeBoat = (k: number, b: Boat) => ({ x: Math.round((b.x - TILE.w / 2) * k) / k, y: HORIZON + LINE[b.kind] - KEEL, row: LINE[b.kind] })
+
+// Draws one boat into its canvas.
+export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame) => {
+  const place = placeBoat(k, b), { x, y } = place, line = HORIZON + place.row
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, TILE.w * k, TILE.h * k)
   // Origin on the waterline, x forward, y up the page as always.
@@ -64,7 +64,7 @@ export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: 
   else if (b.kind === "yacht") yacht(g, f, l)
   else if (b.kind === "sail") sloop(g, f, l)
   else ski(g, f, l)
-  return { x, y }
+  return place
 }
 
 const box = (g: Pen, x: number, y: number, w: number, h: number, c: string) => {
@@ -95,6 +95,7 @@ const shape = (g: Pen, c: string | CanvasGradient, path: (g: Pen) => void) => {
 
 // The boat again on the water, in dashes that slide and break.
 const mirror = (g: Pen, f: Frame, from: number, to: number, deep: number, seed: number, color: (u: number, y: number) => [RGB, number]) => {
+  if ((f.bend ?? 0) > 0) return // the GPU mirrors the boat itself
   for (let y = 0.4; y < deep; y += 0.45) {
     const row = Math.round(y * 20)
     const inset = y * 0.5

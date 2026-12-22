@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { raft } from "../src/lake-raft.ts"
 import { buildScene } from "../src/lake-scene.ts"
 import { channelPass, gateShade, makeScreens, QUIET, sweepPass, type Signal } from "../src/lake-screens.ts"
 
-const boxes = buildScene(480).screens
+const boxes = buildScene(480, raft).screens
 const tone = (hz: number, loud: number): Signal => ({
   ...QUIET, speed: 1, level: 1,
   wave: Float32Array.from({ length: 1024 }, (_, i) => loud * Math.sin((2 * Math.PI * hz * i) / 48000)),
@@ -17,7 +18,7 @@ const run = (s: ReturnType<typeof makeScreens>, seconds: number, sig: Signal) =>
 
 test("the screens sit inside the rack at every width, clear of each other", () => {
   for (const w of [160, 195, 480, 853]) {
-    const { screens, h } = buildScene(w)
+    const { screens, h } = buildScene(w, raft)
     screens.forEach((b, i) => {
       assert.ok(b.x > 0 && b.x + b.w < w && b.y > 0 && b.y + b.h < h)
       if (i) assert.ok(b.y > screens[i - 1]!.y + screens[i - 1]!.h)

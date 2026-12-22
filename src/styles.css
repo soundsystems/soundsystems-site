@@ -4639,10 +4639,22 @@ button.dj-track-btn:not(.is-skel) {
   position: relative;
   padding-top: 1rem;
 }
-:is(.lake-water, .lake-detail) {
+.lake-view {
   margin-left: 1.5rem;
 }
-:is(.lake-hour, .lake-water, .lake-detail) {
+.lake-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.25rem;
+}
+.lake-rate {
+  min-width: 4.5rem;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: #ededed;
+}
+:is(.lake-hour, .lake-view, .lake-test button) {
   padding: 0.5rem 0;
   font-size: 0.8125rem;
   color: #a3a3b2;
@@ -4650,6 +4662,10 @@ button.dj-track-btn:not(.is-skel) {
 }
 .lake-hour::after {
   content: ", " attr(data-hour);
+  color: #ededed;
+}
+.lake-view::after {
+  content: ", " attr(data-view);
   color: #ededed;
 }
 .lake-water::after {
@@ -4661,17 +4677,23 @@ button.dj-track-btn:not(.is-skel) {
   color: #ededed;
 }
 @media (hover: hover) {
-  :is(.lake-hour, .lake-water, .lake-detail):hover {
+  :is(.lake-hour, .lake-view, .lake-test button):hover {
     color: #ededed;
   }
 }
-:is(.lake-hour, .lake-water, .lake-detail):focus-visible {
+:is(.lake-hour, .lake-view, .lake-test button):focus-visible {
   outline: 1px solid currentColor;
   outline-offset: 0.25rem;
+}
+/* From one view to the other through the page's black. */
+.lake[data-lake-turning] :is(.lake-canvas, .lake-fine, .lake-screens) {
+  opacity: 0;
+  transition: opacity 280ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .lake-canvas,
   .lake[data-lake-fine] .lake-fine,
+  .lake[data-lake-turning] :is(.lake-canvas, .lake-fine, .lake-screens),
   .lake-screens {
     transition: none;
   }

@@ -3,10 +3,9 @@
 // step, so `most` stops there.
 
 import { drawBoat, passing, TILE } from "./lake-boats.ts"
-import { OPEN, type Fine } from "./lake-fine.ts"
+import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
 import type { Lens } from "./lake-gl.ts"
 import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, type Frame } from "./lake-scene.ts"
-import { viewOf } from "./lake-view.ts"
 
 const pack = (r: number, g: number, b: number) =>
   0xff000000 | (Math.min(255, b) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)
@@ -36,8 +35,9 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
   // Halo and glow both fall off the same way.
   const fall = Float32Array.from({ length: 16 }, (_, i) => (i < 7 ? 0 : (1 - (i - 7) / 7.5) ** 1.6))
 
-  const draw = (f: Frame) => {
+  const draw = (given: Frame) => {
     if (!picture || !image) return
+    const f = { ...given, place: picture.place, bend: 0 } // no mirror without a GPU
     const { w, h, k, rows, px, light, veil } = picture
     buildColors(f)
     const o = f.hour
@@ -48,7 +48,7 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     const twinkle = Float32Array.from({ length: 32 }, (_, phase) =>
       (o.starA * (0.62 + 0.38 * Math.sin((f.drift % 3600) * (0.7 + (phase % 5) * 0.31) + phase)) * (1 - 0.35 * curtain)) / 7)
 
-    const lit = w * rows, split = viewOf(w / k).split * k
+    const lit = w * rows, split = picture.spot.split * k, west = split < 0 ? 1 : o.west
     for (let at = 0; at < lit; at++) {
       const index = px[at]! & 511, l = light[at]!, sky = l & 3, v = veil[at]!
       if (!sky || (l === sky && !v)) {
@@ -74,7 +74,7 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
       const sun = (l >> 2) & 15, moon = (l >> 6) & 15, beam = l >> 10, star = v >> 8
       if (sun) {
         const east = at % w < split
-        const side = east ? 1 - o.west : o.west, disc = east ? 0 : o.sunA * side
+        const side = east ? 1 - west : west, disc = east ? 0 : o.sunA * side
         add(o.glow, glowA * side * (sun < 7 ? 1 - disc : fall[sun]!))
         if (sun < 7) toward(o.sun, o.sunLow, cloud ? 1 : (sun - 1) / 5, disc * thin)
       }
@@ -100,7 +100,8 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
           const q = (y * tw + x) * 4, a = tile[q + 3]! / 255
           if (!a) continue
           const at = (top + y) * w + left + x, raw = px[at]!
-          if (!(raw & OPEN)) continue
+          const deep = (raw >> NEAR) & 31
+          if (!(raw & OPEN) && !(deep && place.row > deep)) continue
           const under = out[at]!
           out[at] = pack(
             (under & 255) * (1 - a) + tile[q]! * a,
@@ -122,5 +123,5 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     ctx.putImageData(image, 0, 0)
   }
 
-  return { load, draw, free: () => void (picture = image = null), most: 3, evens: false, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
+  return { load, draw, free: () => void (picture = image = null), gpu: false, most: 3, evens: false, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell }, get place() { return picture?.place ?? null } }
 }

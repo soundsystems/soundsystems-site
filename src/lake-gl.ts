@@ -3,12 +3,11 @@
 // looks one up for every pixel. The lights that fall across the sky, and the
 // boats, are laid over it in the same pass.
 
-import { drawBoat, KEEL, passing, TILE } from "./lake-boats.ts"
-import { OPEN, type Fine } from "./lake-fine.ts"
+import { drawBoat, KEEL, passing, placeBoat, TILE } from "./lake-boats.ts"
+import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
 import {
-  auroraLight, beamLight, BLOCK, buildColors, CITY, COLORS, DISSOLVE, HOUSE, HOUSE_N, LAMP, pal, PANES, RING, RING_N, STREAK, STREAK_N, WATER, type Frame
+  auroraLight, beamLight, BLOCK, buildColors, CITY, COLORS, DISSOLVE, HOUSE, HOUSE_N, LAMP, pal, PANES, PIER, STREAK, STREAK_N, WATER, type Frame
 } from "./lake-scene.ts"
-import { viewOf } from "./lake-view.ts"
 
 const TABLE = 512
 const TILES = 2 // boats on the water at once
@@ -26,7 +25,10 @@ uniform usampler2D uPx, uLight, uVeil;
 uniform highp sampler2D uTable;
 uniform sampler2D uTile0, uTile1;
 uniform ivec4 uBox[${TILES}];
+uniform ivec2 uNear; // how close each boat is, in rows under the horizon
 uniform ivec2 uSize; // height, rows of sky
+uniform ivec3 uStand; // from here to here, what stands in the lake meets it at this row
+uniform int uLake; // open water ends at this index
 uniform int uKeel; // row of a tile its boat floats at
 uniform float uSink;
 uniform vec3 uGlow, uSun, uSunLow, uMoon, uMare, uHalo, uLamp;
@@ -38,7 +40,7 @@ out vec4 color;
 
 vec3 table(int at, int row) { return texelFetch(uTable, ivec2(at, row), 0).rgb; }
 
-bool isLake(int i) { return (i >= ${STREAK} && i < ${STREAK + STREAK_N}) || (i >= ${WATER} && i < ${RING + RING_N}); }
+bool isLake(int i) { return (i >= ${STREAK} && i < ${STREAK + STREAK_N}) || (i >= ${WATER} && i < uLake); }
 
 bool isLight(int i) { return (i >= ${PANES} && i < ${BLOCK}) || i == ${LAMP}; }
 
@@ -60,37 +62,40 @@ void main() {
   int index = int(raw & 511u);
   vec3 c = table(index, 0);
   bool open = (raw & ${OPEN}u) != 0u;
+  int deep = int(raw >> ${NEAR}) & 31;
 
   // The lake as a mirror: the waves still come from the cycling colors, this
   // only bends what they carry. Far water moves in thin quick lines, near water
   // in slow wide ones.
   float bend = 0.0, broken = 0.0;
+  bool stood = p.x >= uStand.x && p.x < uStand.y;
+  int line = stood ? uStand.z : uSize.y;
   bool mirror = uBend.x > 0.0 && p.y >= uSize.y && isLake(index);
   if (mirror) {
     float u = uBend.y, t = uStar.z;
     vec2 q = vec2(p) / u;
-    float d = q.y - float(uSize.y) / u;
+    float d = q.y - float(uSize.y) / u, from = float(p.y - line) / u;
     float row = 30.0 * log(1.0 + d * 0.16);
     float swell = sin(q.x * 0.045 + row * 0.35 - t * 0.5) + 0.6 * sin(q.x * 0.13 - row * 0.8 + t * 0.7);
     bend = (sin(row * 1.35 - t * 2.1 + 1.6 * swell) + 0.5 * sin(row * 2.9 + t * 1.3 - swell)) * (0.3 + d * 0.045) * uBend.x;
     broken = 0.5 + 0.5 * sin(row * 1.9 - t * 1.7 + 2.2 * swell);
     int own = int(texelFetch(uPx, ivec2(clamp(p.x + int(round(bend * 0.45 * u)), 0, textureSize(uPx, 0).x - 1), p.y), 0).r & 511u);
     if (isLake(own)) c = table(own, 0);
-    ivec2 up = ivec2(clamp(p.x + int(round(bend * u)), 0, textureSize(uPx, 0).x - 1), uSize.y - 1 - int(d * 1.3 * u));
-    if (up.y >= 0) {
+    ivec2 up = ivec2(clamp(p.x + int(round(bend * u)), 0, textureSize(uPx, 0).x - 1), line - 1 - int(from * (stood ? 1.0 : 1.3) * u));
+    if (up.y >= 0 && from >= 0.0) {
       int seen = int(texelFetch(uPx, up, 0).r & 511u);
       // Lights draw out into streaks: each reaches a floor further than it is tall.
       int over = int(texelFetch(uPx, ivec2(up.x, max(0, up.y - int(1.6 * u))), 0).r & 511u);
       if (isLight(over) && !isLight(seen) && seen >= ${CITY} && seen < ${STREAK}) seen = over;
-      bool window = isLight(seen), wall = seen >= ${CITY} && seen < ${STREAK}, house = seen >= ${HOUSE} && seen < ${HOUSE + HOUSE_N};
-      int sun = int((texelFetch(uLight, up, 0).r >> 2) & 15u);
+      bool window = isLight(seen), wall = seen >= ${CITY} && seen < ${STREAK}, house = seen >= (stood ? ${PIER} : ${HOUSE}) && seen < ${HOUSE + HOUSE_N};
+      int sun = up.y < uSize.y ? int((texelFetch(uLight, up, 0).r >> 2) & 15u) : 0;
       float much = window ? 1.0 : wall ? 0.8 : house ? 0.8 : 0.0;
       vec3 there = table(seen, 0);
       if (!wall && !window && !house && sun > 0 && sun < 7 && float(up.x) >= uWest.y) {
         much = uAmount.y * uWest.x;
         there = mix(uSun, uSunLow, float(sun - 1) / 5.0);
       }
-      much *= exp(-d / 34.0) * mix(1.0, broken, clamp(d / 14.0, 0.0, 0.9));
+      much *= exp(-from / 34.0) * mix(1.0, broken, clamp(d / 14.0, 0.0, 0.9));
       if (bayer(p) < much) c = mix(c, there, window || much > 0.0 && !wall ? 0.75 : 0.5);
     }
   }
@@ -124,16 +129,17 @@ void main() {
   }
   c = min(c, 255.0) / 255.0;
 
-  if (open) {
+  if (open || deep > 0) {
     for (int i = 0; i < ${TILES}; i++) {
+      if (!open && uNear[i] <= deep) continue;
       ivec2 q = p - uBox[i].xy;
       if (q.x < 0 || q.y < 0 || q.x >= uBox[i].z || q.y >= uBox[i].w) continue;
       if (mirror && q.y > uKeel) {
         ivec2 m = ivec2(q.x + int(round(bend * 0.8 * uBend.y)), uKeel - (q.y - uKeel) * 5 / 4);
         if (m.x >= 0 && m.y >= 0 && m.x < uBox[i].z) {
           vec4 up = i == 0 ? texelFetch(uTile0, m, 0) : texelFetch(uTile1, m, 0);
-          float deep = float(q.y - uKeel) / uBend.y;
-          if (up.a > 0.5 && bayer(p) < (0.95 - deep / 30.0) * mix(1.0, broken, 0.75)) c = mix(c, up.rgb, 0.7);
+          float down = float(q.y - uKeel) / uBend.y;
+          if (up.a > 0.5 && bayer(p) < (0.95 - down / 30.0) * mix(1.0, broken, 0.75)) c = mix(c, up.rgb, 0.7);
         }
       }
       vec4 b = i == 0 ? texelFetch(uTile0, q, 0) : texelFetch(uTile1, q, 0);
@@ -164,10 +170,12 @@ export type Lens = {
   load: (picture: Fine, cell: number) => boolean // with how many screen pixels one of the picture's takes
   draw: (f: Frame) => void
   free: () => void
+  readonly gpu: boolean
   readonly most: number // finest step it keeps up at
   readonly evens: boolean // can show a step that isn't a whole number of screen pixels
   readonly k: number // of the picture that is loaded, 0 for none
   readonly cols: number
+  readonly place: Fine["place"] | null
   readonly cell: number
 }
 
@@ -204,14 +212,16 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     gl.uniform1i(at(name), i)
     return t
   })
-  const u = Object.fromEntries(["uSize", "uSink", "uGlow", "uSun", "uSunLow", "uMoon", "uMare", "uHalo", "uLamp", "uAmount", "uWest", "uStar", "uBend", "uKeel"].map((n) => [n, at(n)]))
-  const boxAt = at("uBox")
+  const u = Object.fromEntries(["uSize", "uSink", "uGlow", "uSun", "uSunLow", "uMoon", "uMare", "uHalo", "uLamp", "uAmount", "uWest", "uStar", "uBend", "uKeel", "uStand", "uLake"].map((n) => [n, at(n)]))
+  const boxAt = at("uBox"), nearAt = at("uNear")
   const table = new Float32Array(TABLE * 3 * 4)
   gl.activeTexture(gl.TEXTURE3)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TABLE, 3, 0, gl.RGBA, gl.FLOAT, table)
 
-  const pens = Array.from({ length: TILES }, () => document.createElement("canvas").getContext("2d"))
-  const boxes = new Int32Array(TILES * 4)
+  const pens = Array.from({ length: TILES }, () => document.createElement("canvas").getContext("2d", { willReadFrequently: true }))
+  const shown = Array.from({ length: TILES }, () => ({ name: "", at: 0 }))
+  const boxes = new Int32Array(TILES * 4), nears = new Int32Array(TILES)
+  let place: Fine["place"] = "raft", split = 0
   let k = 0, cols = 0, cell = 0, w = 0, h = 0
   let uneven = false
   const page = gl.createTexture(), frame = gl.createFramebuffer()
@@ -253,8 +263,14 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     cols = picture.w / k
     gl.uniform1f(u.uSink!, DISSOLVE * k)
     gl.uniform1i(u.uKeel!, KEEL * k)
+    const { stand, lake } = picture.spot
+    gl.uniform3i(u.uStand!, Math.round(stand[0] * k), Math.round(stand[1] * k), Math.round(stand[2] * k))
+    gl.uniform1i(u.uLake!, lake)
+    split = picture.spot.split * k
+    place = picture.place
     pens.forEach((pen, i) => {
       if (!pen) return
+      shown[i] = { name: "", at: 0 }
       pen.canvas.width = TILE.w * k
       pen.canvas.height = TILE.h * k
       gl.activeTexture(gl.TEXTURE4 + i)
@@ -263,8 +279,9 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     return gl.getError() === gl.NO_ERROR
   }
 
-  const draw = (f: Frame) => {
+  const draw = (given: Frame) => {
     if (!k || gl.isContextLost()) return
+    const f = { ...given, place }
     buildColors(f)
     const o = f.hour
     const cur = auroraLight(f), shell = beamLight(f)
@@ -277,19 +294,31 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
 
     boxes.fill(0)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    // A boat moves every frame. The drawing of it, with its crowd, is the most
+    // work in a frame, so that is done about 30 times a second, one boat at a time.
+    const at = performance.now()
+    let drawn = false
     passing(f, cols).slice(0, TILES).forEach((boat, i) => {
-      const pen = pens[i]
+      const pen = pens[i], old = shown[i]!
       if (!pen) return
-      const place = drawBoat(pen, k, boat, f)
-      gl.activeTexture(gl.TEXTURE4 + i)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pen.canvas)
+      const name = `${boat.kind}${boat.way}`, age = at - old.at
+      if (old.name !== name || age > 90 || (age > 30 && !drawn)) {
+        drawn = true
+        drawBoat(pen, k, boat, f)
+        gl.activeTexture(gl.TEXTURE4 + i)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pen.canvas)
+        shown[i] = { name, at }
+      }
+      const place = placeBoat(k, boat)
+      nears[i] = place.row
       boxes.set([Math.round(place.x * k), Math.round(place.y * k), TILE.w * k, TILE.h * k], i * 4)
     })
+    gl.uniform2iv(nearAt, nears)
     gl.uniform4iv(boxAt, boxes)
 
     for (const [name, v] of [["uGlow", o.glow], ["uSun", o.sun], ["uSunLow", o.sunLow], ["uMoon", o.moon], ["uMare", o.mare], ["uHalo", o.halo], ["uLamp", o.lamp]] as const) gl.uniform3f(u[name]!, v[0], v[1], v[2])
     gl.uniform4f(u.uAmount!, o.glowA * (1 + 0.5 * f.low * f.aurora), o.sunA, o.moonA, o.haloA)
-    gl.uniform2f(u.uWest!, o.west, viewOf(cols).split * k)
+    gl.uniform2f(u.uWest!, split < 0 ? 1 : o.west, split)
     gl.uniform2f(u.uBend!, f.bend ?? 1, k)
     gl.uniform3f(u.uStar!, o.starA, f.aurora * o.auroraA, f.drift % 3600)
     gl.bindFramebuffer(gl.FRAMEBUFFER, uneven ? frame : null)
@@ -311,5 +340,5 @@ export const makeLens = (canvas: HTMLCanvasElement): Lens | null => {
     gl.deleteFramebuffer(frame)
     gl.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  return { load, draw, free, most: 99, evens: true, get k() { return k }, get cols() { return cols }, get cell() { return cell } }
+  return { load, draw, free, gpu: true, most: 99, evens: true, get k() { return k }, get cols() { return cols }, get cell() { return cell }, get place() { return k ? place : null } }
 }

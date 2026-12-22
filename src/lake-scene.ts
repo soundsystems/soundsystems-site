@@ -19,7 +19,7 @@
 // src/lake.ts puts it on a canvas and drives the clock.
 
 import { clamp, fbm, hash, lerp, noise, smooth } from "./lake-noise.ts"
-import { brushOf, paintCity, paintFloat, paintRaft, paintWater, viewOf } from "./lake-view.ts"
+import { brushOf, type Place, type Spot } from "./lake-view.ts"
 
 export { clamp, fbm, hash, lerp, noise, smooth }
 
@@ -44,7 +44,9 @@ export const WATER = CITY + CITY_N
 export const GLINT = WATER + ZONES * CYCLE
 export const RING = GLINT + ZONES * CYCLE, RING_N = 34 // how far from the raft
 export const HULL = RING + RING_N, HULL_N = 12 // heights up the raft's barrels, then the same in their shade
-export const SAND = HULL + HULL_N, SAND_N = 10 // the deck's boards
+// On the beach the same entries are the surf, by how far up the sand, and the foam it leaves.
+export const SURF = RING, SURF_N = RING_N, LACE = HULL, LACE_N = HULL_N
+export const SAND = HULL + HULL_N, SAND_N = 10 // sand, or the deck's boards
 export const DUNE = SAND + SAND_N, DUNE_N = 8 // the beach across the water
 export const GRASS = DUNE + DUNE_N, GRASS_N = 5
 export const PIER = GRASS + GRASS_N, PIER_N = 6
@@ -95,17 +97,18 @@ export type Scene = {
   beam: Uint8Array // the lamp's light: 1..16 shells to the left, 17..32 right
   aurora: Uint8Array // column phase (0..31) * 8 + brightness step (1..7), 0 none
   stars: Star[]
-  water: Uint8Array // 1 where a boat can sail
+  before: Uint8Array // how near a boat has to be to show here, in rows under the horizon: 0 any, 255 none
+  place: Place["name"]
+  spot: Spot
   screens: [Box, Box, Box] // the rack's: the window, the meter, the wide display
 }
 
-export const buildScene = (w: number, h = HEIGHT): Scene => {
+export const buildScene = (w: number, place: Place, bearing = 286, h = HEIGHT): Scene => {
   const n = w * h
   const px = new Uint16Array(n)
   const sky = new Uint8Array(n)
   const sun = new Uint8Array(n)
   const moon = new Uint8Array(n)
-  const water = new Uint8Array(n)
   const beam = new Uint8Array(n)
   const aurora = new Uint8Array(n)
   const stars: Star[] = []
@@ -122,7 +125,7 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
 
   const small = w < 280
   // Where things stand. Sizes are fixed in pixels, places follow the width.
-  const view = viewOf(w)
+  const view = place.view(w, bearing)
   const { mid } = view
   const discX = Math.floor(view.discX), sunX = Math.floor(view.sunX)
   const sunY = HORIZON - 12
@@ -214,34 +217,28 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     }
   }
 
-  // --- the lake, the city and the raft, painted at one pixel to a unit
+  // --- the view itself, painted at one pixel to a unit
   const brush = brushOf(px, sky, w, 1)
-  paintWater(brush, view)
-  paintCity(brush, view)
-  const behind = px.slice()
-  paintFloat(brush, view)
-  paintRaft(brush, view)
+  const kept = place.back(brush, view)
 
   // --- the beam: shells of a narrow cone each way from the lamp
-  const ly = HORIZON - 10.5, tx = view.lightX
   for (let yy = 0; yy < HORIZON; yy++) {
     for (let x = 0; x < w; x++) {
       const at = yy * w + x
       if (!sky[at] || (moon[at] && moon[at]! < 3)) continue
-      const dx = x - tx
+      const dx = x + 0.5 - view.lamp.x
       const r = Math.abs(dx)
-      if (r < 2) continue
+      if (r < view.lamp.wide) continue
       const half = 0.8 + r * 0.055
-      const off = Math.abs(yy + 0.5 - ly + r * 0.075) / half
+      const off = Math.abs(yy + 0.5 - view.lamp.y + r * 0.075) / half
       if (off > 1) continue
-      const reach = Math.min(w * 0.4, 130)
-      const s = Math.floor((r / reach) * 16 + (bayer(x, yy) - 0.5) * 0.9)
+      const s = Math.floor((r / view.lamp.reach) * 16 + (bayer(x, yy) - 0.5) * 0.9)
       if (s > 15 || bayer(x, yy) > 2.1 - off * 1.3) continue
       beam[at] = 1 + Math.max(0, s) + (dx > 0 ? 16 : 0)
     }
   }
 
-  // --- the rig: two monitors and a mastering rack, standing on the deck
+  // --- the rig: two monitors and a mastering rack, standing on the deck or the sand
   const ground = view.ground
   const gap = small ? 3 : 13
   const rackW = 54
@@ -367,21 +364,24 @@ export const buildScene = (w: number, h = HEIGHT): Scene => {
     const x0 = side < 0 ? rx - 1 : rx + rackW
     for (let k = 0; k < gap + 5; k++) put(x0 + side * k, ground - 1 + Math.round(1.5 * Math.sin(k / 3)) + (k > 1 ? 1 : 0), BLACKS)
   }
+  place.front(brush, view)
 
-  // The page carries on underneath, so the lake breaks up into its black, the way
+  const nearer = place.before(brush, view, kept)
+  const before = Uint8Array.from({ length: n }, (_, i) => nearer(i))
+
+  // The page carries on underneath, so the picture breaks up into its black, the way
   // the sky comes out of it at the top.
   for (let yy = h - DISSOLVE; yy < h; yy++) {
     const t = (yy - (h - DISSOLVE) + 1) / DISSOLVE
     for (let x = 0; x < w; x++) {
       const at = yy * w + x
-      if (bayer(x, yy) < t ** 0.85) px[at] = VOID
+      if (bayer(x, yy) >= t ** 0.85) continue
+      px[at] = VOID
+      before[at] = 255
     }
   }
 
-  // Boats sail in front of everything but the raft and what is on it.
-  for (let i = 0; i < n; i++) water[i] = px[i] === behind[i] ? 1 : 0
-
-  return { w, h, px, sky, sun, moon, beam, aurora, stars, water, screens }
+  return { w, h, px, sky, sun, moon, beam, aurora, stars, before, place: place.name, spot: view, screens }
 }
 
 // ------------------------------------------------------------------- the hours
@@ -392,7 +392,7 @@ export type Hour = Record<
   | "sun" | "sunLow" | "glow" | "moon" | "mare" | "halo"
   | "city" | "window"
   | "far" | "mid" | "near" | "shore" | "crest" | "trough" | "glint"
-  | "foam" | "sandDark" | "sand"
+  | "foam" | "wet" | "sandDark" | "sand"
   | "duneDark" | "dune" | "grass" | "grassTip"
   | "stone" | "stoneDark" | "iron" | "ironLit"
   | "light" // what the rig stands in
@@ -409,7 +409,7 @@ export const HOURS = {
     sun: c("ffd9c8"), sunLow: c("ffd9c8"), glow: c("ffb7a6"), moon: c("fff0e2"), mare: c("e8c4c0"), halo: c("ffd9d0"),
     city: c("7d6f9c"), window: c("ffe2ae"),
     far: c("c39ab4"), mid: c("7079ab"), near: c("3b5789"), shore: c("3f6f93"), crest: c("ffd6cc"), trough: c("2b3f72"), glint: c("ffe9dc"),
-    foam: c("ffeae4"), sandDark: c("8d7787"), sand: c("cfa99c"),
+    foam: c("ffeae4"), wet: c("6d6386"), sandDark: c("8d7787"), sand: c("cfa99c"),
     duneDark: c("4f486e"), dune: c("b08e98"), grass: c("2f3a50"), grassTip: c("8d9a80"),
     stone: c("a898b0"), stoneDark: c("3f4068"), iron: c("2b2b4c"), ironLit: c("8a7c9c"),
     light: c("d6bcc4"), wall: c("f3dcd8"), wallDark: c("7d759c"), roof: c("c4504e"), roofDark: c("6e2f4b"), lamp: c("fff1c4"),
@@ -421,7 +421,7 @@ export const HOURS = {
     sun: c("ffffff"), sunLow: c("ffffff"), glow: c("ffffff"), moon: c("ffffff"), mare: c("a4c8ea"), halo: c("ffffff"),
     city: c("8fb2cc"), window: c("b4cfe0"),
     far: c("3d86bd"), mid: c("2173ae"), near: c("1a86a8"), shore: c("4fb8b2"), crest: c("c9f1f2"), trough: c("125a92"), glint: c("f4ffff"),
-    foam: c("ffffff"), sandDark: c("cdb07e"), sand: c("f3dfae"),
+    foam: c("ffffff"), wet: c("b39a72"), sandDark: c("cdb07e"), sand: c("f3dfae"),
     duneDark: c("b0915f"), dune: c("f0d9a2"), grass: c("3f6a35"), grassTip: c("b4c46a"),
     stone: c("d5d6cc"), stoneDark: c("6d7f8b"), iron: c("33434f"), ironLit: c("8496a0"),
     light: c("fff8ec"), wall: c("fffaf0"), wallDark: c("a9bccb"), roof: c("d8372b"), roofDark: c("94221f"), lamp: c("e8f4f4"),
@@ -433,7 +433,7 @@ export const HOURS = {
     sun: c("fff3b8"), sunLow: c("ff9440"), glow: c("ff8a34"), moon: c("ffffff"), mare: c("ffffff"), halo: c("ffffff"),
     city: c("4b1d47"), window: c("ffcf6a"),
     far: c("e8894a"), mid: c("9a4a68"), near: c("43366f"), shore: c("2d3a68"), crest: c("ffc27a"), trough: c("2c1f52"), glint: c("ffe58a"),
-    foam: c("ffe0bd"), sandDark: c("7c4a52"), sand: c("dc9a62"),
+    foam: c("ffe0bd"), wet: c("7a4456"), sandDark: c("7c4a52"), sand: c("dc9a62"),
     duneDark: c("4d2a4c"), dune: c("dd8f58"), grass: c("241a36"), grassTip: c("b8803e"),
     stone: c("b86a58"), stoneDark: c("341f44"), iron: c("1c1230"), ironLit: c("a85a4a"),
     light: c("f0b08c"), wall: c("ffd09a"), wallDark: c("6b3c66"), roof: c("d83a2c"), roofDark: c("6a1b36"), lamp: c("fff0a8"),
@@ -445,7 +445,7 @@ export const HOURS = {
     sun: c("ff8a66"), sunLow: c("ff8a66"), glow: c("ff7a5c"), moon: c("f6d3cb"), mare: c("cf9fae"), halo: c("e8a0b8"),
     city: c("2e1c4c"), window: c("ffd27a"),
     far: c("a24d78"), mid: c("4a2f74"), near: c("1d2452"), shore: c("182a50"), crest: c("e88a92"), trough: c("121540"), glint: c("ff9a86"),
-    foam: c("d8bed2"), sandDark: c("3a2e50"), sand: c("7a5a72"),
+    foam: c("d8bed2"), wet: c("33284e"), sandDark: c("3a2e50"), sand: c("7a5a72"),
     duneDark: c("1d1838"), dune: c("6b4a68"), grass: c("0e0c22"), grassTip: c("5a4a5c"),
     stone: c("6a4e74"), stoneDark: c("17142f"), iron: c("0c0a1e"), ironLit: c("5c426a"),
     light: c("8a6c92"), wall: c("b893b0"), wallDark: c("3a2f5c"), roof: c("8f2c42"), roofDark: c("3c1536"), lamp: c("fff0b0"),
@@ -457,7 +457,7 @@ export const HOURS = {
     sun: c("3f7fa8"), sunLow: c("3f7fa8"), glow: c("4a86b4"), moon: c("fbf7e2"), mare: c("cfcab4"), halo: c("8fc0dc"),
     city: c("0a1a38"), window: c("ffcf74"),
     far: c("1f4f78"), mid: c("0f3056"), near: c("081d3c"), shore: c("0c2a44"), crest: c("5d9cc2"), trough: c("050f28"), glint: c("f2f0d4"),
-    foam: c("b4d4e4"), sandDark: c("1a2840"), sand: c("46566e"),
+    foam: c("b4d4e4"), wet: c("142640"), sandDark: c("1a2840"), sand: c("46566e"),
     duneDark: c("0a142a"), dune: c("3f526c"), grass: c("050a18"), grassTip: c("3c5560"),
     stone: c("3e5876"), stoneDark: c("0a1630"), iron: c("040916"), ironLit: c("34506c"),
     light: c("6b86a8"), wall: c("93adc2"), wallDark: c("223a5a"), roof: c("6c2434"), roofDark: c("2a1026"), lamp: c("fff4d6"),
@@ -480,7 +480,7 @@ export const mixHours = (a: Hour, b: Hour, t: number): Hour => {
   return out as Hour
 }
 
-// Sunrise and sunset at the south end of the lake, in hours after midnight UTC
+// Sunrise and sunset at Michigan City, at the south end of the lake, in hours after midnight UTC
 // (the usual low-precision solar formula, good to a couple of minutes).
 const LAT = 41.72, LON = -86.91
 export const sunTimes = (now: Date) => {
@@ -492,6 +492,15 @@ export const sunTimes = (now: Date) => {
   const ha = (Math.acos(Math.cos((90.833 * Math.PI) / 180) / (Math.cos(lat) * Math.cos(dec)) - Math.tan(lat) * Math.tan(dec)) * 180) / Math.PI
   const noon = 12 - LON / 15 - eq / 60
   return { rise: noon - ha / 15, set: noon + ha / 15 }
+}
+
+// Where on the horizon the sun goes down today, in degrees from north.
+export const sunsetBearing = (now: Date) => {
+  const day = (Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5
+  const g = (2 * Math.PI * (day + 0.5)) / 365
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+  const lat = (LAT * Math.PI) / 180, up = (-0.833 * Math.PI) / 180
+  return 360 - (Math.acos((Math.sin(dec) - Math.sin(lat) * Math.sin(up)) / (Math.cos(lat) * Math.cos(up))) * 180) / Math.PI
 }
 
 // The colors at the lake right now.
@@ -521,6 +530,7 @@ export const hourAt = (now: Date): Hour => {
 // ---------------------------------------------------------------------- frames
 
 export type Frame = {
+  place?: Place["name"] // which view these colors are for, the raft when left out
   hour: Hour // the colors of the time of day
   waves: number // steps the waves have run (16 to a cycle)
   bend?: number // how much the water bends its reflections, where a GPU draws it; 1 when left out
@@ -634,13 +644,67 @@ export const buildColors = (f: Frame) => {
     }
   }
 
-  // Rings on the water, by how far from the raft they are. One runs out every
-  // two beats, and a slow one with the swell.
-  const calm = mix(o.near, o.trough, 0.34)
-  for (let i = 0; i < RING_N; i++) {
-    const ring = (at: number, wide: number) => Math.exp(-(((i - at * RING_N) / wide) ** 2)) * (1 - at)
-    const beat = ring(loop(f.sway / 2, 1), 1.5) * (0.16 + 0.84 * clamp(f.aurora)), swell = 0.3 * ring(loop(f.surf, 1), 2.4)
-    set(RING + i, mix(calm, mix(o.crest, north, sheen), clamp(beat + swell) * (0.45 + 0.4 * o.crestA)))
+  // The rig, in the light of the hour, and warmer on its top edges.
+  const lit = (v: RGB, up = 0): RGB => {
+    const l = (k: 0 | 1 | 2) => v[k] * (o.light[k] / 255)
+    return mix([l(0), l(1), l(2)], o.horizon, up)
+  }
+  const shades = (at: number, list: RGB[], up = 0) => list.forEach((v, i) => set(at + i, lit(v, up * (i / Math.max(1, list.length - 1)))))
+
+  if (f.place === "beach") {
+    // Surf. Entries are contours, from out in the water to the top of the wash.
+    // A line of foam comes in along them, runs up the sand and drains back.
+    const edge = SURF_N - 14 // the contour of the still waterline
+    const wash = loop(f.surf, 1)
+    for (let i = 0; i < SURF_N; i++) {
+      const out = i - edge
+      const sandy = mix(o.wet, o.sandDark, clamp((out - 6) / 9))
+      // The next wave on its way in, still among the waves.
+      const incoming = -20 + 20 * wash
+      // This one: up quickly, back slowly.
+      const reach = wash < 0.34 ? 11.5 * Math.sin((wash / 0.34) * (Math.PI / 2)) : 11.5 * (1 - smooth((wash - 0.34) / 0.66)) - 1.5 * wash
+      const under = clamp(reach - out + 0.5)
+      let v = out < 0 ? mix(o.shore, o.near, clamp(-out / 24) * 0.7) : mix(sandy, o.shore, under * clamp(0.72 - out * 0.035))
+      // Wet sand keeps a shine until the next wave.
+      if (out >= 0) v = mix(v, o.horizon, 0.16 * (1 - under) * clamp(1 - out / 12))
+      const front = Math.exp(-(((out - reach) / (wash < 0.34 ? 1.5 : 1.05)) ** 2)) * (wash < 0.34 ? 1 : 0.85 - 0.6 * wash)
+      const roll = Math.exp(-(((out - incoming) / (1 + wash * 0.9)) ** 2)) * (0.25 + 0.75 * wash)
+      const roll2 = 0.3 * Math.exp(-(((out + 17 - 8 * wash) / 0.9) ** 2)) * wash
+      set(SURF + i, mix(v, o.foam, clamp(front + roll + roll2) * (0.9 + 0.1 * f.low)))
+      // The net of foam shows where the wash has been, and thins as it drains.
+      if (out >= -2 && out < LACE_N - 2) {
+        const net = clamp(under + 0.4 * (1 - under)) * (wash < 0.34 ? 0.35 + wash * 1.3 : 0.8 * (1 - (wash - 0.34) / 0.66) ** 1.3)
+        set(LACE + out + 2, mix(v, o.foam, clamp(Math.max(front, net * 0.85))))
+      }
+    }
+    for (let i = 0; i < SAND_N; i++) set(SAND + i, mix(o.sandDark, o.sand, i / (SAND_N - 1)))
+  } else {
+    // Rings on the water, by how far from the raft they are. One runs out every
+    // two beats, and a slow one with the swell.
+    const calm = mix(o.near, o.trough, 0.34)
+    for (let i = 0; i < RING_N; i++) {
+      const ring = (at: number, wide: number) => Math.exp(-(((i - at * RING_N) / wide) ** 2)) * (1 - at)
+      const beat = ring(loop(f.sway / 2, 1), 1.5) * (0.16 + 0.84 * clamp(f.aurora)), swell = 0.3 * ring(loop(f.surf, 1), 2.4)
+      set(RING + i, mix(calm, mix(o.crest, north, sheen), clamp(beat + swell) * (0.45 + 0.4 * o.crestA)))
+    }
+    // The deck is weathered timber, warmer where it is worn.
+    for (let i = 0; i < SAND_N; i++) set(SAND + i, mix(mix(o.sandDark, lit([70, 50, 42]), 0.72), mix(o.sand, lit([204, 172, 138]), 0.62), i / (SAND_N - 1)))
+    // The raft drops on the kick and the lake climbs its barrels.
+    const deep = 1.5 + 0.7 * Math.sin(Math.PI * f.sway) + 2.7 * f.low * clamp(f.aurora)
+    for (let i = 0; i < HULL_N; i++) {
+      const row = i % (HULL_N / 2), shade = i >= HULL_N / 2 ? 0.45 : 1
+      const drum = lit([58 * shade, 92 * shade, 150 * shade]), above = row + 0.5 - deep
+      set(HULL + i, above < -0.55 ? mix(calm, o.trough, 0.35) : above < 0.45 ? mix(calm, o.foam, 0.62) : mix(drum, [0, 0, 0], above < 1.6 ? 0.32 : 0.1))
+    }
+    // Its lamps, chasing round the edge, and their light on the water.
+    for (let i = 0; i < NEON_N; i++) {
+      const own: RGB = [150 + 105 * Math.sin(i * 0.52), 90 + 80 * Math.sin(i * 0.52 + 2.4), 170 + 85 * Math.sin(i * 0.52 + 4.4)]
+      const color = f.ramp ? rampAt(f.ramp, i / NEON_N + f.curtain / 64) : own
+      const chase = Math.max(0, Math.sin(2 * Math.PI * ((2 * i) / NEON_N - f.waves / CYCLE))) ** 1.5
+      const b = clamp((0.3 + 0.5 * chase) * (0.55 + 0.45 * f.aurora) + 0.5 * f.low * f.aurora) * (1 - f.dark)
+      set(NEON + i, mix(lit([60, 58, 70]), mix(color, [255, 255, 255], 0.3 * b), clamp(b * (0.35 + 0.75 * o.windowA))))
+      set(NEON + NEON_N + i, mix(calm, color, clamp(b * 0.85 * (o.windowA - 0.3))))
+    }
   }
 
   for (let i = 0; i < DUNE_N; i++) set(DUNE + i, mix(o.duneDark, o.dune, i / (DUNE_N - 1)))
@@ -670,34 +734,10 @@ export const buildColors = (f: Frame) => {
   set(LAMP, mix(mix(o.stoneDark, o.lamp, 0.45), o.lamp, clamp(lamp * 1.8)))
   for (let k = 0; k < 2; k++) {
     const flick = 0.5 + 0.5 * Math.sin((Math.PI * f.waves) / 4 + k * 2.6)
-    set(LAMP + 1 + k, mix(k ? o.mid : o.far, o.lamp, clamp(o.beamA * (0.18 + 0.28 * flick + 0.75 * flash))))
+    set(LAMP + 1 + k, mix(f.place === "beach" ? (k ? o.near : o.mid) : k ? o.mid : o.far, o.lamp, clamp(o.beamA * (0.18 + 0.28 * flick + 0.75 * flash))))
   }
 
-  // The rig, in the light of the hour, and warmer on its top edges.
-  const lit = (v: RGB, up = 0): RGB => {
-    const l = (k: 0 | 1 | 2) => v[k] * (o.light[k] / 255)
-    return mix([l(0), l(1), l(2)], o.horizon, up)
-  }
-  const shades = (at: number, list: RGB[], up = 0) => list.forEach((v, i) => set(at + i, lit(v, up * (i / Math.max(1, list.length - 1)))))
-  // The deck is weathered timber, warmer where it is worn.
-  for (let i = 0; i < SAND_N; i++) set(SAND + i, mix(mix(o.sandDark, lit([70, 50, 42]), 0.72), mix(o.sand, lit([204, 172, 138]), 0.62), i / (SAND_N - 1)))
   shades(FLOAT, [[146, 36, 92], [226, 82, 136], [252, 134, 172], [255, 198, 214]], 0.1)
-  // The raft drops on the kick and the lake climbs its barrels.
-  const deep = 1.5 + 0.7 * Math.sin(Math.PI * f.sway) + 2.7 * f.low * clamp(f.aurora)
-  for (let i = 0; i < HULL_N; i++) {
-    const row = i % (HULL_N / 2), shade = i >= HULL_N / 2 ? 0.45 : 1
-    const drum = lit([58 * shade, 92 * shade, 150 * shade]), above = row + 0.5 - deep
-    set(HULL + i, above < -0.55 ? mix(calm, o.trough, 0.35) : above < 0.45 ? mix(calm, o.foam, 0.62) : mix(drum, [0, 0, 0], above < 1.6 ? 0.32 : 0.1))
-  }
-  // Its lamps, chasing round the edge, and their light on the water.
-  for (let i = 0; i < NEON_N; i++) {
-    const own: RGB = [150 + 105 * Math.sin(i * 0.52), 90 + 80 * Math.sin(i * 0.52 + 2.4), 170 + 85 * Math.sin(i * 0.52 + 4.4)]
-    const color = f.ramp ? rampAt(f.ramp, i / NEON_N + f.curtain / 64) : own
-    const chase = Math.max(0, Math.sin(2 * Math.PI * ((2 * i) / NEON_N - f.waves / CYCLE))) ** 1.5
-    const b = clamp((0.3 + 0.5 * chase) * (0.55 + 0.45 * f.aurora) + 0.5 * f.low * f.aurora) * (1 - f.dark)
-    set(NEON + i, mix(lit([60, 58, 70]), mix(color, [255, 255, 255], 0.3 * b), clamp(b * (0.35 + 0.75 * o.windowA))))
-    set(NEON + NEON_N + i, mix(calm, color, clamp(b * 0.85 * (o.windowA - 0.3))))
-  }
   shades(WOOD, [[58, 30, 26], [112, 62, 46], [142, 82, 58], [186, 118, 82], [226, 160, 112]], 0.22)
   shades(BLACKS, [[12, 11, 18], [30, 28, 38], [40, 38, 50], [70, 68, 84]], 0.06)
   shades(GREY, [[52, 50, 66], [88, 84, 104], [120, 116, 136], [164, 160, 176], [206, 200, 210]], 0.14)
@@ -772,7 +812,8 @@ export const auroraLight = (f: Frame) => {
 }
 
 // Draw one frame as 32-bit RGBA words (little-endian, as ImageData reads them).
-export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
+export const renderScene = (s: Scene, given: Frame, dst: Uint32Array) => {
+  const f = { ...given, place: s.place }
   buildColors(f)
   const o = f.hour
   const { px, sky, sun, moon, beam, aurora } = s
@@ -787,7 +828,7 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
   const cur = auroraLight(f)
 
   const end = s.w * HORIZON
-  const { split } = viewOf(s.w)
+  const { split } = s.spot, west = split < 0 ? 1 : o.west
   for (let i = 0; i < end; i++) {
     const at = sky[i]
     if (!at) continue
@@ -808,7 +849,7 @@ export const renderScene = (s: Scene, f: Frame, dst: Uint32Array) => {
     // The sun comes up over the lake and goes down behind the city.
     // Only the glow comes up out there: the disc itself shows in the evening.
     const east = i % s.w < split
-    const side = east ? 1 - o.west : o.west, disc = east ? 0 : o.sunA * side
+    const side = east ? 1 - west : west, disc = east ? 0 : o.sunA * side
     if (d && glow > 0.01) {
       const a = glow * side * (d < 7 ? 1 - disc : (1 - (d - 7) / 7.5) ** 1.6)
       r += o.glow[0] * a
@@ -879,6 +920,9 @@ export const BOATS = [
   { kind: "ski", from: 0.86, to: 0.92, way: -1 }
 ] as const
 
+// Where each meets the water, in rows under the horizon.
+export const LINE = { yacht: 8, party: 24, sail: 15, ski: 27 } as const
+
 const YACHT = [
   "...............k..................",
   "...............k..................",
@@ -911,13 +955,13 @@ type Light = { of: (v: RGB) => RGB; hull: RGB; side: RGB; low: RGB; north: RGB; 
 
 const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
   const o = f.hour
+  let row = 0 // where the boat being drawn meets the water, under the horizon
   const dot: Dot = (x, y, v, a = 1) => {
     x = Math.round(x)
     y = Math.round(y)
     if (x < 0 || x >= s.w || y < 0 || y >= s.h || a <= 0) return
     const at = y * s.w + x
-    // In front of the shore, behind the raft.
-    if (!s.water[at]) return
+    if (s.before[at]! >= row) return
     const q = dst[at]!
     dst[at] = pack(lerp(q & 255, v[0], a), lerp((q >> 8) & 255, v[1], a), lerp((q >> 16) & 255, v[2], a))
   }
@@ -936,6 +980,7 @@ const sail = (s: Scene, f: Frame, dst: Uint32Array) => {
     for (const b of BOATS) {
       const t = (at - b.from) / (b.to - b.from)
       if (b.kind !== kind || t <= 0 || t >= 1) continue
+      row = LINE[kind]
       const room = kind === "ski" || kind === "party" ? 80 : 40 // to clear the edge, wake and all
       const x = b.way > 0 ? lerp(-room / 2, s.w + room, t) : lerp(s.w + room / 2, -room, t)
       if (kind === "yacht") yacht(f, x, dot, light)
