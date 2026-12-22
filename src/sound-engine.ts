@@ -223,8 +223,9 @@ class Deck extends AudioWorkletProcessor {
           // A paused target can stay diverted after canceling its scratch.
           // Its hidden playhead must move with the copied record too.
           t.bg = f.pos
+          const waveformWasActive = t.waveformHold || t.waveformResume !== null
           t.waveformHold = false
-          t.waveformResume = null
+          t.waveformResume = waveformWasActive ? { rate: f.r, blocks: 3 } : null
           for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
           t.rolling = false
           t.tn = 0
@@ -1323,6 +1324,11 @@ export const createEngine = async (
     },
     double(from, to) {
       if (!loaded[from] || from === to) return
+      // Publish the copied rate too: the destination parameter can still
+      // carry the pitch of the scratch that Double just replaced.
+      const targetRate = to === "b" ? rateB : rateA
+      targetRate.cancelScheduledValues(ctx.currentTime)
+      targetRate.value = rS[from]
       track.port.postMessage({ double: { from: from === "b" ? 1 : 0, to: to === "b" ? 1 : 0 } })
       strips[to].trim.gain.setTargetAtTime(strips[from].trim.gain.value, ctx.currentTime, 0.02)
       loaded[to] = true

@@ -150,16 +150,20 @@ test("waveform release lands and resets velocity inside the audio worklet", asyn
     const { deck, send, render } = makeDeck()
     send({ voice: 1, slip: { on: true, divert: true, cruise: 1 } })
     send({ voice: 1, waveformHold: true })
-    for (let i = 0; i < 16; i++) render(0, -17)
+    for (let i = 0; i < 16; i++) render(1, 20)
+    const source = at(deck)
     const endSlip = () => send({ voice: 1, slip: { on: true, divert: false, cruise: 1 } })
     if (cancel !== "worklet-only") {
-      send({ voice: 1, waveformRelease: { seconds: null, rate: 1 } })
+      send({ voice: 1, waveformRelease: { seconds: null, rate: cancel === "paused" ? 0 : 1 } })
       if (cancel === "playing") endSlip()
     }
     send({ double: { from: 0, to: 1 } })
     if (cancel !== "playing") endSlip()
-    close(at(deck, 1), 5)
+    close(at(deck, 1), source)
     assert.equal(deck.v[1].waveformHold, false)
+    for (let i = 0; i < 3; i++) render(1, 20)
+    for (let i = 0; i < 10; i++) render(1, 1)
+    close(at(deck, 1), at(deck))
   }
 
   const { deck, send, render } = makeDeck()
