@@ -3,7 +3,7 @@
 // step, so `most` stops there.
 
 import { drawBoat, passing, TILE } from "./lake-boats.ts"
-import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
+import { NEAR, OPEN, type Fine } from "./lake-view.ts"
 import type { Lens } from "./lake-gl.ts"
 import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, type Frame } from "./lake-scene.ts"
 

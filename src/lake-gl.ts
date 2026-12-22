@@ -4,7 +4,7 @@
 // boats, are laid over it in the same pass.
 
 import { drawBoat, KEEL, passing, placeBoat, TILE } from "./lake-boats.ts"
-import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
+import { NEAR, OPEN, type Fine } from "./lake-view.ts"
 import {
   auroraLight, beamLight, BLOCK, buildColors, CITY, COLORS, DISSOLVE, HOUSE, HOUSE_N, LAMP, pal, PANES, PIER, STREAK, STREAK_N, WATER, type Frame
 } from "./lake-scene.ts"

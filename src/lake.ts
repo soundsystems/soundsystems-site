@@ -7,9 +7,8 @@ import { currentBpm, currentTrack, getPitch, gridOffset, isPlaying, onPlayerChan
 import { getEngine } from "./sound.ts"
 import type { Frame, Hour, Scene } from "./lake-scene.ts"
 import type { Screens, Signal } from "./lake-screens.ts"
-import type { Fine } from "./lake-fine.ts"
 import type { Lens } from "./lake-gl.ts"
-import type { Place } from "./lake-view.ts"
+import type { Fine, Place } from "./lake-view.ts"
 
 // Drives Lake Effect on the home page (src/lake-scene.ts, and the
 // rack's screens in src/lake-screens.ts; both are only fetched once the page is

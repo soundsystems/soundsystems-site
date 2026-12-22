@@ -13,23 +13,7 @@ import {
   BLACKS, BLACKS_N, CLOUD, CLOUD_N, CONE, CONE_N, clamp, fbm, GREY, GREY_N, hash, HEIGHT, HORIZON, LED, LED_N, MOON_R, NAVY, noise, SAND,
   SAND_N, SILVER, SKY, SKY_N, smooth, SUN_R, TUBE, WOOD, WOOD_N, type Box
 } from "./lake-scene.ts"
-import { brushOf, dith, mod, type Place, type Spot } from "./lake-view.ts"
-
-export type Fine = {
-  w: number // in fine pixels
-  h: number
-  k: number // fine pixels to one of the original's, each way
-  rows: number // how many rows have sky, and so light, in them
-  px: Uint16Array // palette index, plus OPEN where a boat can sail
-  light: Uint16Array // sky 2 bits, sun 4, moon 4, beam 6
-  veil: Uint16Array // aurora 8 bits, star 8
-  place: Place["name"]
-  spot: Spot
-}
-export const OPEN = 0x8000
-// Some things stand out in the water, like a pier. For those, how many rows
-// under the horizon they meet it: a boat nearer than that sails in front.
-export const NEAR = 9 // the bits from here up, 5 of them
+import { brushOf, dith, mod, NEAR, OPEN, spotOf, type Fine, type Place } from "./lake-view.ts"
 
 const step = (a: number, b: number, v: number) => smooth(clamp((v - a) / (b - a)))
 
@@ -418,5 +402,5 @@ export const buildFine = (place: Place, { cols, k, screens, bearing }: Order, do
   for (let i = 0; i < n; i++) px[i]! |= flags[i]!
   for (let i = 0; i < sky.length; i++) light[i]! |= sky[i]!
   done?.(1)
-  return { w: W, h: H, k, rows, px, light, veil, place: place.name, spot: view }
+  return { w: W, h: H, k, rows, px, light, veil, place: place.name, spot: spotOf(view) }
 }

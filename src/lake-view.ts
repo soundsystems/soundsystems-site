@@ -48,8 +48,27 @@ export type Place<V extends Spot = Spot> = {
   before: (b: Brush, v: V, kept: Uint16Array | null) => (at: number) => number
 }
 
-// What a view knows about itself is its own business.
+// The plain facts of a view, which can cross over from a worker. The rest of
+// what it knows about itself (functions, some of it) is its own business.
+export const spotOf = ({ small, mid, ground, discX, sunX, split, lamp, stand, lake }: Spot): Spot => ({ small, mid, ground, discX, sunX, split, lamp, stand, lake })
 export const placeOf = <V extends Spot>(p: Place<V>) => p as unknown as Place
+
+// A picture several fine pixels to a unit, as src/lake-fine.ts leaves it.
+export type Fine = {
+  w: number // in fine pixels
+  h: number
+  k: number // fine pixels to one of the original's, each way
+  rows: number // how many rows have sky, and so light, in them
+  px: Uint16Array // palette index, plus OPEN where a boat can sail
+  light: Uint16Array // sky 2 bits, sun 4, moon 4, beam 6
+  veil: Uint16Array // aurora 8 bits, star 8
+  place: Place["name"]
+  spot: Spot
+}
+export const OPEN = 0x8000
+// Some things stand out in the water, like a pier. For those, how many rows
+// under the horizon they meet it: a boat nearer than that sails in front.
+export const NEAR = 9 // the bits from here up, 5 of them
 
 // ------------------------------------------------------------------------ brush
 
