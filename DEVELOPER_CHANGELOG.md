@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Reduce only the selected Mixer chip’s cover underlay from 24–46% to 10–24%. Preserve its 56% rim, accessible white label and selected semantics, fallbacks, and transition.
+- Keep readable achromatic covers separate from failed samples. Use bounded luminance for the shared UI tint and desaturate the CD ring as its cover transition settles; preserve colored sampling and the wordmark’s existing fallback.
 
 - The mixer styles only its pressed A/B chip with a cover-sampled ring and underlay; same shared cache, neutral on missing art, white text immediately on tint, reduced motion respected.
 

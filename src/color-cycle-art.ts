@@ -7,8 +7,8 @@ import { buildRamp, type RGB } from "./color-cycle-word.ts"
 // weighted by how vivid each pixel is, so a small red logo on a grey sleeve
 // still counts and a big flat grey does not. The strongest few hues, lifted
 // to read on the black page, become the ramp's stops. A cover with no real
-// color in it (black and white, greyscale) gives nothing, and the wordmark
-// uses a fixed palette instead.
+// color in it uses a grayscale reflection derived from its lightness;
+// the wordmark still uses its existing fixed palette in that case.
 
 const SIZE = 24 // the cover is read at SIZE x SIZE
 const BUCKETS = 12 // hue buckets, 30 degrees each
@@ -40,13 +40,18 @@ const toRgb = ([h, s, l]: HSL): RGB => {
 
 // The ramp's stops from a cover's RGBA pixels, or null when the cover has
 // too little color to build one from. No DOM, so it can be tested anywhere.
-const coverColors = (data: ArrayLike<number>): { stops: RGB[]; tint: RGB } | null => {
+type CoverColors = { stops: RGB[] | null; tint: RGB }
+const coverColors = (data: ArrayLike<number>): CoverColors | null => {
   const weight = new Float64Array(BUCKETS)
   const sum = Array.from({ length: BUCKETS }, () => [0, 0, 0] as [number, number, number])
   let total = 0
+  let visible = 0
+  let luma = 0
   for (let i = 0; i + 3 < data.length; i += 4) {
     if (data[i + 3]! < 128) continue
     const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!]
+    visible++
+    luma += r * 0.2126 + g * 0.7152 + b * 0.0722
     const [h, s, l] = toHsl(r, g, b)
     // Vivid: saturated and away from black and white.
     const w = s * (1 - Math.abs(2 * l - 1)) ** 2
@@ -59,13 +64,20 @@ const coverColors = (data: ArrayLike<number>): { stops: RGB[]; tint: RGB } | nul
     total += w
   }
   const pixels = data.length / 4
-  if (total < pixels * 0.01) return null
+  const monochrome = (): CoverColors | null => {
+    if (!visible) return null
+    // Raise dark sleeves enough for a subtle graphite sheen, without
+    // letting white paperwork or cover art wash out the dark UI.
+    const gray = Math.round(84 + 108 * (luma / visible / 255))
+    return { stops: null, tint: [gray, gray, gray] }
+  }
+  if (total < pixels * 0.01) return monochrome()
   const picked = [...weight.keys()]
     .filter((k) => weight[k]! >= total * 0.06)
     .sort((a, b) => weight[b]! - weight[a]!)
     .slice(0, MAX_STOPS)
     .map((k) => toHsl(sum[k]![0] / weight[k]!, sum[k]![1] / weight[k]!, sum[k]![2] / weight[k]!))
-  if (!picked.length) return null
+  if (!picked.length) return monochrome()
   // Lift each color so it reads on the black page: rich, mid to light.
   const lift = ([h, s, l]: HSL): HSL => [h, Math.min(1, Math.max(0.6, s * 1.2)), Math.min(0.68, Math.max(0.5, l))]
   let stops = picked.map(lift)
@@ -96,10 +108,10 @@ const coverColors = (data: ArrayLike<number>): { stops: RGB[]; tint: RGB } | nul
 
 export const stopsFromPixels = (data: ArrayLike<number>): RGB[] | null => coverColors(data)?.stops ?? null
 
-type CoverSample = { ramp: Float32Array; tint: RGB }
+type CoverSample = { ramp: Float32Array | null; tint: RGB }
 const cache = new Map<string, Promise<CoverSample | null>>()
 
-// The ramp for a cover image, or null when it can't be read or has no color.
+// The ramp and tint for a readable cover, including achromatic sleeves.
 const artSample = (src: string): Promise<CoverSample | null> => {
   let p = cache.get(src)
   if (!p) {
@@ -115,7 +127,7 @@ const artSample = (src: string): Promise<CoverSample | null> => {
           if (!ctx) return resolve(null)
           ctx.drawImage(img, 0, 0, SIZE, SIZE)
           const colors = coverColors(ctx.getImageData(0, 0, SIZE, SIZE).data)
-          resolve(colors ? { ramp: buildRamp(colors.stops), tint: colors.tint } : null)
+          resolve(colors ? { ramp: colors.stops ? buildRamp(colors.stops) : null, tint: colors.tint } : null)
         } catch {
           // The image host didn't allow reading its pixels.
           resolve(null)
@@ -162,6 +174,7 @@ export const makePlatterTint = (sample = artTint) => {
     picks.set(element, current)
     if (!src) {
       element.style.removeProperty("--platter-cover")
+      element.style.removeProperty("--platter-achromatic")
       return
     }
     void sample(src).then((tint) => {
@@ -169,9 +182,12 @@ export const makePlatterTint = (sample = artTint) => {
       if (tint) {
         element.style.setProperty("--platter-tint", `rgb(${tint.join(" ")})`)
         element.style.setProperty("--platter-cover", "100%")
+        if (tint[0] === tint[1] && tint[1] === tint[2]) element.style.setProperty("--platter-achromatic", "1")
+        else element.style.removeProperty("--platter-achromatic")
       } else {
         // Keep the previous hue while its contribution fades to zero.
         element.style.removeProperty("--platter-cover")
+        element.style.removeProperty("--platter-achromatic")
       }
     })
   }

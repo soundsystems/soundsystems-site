@@ -5,6 +5,7 @@
 ### Changes
 
 - the selected mixer deck button keeps its cover-colored rim, with a darker charcoal face so the label and outline do the work.
+- white, gray and black covers now bring out silver or graphite lighting on the player and platters. missing covers still use the original styling.
 
 - the selected A/B button in the mixer picks up its own cover color. the other button and mixer controls stay neutral.
 
