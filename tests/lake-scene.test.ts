@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { beach } from "../src/lake-beach.ts"
 import { raft } from "../src/lake-raft.ts"
-import { buildScene, COLORS, HEIGHT, HOURS, hourAt, renderScene, sunsetBearing, sunTimes, type Frame, type HourName } from "../src/lake-scene.ts"
+import { buildScene, COLORS, HEIGHT, HORIZON, HOURS, hourAt, renderScene, sunsetBearing, sunTimes, type Frame, type HourName } from "../src/lake-scene.ts"
 
 const frame = (over: Partial<Frame> = {}): Frame => ({
   hour: HOURS.night, waves: 3, surf: 0.25, beam: 0.2, drift: 3, wheel: 2, sway: 0.3, sail: 0.4, aurora: 0, curtain: 4, ramp: null, low: 0, mid: 0, high: 0, heat: 0, dark: 0, ...over
@@ -76,7 +76,7 @@ test("the sun goes down behind the city, not over the lake", () => {
   // Its face shows between the towers.
   let west = 0
   for (let at = 0; at < 480 * HORIZON; at++) if (s.sky[at] && s.sun[at]! > 0 && s.sun[at]! < 7) if (at % 480 >= s.spot.split) west++
-  assert.ok(west > 80, `${west} pixels of sun`)
+  assert.ok(west > 200, `${west} pixels of sun`)
   assert.ok(s.spot.sunX > 260 && s.spot.sunX < 330, `at ${s.spot.sunX}`)
 })
 

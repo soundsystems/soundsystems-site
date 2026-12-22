@@ -183,6 +183,7 @@ const bind = (root: HTMLElement): (() => void) => {
   let failed = false
   let limit = Infinity // the finest step this device has been found to keep up at
   let chosen = false // a step picked by hand stays
+  const paces: Record<ViewName, { limit: number; easy: boolean }> = { raft: { limit, easy }, beach: { limit, easy } }
   const fineOn = () => Boolean(lens && lens.k > 1 && lens.k === wantedK && lens.cols === scene?.w && lens.cell === cellNow && lens.place === scene.place)
   const steps = () => {
     let most = Math.min(cellNow, FINEST, lens?.most ?? FINEST)
@@ -325,6 +326,7 @@ const bind = (root: HTMLElement): (() => void) => {
     limit = Infinity
     chosen = true
     easy = false
+    paces.raft = paces.beach = { limit, easy }
     detail = steps().find((n) => n > wantedK) ?? 1
     refine()
     if (hour) draw()
@@ -629,6 +631,10 @@ const bind = (root: HTMLElement): (() => void) => {
     try {
       await Promise.all([fetchPlace(to), wait(reduceMotion() ? 0 : 300)])
       if (!alive) return
+      // What this device can keep up with is found out for each view on its own.
+      paces[view] = { limit, easy }
+      ;({ limit, easy } = paces[to])
+      pace.from = pace.late = pace.hold = 0
       view = to
       label()
       layout()
