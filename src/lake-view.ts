@@ -474,8 +474,10 @@ export const paintRaft = (b: Brush, v: View) => {
 // room beside, so there it has drifted off behind.
 export const paintFloat = (b: Brush, v: View) => {
   const { fill, tone, stroke, disc, px, W, k } = b
-  const z = v.small ? 0.56 : 1
-  const x = v.small ? v.discX - 2 : v.mid - v.half(v.front) - 27, y = v.small ? v.ground - 53 : v.front - 12
+  // Tied up beside the raft where there is room for it, else adrift behind.
+  const beside = v.mid - v.half(v.front) - 27, adrift = v.small || beside < 20
+  const z = v.small ? 0.56 : adrift ? 0.64 : 1
+  const x = adrift ? v.discX - 2 : beside, y = adrift ? v.ground - 53 : v.front - 12
   // Its dark on the water first.
   fill(x - 17 * z, y, x + 17 * z, y + 6 * z, (px0, py, X, Y) => {
     const d = ((px0 - x) / (16 * z)) ** 2 + ((py - y - 1.4 * z) / (4.4 * z)) ** 2
@@ -502,7 +504,7 @@ export const paintFloat = (b: Brush, v: View) => {
     const edge = y + (1.2 + 3.2 * Math.sqrt(clamp(1 - ((px0 - x) / (13.4 * z)) ** 2)) - 2.6) * z
     return Math.abs(py - edge - 0.5 * z) < 0.28 && noise(px0, 1, 221) > 0.42 ? CLOUD + CLOUD_N - 2 : -1
   })
-  if (v.small) return
+  if (adrift) return
   const rx = v.mid - v.half(v.front) + 7
   stroke((t) => [lerp(x + 11, rx, t), lerp(y - 3, v.front - 1.7, t) + 5 * Math.sin(Math.PI * t)], rx - x - 8, 0.4, 0.4, PIER)
 }
