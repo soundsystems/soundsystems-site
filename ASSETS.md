@@ -41,7 +41,9 @@ license 1.1:
   and geist pixel circle (page headers), from
   the official geist release (npm `geist` 1.9.2, vercel/geist-font): © 2023 vercel,
   in collaboration with basement.studio, see
-  [`GeistPixel-OFL.txt`](public/fonts/GeistPixel-OFL.txt)
+  [`GeistPixel-OFL.txt`](public/fonts/GeistPixel-OFL.txt). `src/styles.css`
+  carries cut-down copies of the grid and circle fonts, holding only the letters
+  the wordmark and the page headers use
 
 ## stack logos
 

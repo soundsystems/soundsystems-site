@@ -141,6 +141,24 @@ export const paint = (map: Uint8Array, words: Uint32Array, dst: Uint32Array) => 
 // top of the tallest dot row sits 0.137em below the top of the line box.
 export const EM = { pitch: 0.038, dot: 0.03, left: 0.004, top: 0.137 }
 
+// How to draw the dots at a font size (CSS pixels) and device pixel ratio:
+// `cell` canvas pixels from dot to dot, `dot` of them lit, on a canvas `k` times
+// finer than the screen.
+//
+// High-density screens get one canvas pixel per device pixel. Where a dot would
+// be under 5 device pixels, whole-pixel rounding makes the dots and gaps uneven,
+// so the word is drawn finer and scaled down smoothly.
+//
+// A 1x screen is too coarse for that: a gap is half a pixel, and comes and goes
+// across the word. There styles.css sets a font size that puts the dots exactly
+// 3 pixels apart, and each is drawn as 2 pixels and a gap (`whole`).
+export const dotGrid = (font: number, dpr: number) => {
+  const c = EM.pitch * font * dpr
+  if (dpr === 1 && Math.abs(c - 3) < 0.01) return { k: 1, cell: 3, dot: 2, whole: true }
+  const k = c < 5 ? Math.ceil(5 / c) : 1
+  return { k, cell: c * k, dot: EM.dot * font * dpr * k, whole: false }
+}
+
 // Scale the word up to a canvas of `cell` device pixels per dot. Each dot
 // becomes a square with a gap after it, like the font, and positions are
 // rounded per dot, so the canvas matches the text's size at any zoom.

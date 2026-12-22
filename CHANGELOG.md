@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### home
+
+- the **sound systems** title has even dots on standard, non-retina monitors. it's a little larger there. sharper screens look the same as before.
+- the title and page headings load in their pixel fonts from the start, with no stand-in font first. a band of color runs through the title once as it wakes up.
+
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
 

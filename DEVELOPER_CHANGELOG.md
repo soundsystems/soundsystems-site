@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Draw the wordmark on whole pixels at a device pixel ratio of 1. A `resolution: 1dppx` rule sets the font size that puts dots 3 pixels apart, and `dotGrid` draws each as 2 pixels and a gap. Every other ratio keeps its geometry.
+- Inline the wordmark's and page headers' Geist Pixel letters in the stylesheet and replace `font-display: swap` with `block` on the pixel fonts, so no fallback face paints first. Drop the two preloads this makes unused. The wordmark canvas no longer waits for `document.fonts.ready`, and `hello` runs one opening color band per page load, skipped for reduced motion or when music is already playing.
+
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
 
