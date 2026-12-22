@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "waveform-scratching",
+      "date": "2026-12-21",
+      "version": "0.15.69",
+      "kind": "release",
+      "title": "Scratch either mixer waveform",
+      "summary": "Dragging a waveform now plays the same scratch effect as dragging the disc.",
+      "changes": [
+        "Horizontal drags affect only the selected deck. Slip returns to the track’s underlying playback position.",
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "wordmark-and-album-lighting",
       "date": "2026-12-21",
       "version": "0.15.68",
