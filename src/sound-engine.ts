@@ -39,7 +39,7 @@ class Deck extends AudioWorkletProcessor {
     this.v = []
     for (let i = 0; i < this.nv; i++) {
       this.v.push({
-        pos: 0, r: 0, ended: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
+        pos: 0, r: 0, ended: false, waveformHold: false, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
@@ -80,6 +80,7 @@ class Deck extends AudioWorkletProcessor {
         one.pos = Math.max(0, Math.min(one.len - 1, (d.start || 0) * d.sr))
         one.r = 0
         one.ended = false
+        one.waveformHold = false
         this.noStems(one)
       } else if (d.unload) {
         if (!one) return
@@ -134,6 +135,8 @@ class Deck extends AudioWorkletProcessor {
         one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
         one.sb = Math.max(0.05, d.slice.beat || 0.5)
         one.sc = -1
+      } else if (d.waveformHold !== undefined) {
+        if (one) one.waveformHold = !!d.waveformHold
       } else if (d.seek !== undefined) {
         for (let i = 0; i < this.nv; i++) {
           if (d.voice === undefined || d.voice === i) {
@@ -414,7 +417,9 @@ class Deck extends AudioWorkletProcessor {
         else if (p < 0) p += len
       } else if (p >= len - 1) {
         p = len - 1
-        if (!v.ended && target > 0) {
+        // Reaching the tail under a waveform pointer is not a completed
+        // track: the DJ can still pull that same audio back into the mix.
+        if (!v.ended && !v.waveformHold && target > 0) {
           v.ended = true
           this.port.postMessage({ ended: true, voice: vi })
         }
@@ -736,6 +741,7 @@ export type Engine = {
   unloadTrack(deck: DeckId): void
   /** Seek one deck. */
   seekTrack(seconds: number, deck: DeckId): void
+  setWaveformHold(deck: DeckId, held: boolean): void
   /** Jump a deck's playhead by seconds (negative = back). */
   skip(deck: DeckId, seconds: number): void
   /** Instant doubles: deck "to" takes deck "from" 's track, playhead and
@@ -1257,6 +1263,9 @@ export const createEngine = async (
     seekTrack(s, deck) {
       track.port.postMessage({ seek: s, voice: deck === "b" ? 1 : 0 })
       pos[deck] = s
+    },
+    setWaveformHold(deck, held) {
+      track.port.postMessage({ waveformHold: held, voice: deck === "b" ? 1 : 0 })
     },
     skip(deck, seconds) {
       if (!loaded[deck]) return

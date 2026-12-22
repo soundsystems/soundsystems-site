@@ -25,6 +25,7 @@ const RETURN_RATE = 1.1 // 1/s
 const PITCH_GLIDE_RATE = 17 // 1/s
 
 type Sample = { t: number; a: number }
+type WaveformRelease = { finish: (settle: boolean) => void; sampled: boolean }
 // Optional transport override (the player): the speed the platter eases
 // toward when nobody is touching it, and how quickly it gets there (1/s).
 // null means the normal idle spin.
@@ -40,6 +41,7 @@ type Platter = {
   worked: boolean
   glide: boolean
   moved: boolean
+  waveformRelease: WaveformRelease | null
   pointerId: number | null
   scene: HTMLElement | null
   lastAngle: number
@@ -57,6 +59,7 @@ const mkPlatter = (): Platter => ({
   worked: false,
   glide: false,
   moved: false,
+  waveformRelease: null,
   pointerId: null,
   scene: null,
   lastAngle: 0,
@@ -362,6 +365,8 @@ export const onPlatterTouch = (fn: TouchListener) => {
 
 const step = (deck: Deck, now: number, dt: number) => {
   const p = platters[deck]
+  const release = p.waveformRelease
+  if (release?.sampled) finishWaveformDrag(deck, true)
   let driven = p.dragging
   if (!p.dragging) {
     // Ease toward the idle speed (0 when paused), so momentum blends into
@@ -395,12 +400,13 @@ const step = (deck: Deck, now: number, dt: number) => {
     }
   }
   const prev = p.prevFrameAngle
-  p.prevFrameAngle = p.angle
+  if (dt > 0 || !release) p.prevFrameAngle = p.angle
   const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
   if (dt > 0) omegas[deck] = omega
   glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
   if (dt > 0) reflStep(deck, Math.abs(p.angle - prev) / dt, dt)
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
+  if (release && !release.sampled && dt > 0) release.sampled = true
 }
 
 const frame = (now: number) => {
@@ -425,8 +431,10 @@ const stopLoop = () => {
 }
 
 const syncLoop = () => {
-  if (document.hidden) stopLoop()
-  else {
+  if (document.hidden) {
+    for (const d of DECKS) if (platters[d].waveformRelease) finishWaveformDrag(d, false)
+    stopLoop()
+  } else {
     // Back from the background: the audio kept going at the transport speed
     // (see player.ts), so settle each platter on that speed instead of
     // easing up from wherever it was. No jump in angle, no rate spike.
@@ -441,7 +449,63 @@ const syncLoop = () => {
   }
 }
 
-const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.pointerId === id)
+// Treat horizontal waveform movement as a second way to work the same
+// platter, not as a separate audio effect. A physical or waveform pointer
+// can own a given deck, but not both; the other deck remains independent.
+const isWaveformHeld = (deck: Deck) => {
+  const p = platters[deck]
+  return p.dragging && p.scene === null
+}
+
+export const beginWaveformDrag = (deck: Deck) => {
+  const p = platters[deck]
+  if (p.dragging) return false
+  p.velocity = 0
+  p.prevFrameAngle = p.angle
+  p.dragging = true
+  p.glide = false
+  workListeners.forEach((fn) => fn())
+  touchListeners.forEach((fn) => fn(deck))
+  return true
+}
+
+export const moveWaveformDrag = (deck: Deck, degrees: number) => {
+  if (!isWaveformHeld(deck)) return
+  platters[deck].angle += degrees
+  if (!reducedMotion()) apply(deck)
+}
+
+const finishWaveformDrag = (deck: Deck, settle: boolean, finish?: WaveformRelease["finish"]) => {
+  const p = platters[deck]
+  const done = p.waveformRelease?.finish ?? finish
+  p.waveformRelease = null
+  p.dragging = false
+  p.worked = false
+  // No fling on the waveform. Resume the deck's selected transport speed
+  // (zero when paused); the engine still smooths the rate transition.
+  snapPlatter(deck, idleVelocity(p))
+  workListeners.forEach((fn) => fn())
+  done?.(settle)
+}
+
+export const endWaveformDrag = (deck: Deck, finish?: WaveformRelease["finish"]) => {
+  if (!isWaveformHeld(deck)) return
+  const p = platters[deck]
+  if (finish && !document.hidden && p.angle !== p.prevFrameAngle) {
+    // A move and release can arrive between frames. Leave that final signed
+    // motion audible for one audio frame before settling the playhead. In
+    // particular, a quick drag of a paused deck must not become a silent seek.
+    p.waveformRelease = { finish, sampled: false }
+    return
+  }
+  finishWaveformDrag(deck, !!finish && !document.hidden, finish)
+}
+
+export const cancelWaveformRelease = (deck: Deck) => {
+  if (platters[deck].waveformRelease) finishWaveformDrag(deck, false)
+}
+
+const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.scene !== null && p.pointerId === id)
 
 const onDown = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && e.button !== 0) return

@@ -1,6 +1,9 @@
 # Developer Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-20T16:42:09+00:00" -->
+
+- Route horizontal waveform drags through the same signed platter frames and audio worklet as disc scratches. Keep ownership per deck, preserve Slip and keyboard seeking, and defer automatic advance while the waveform is held at the track tail. Give a short flick a signed audio update before settling the release.
 
 ## 0.15.68 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T01:44:37+00:00" -->
