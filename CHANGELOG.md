@@ -4,6 +4,8 @@
 
 ### Changes
 
+- each platter reflects its own track’s cover color. the big disc fades back to its stock rainbow if the cover has no usable color.
+
 - in the playlist, the two loaded deck rows pick up their own album colors. the color is a soft, short wash behind the start of the title. up next and the deck badges stay neutral.
 
 - the floating player and each deck’s track strip pick up a soft tint from the cover art. the floating player follows the track it shows; the deck strips keep their own colors.

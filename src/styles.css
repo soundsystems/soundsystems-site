@@ -441,6 +441,29 @@ html {
   box-shadow: 0 18px 50px rgb(0 0 0 / 0.6);
 }
 
+/* Album light animates only during cover changes, independently per deck.
+   Inherited typed values let the existing fixed-direction surfaces use the
+   same tint without touching the rotation or audio loop. */
+@property --platter-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: white;
+}
+@property --platter-cover {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.cd-scene,
+.dj-disc {
+  transition: --platter-tint 625ms cubic-bezier(0.4, 0, 0.2, 1),
+    --platter-cover 625ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-scene,
+  .dj-disc { transition: none; }
+}
+
 /* Rim ring, painted above the rainbow layer. */
 .cd-face::after {
   content: "";
@@ -467,19 +490,21 @@ html {
      composited descendants, which showed its square corners. */
   border-radius: 50%;
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
+  --platter-ring-light: color-mix(in oklab, var(--platter-tint) 53%, #fff);
+  --platter-ring-highlight: color-mix(in oklab, var(--platter-tint) 24%, #fff);
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
     conic-gradient(
       from 200deg,
-      #d9d9d9 0deg,
-      #9fe8ff 45deg,
-      #c9d6ff 90deg,
-      #e0a8ff 135deg,
-      #ffc9e3 180deg,
-      #ffe39a 225deg,
-      #c8ffd8 270deg,
-      #a8f0ff 315deg,
-      #d9d9d9 360deg
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.44), #d9d9d9) 0deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.78), #9fe8ff) 45deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.86), #c9d6ff) 90deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.90), #e0a8ff) 135deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.85), #ffc9e3) 180deg,
+      color-mix(in oklab, var(--platter-ring-highlight) calc(var(--platter-cover) * 0.88), #ffe39a) 225deg,
+      color-mix(in oklab, var(--platter-ring-highlight) calc(var(--platter-cover) * 0.88), #c8ffd8) 270deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.62), #a8f0ff) 315deg,
+      color-mix(in oklab, var(--platter-ring-light) calc(var(--platter-cover) * 0.44), #d9d9d9) 360deg
     );
 }
 
@@ -522,7 +547,8 @@ html {
   background: linear-gradient(
     115deg,
     transparent calc(38% - var(--cd-spd, 0) * 10%),
-    rgb(255 255 255 / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
+    rgb(from color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.32), white)
+      r g b / calc(0.45 - var(--cd-spd, 0) * 0.12)) 48%,
     transparent calc(58% + var(--cd-spd, 0) * 10%)
   );
   opacity: var(--cd-refl, 1);
@@ -1556,6 +1582,22 @@ html {
   background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.1), transparent 34%);
 }
 
+/* A colored arc lights the outer rim and grooves without touching the label. */
+.dj-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: var(--platter-cover);
+  background:
+    conic-gradient(from 225deg, transparent 0 28deg,
+      color-mix(in oklab, var(--platter-tint) 16%, transparent) 74deg,
+      color-mix(in oklab, var(--platter-tint) 34%, transparent) 137deg,
+      transparent 188deg 360deg);
+  mask-image: radial-gradient(circle closest-side,
+    transparent 48%, rgb(0 0 0 / 0.45) 65%, #000 92%, transparent 100%);
+}
+
 /* Streak on its own layer: follows the platter speed through opacity only. */
 .dj-light::after {
   content: "";
@@ -1565,7 +1607,8 @@ html {
   background: linear-gradient(
     125deg,
     transparent calc(30% - var(--cd-spd, 0) * 10%),
-    rgb(255 255 255 / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
+    rgb(from color-mix(in oklab, var(--platter-tint) calc(var(--platter-cover) * 0.60), white)
+      r g b / calc(0.1 - var(--cd-spd, 0) * 0.03)) 44%,
     transparent calc(56% + var(--cd-spd, 0) * 10%)
   );
   opacity: var(--cd-refl, 1);
