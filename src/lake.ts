@@ -17,7 +17,7 @@ import type { Lens } from "./lake-gl.ts"
 // Left alone, it shows the lake at its own time of day, moving slowly. When a
 // deck plays, night falls, the aurora comes out in the colors of the track's
 // cover, and the water follows the louder deck:
-// - a wave reaches the sand every two bars (or one, or four, whichever is
+// - a swell runs out from the raft every two bars (or one, or four, whichever is
 //   nearest an unhurried pace), on the downbeat when the track has a beat grid;
 // - it all runs off the platter, so pitch, brake, holds and scratches carry
 //   over, backward included;

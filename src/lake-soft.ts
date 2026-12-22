@@ -3,9 +3,10 @@
 // step, so `most` stops there.
 
 import { drawBoat, passing, TILE } from "./lake-boats.ts"
-import { NEAR, OPEN, type Fine } from "./lake-fine.ts"
+import { OPEN, type Fine } from "./lake-fine.ts"
 import type { Lens } from "./lake-gl.ts"
-import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, WATER, type Frame } from "./lake-scene.ts"
+import { auroraLight, beamLight, buildColors, COLORS, DISSOLVE, pal, type Frame } from "./lake-scene.ts"
+import { viewOf } from "./lake-view.ts"
 
 const pack = (r: number, g: number, b: number) =>
   0xff000000 | (Math.min(255, b) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)
@@ -47,7 +48,7 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     const twinkle = Float32Array.from({ length: 32 }, (_, phase) =>
       (o.starA * (0.62 + 0.38 * Math.sin((f.drift % 3600) * (0.7 + (phase % 5) * 0.31) + phase)) * (1 - 0.35 * curtain)) / 7)
 
-    const lit = w * rows
+    const lit = w * rows, split = viewOf(w / k).split * k
     for (let at = 0; at < lit; at++) {
       const index = px[at]! & 511, l = light[at]!, sky = l & 3, v = veil[at]!
       if (!sky || (l === sky && !v)) {
@@ -72,8 +73,9 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
       }
       const sun = (l >> 2) & 15, moon = (l >> 6) & 15, beam = l >> 10, star = v >> 8
       if (sun) {
-        add(o.glow, glowA * (sun < 7 ? 1 - o.sunA : fall[sun]!))
-        if (sun < 7) toward(o.sun, o.sunLow, cloud ? 1 : (sun - 1) / 5, o.sunA * thin)
+        const side = at % w < split ? 1 - o.west : o.west
+        add(o.glow, glowA * side * (sun < 7 ? 1 - o.sunA * side : fall[sun]!))
+        if (sun < 7) toward(o.sun, o.sunLow, cloud ? 1 : (sun - 1) / 5, o.sunA * side * thin)
       }
       if (moon >= 7) add(o.halo, o.haloA * fall[moon]!)
       else if (moon) toward(o.moon, o.mare, (moon - 1) / 5, o.moonA * thin)
@@ -97,8 +99,7 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
           const q = (y * tw + x) * 4, a = tile[q + 3]! / 255
           if (!a) continue
           const at = (top + y) * w + left + x, raw = px[at]!
-          const deep = (raw >> NEAR) & 31
-          if (!(raw & OPEN) && !(at < lit && (raw & 511) < WATER) && !(deep && place.near > deep)) continue
+          if (!(raw & OPEN)) continue
           const under = out[at]!
           out[at] = pack(
             (under & 255) * (1 - a) + tile[q]! * a,
@@ -108,7 +109,7 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
         }
     }
 
-    // The sand sinks into the page's black.
+    // The lake sinks into the page's black.
     const sink = DISSOLVE * k
     for (let y = h - sink; y < h; y++) {
       const s = (1 - (y + 1 - (h - sink)) / sink) ** 1.5
@@ -120,5 +121,5 @@ export const makeSoft = (canvas: HTMLCanvasElement): Lens | null => {
     ctx.putImageData(image, 0, 0)
   }
 
-  return { load, draw, free: () => void (picture = image = null), most: 3, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
+  return { load, draw, free: () => void (picture = image = null), most: 3, evens: false, get k() { return picture?.k ?? 0 }, get cols() { return picture ? picture.w / picture.k : 0 }, get cell() { return cell } }
 }

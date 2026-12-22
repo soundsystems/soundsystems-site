@@ -26,7 +26,7 @@ test("only colors move: a frame never changes the picture", () => {
 
 test("the monitors mirror each other", () => {
   const s = buildScene(480)
-  for (let y = HEIGHT - 74; y < HEIGHT - 32; y++) for (let x = 151; x < 199; x++) assert.equal(s.px[y * 480 + x], s.px[y * 480 + 479 - x], `${x},${y}`)
+  for (let y = HEIGHT - 80; y < HEIGHT - 39; y++) for (let x = 151; x < 199; x++) assert.equal(s.px[y * 480 + x], s.px[y * 480 + 479 - x], `${x},${y}`)
 })
 
 test("every hour is opaque and comes from the page's black and returns to it", () => {
@@ -55,18 +55,43 @@ test("the waves and the surf loop without a jump, and run backward for a scratch
   assert.deepEqual(at({ surf: 0.25 }), at({ surf: -0.75 }))
 })
 
-test("the yacht passes behind the dune and the pier, never over them", () => {
+test("boats pass behind the raft and the float, never over them", () => {
   for (const w of [195, 480, 853]) {
     const s = buildScene(w)
-    // The dune, its grass, the pier and the harbor light, one run of indices.
-    const shore = (v: number) => v >= 272 && v < 300
     const away = new Uint32Array(s.px.length), here = new Uint32Array(s.px.length)
     renderScene(s, frame({ sail: 0 }), away)
     for (let sail = 0; sail < 1; sail += 0.05) {
       renderScene(s, frame({ sail }), here)
-      s.px.forEach((v, i) => { if (shore(v)) assert.equal(here[i], away[i], `sail ${sail.toFixed(2)} at ${i % w},${Math.floor(i / w)}`) })
+      s.px.forEach((_, i) => { if (!s.water[i]) assert.equal(here[i], away[i], `sail ${sail.toFixed(2)} at ${i % w},${Math.floor(i / w)}`) })
     }
   }
+})
+
+test("the sun goes down behind the city, not over the lake", () => {
+  const s = buildScene(480)
+  const out = new Uint32Array(s.px.length)
+  renderScene(s, frame({ hour: HOURS.sunset, sail: 0 }), out)
+  // The brightest patch of sky, by column.
+  const red = (x: number) => { let n = 0; for (let y = 60; y < 90; y++) n += (out[y * 480 + x]! & 255) + ((out[y * 480 + x]! >> 8) & 255); return n }
+  let best = 0
+  for (let x = 1; x < 480; x++) if (red(x) > red(best)) best = x
+  assert.ok(best > 300 && best < 380, `at ${best}`)
+})
+
+test("the lake climbs the raft on the kick, and rings run out with the beat", () => {
+  const s = buildScene(480)
+  const at = (o: Partial<Frame>) => {
+    const out = new Uint32Array(s.px.length)
+    renderScene(s, frame({ sail: 0, aurora: 1, ...o }), out)
+    return out
+  }
+  const moved = (a: Uint32Array, b: Uint32Array, y0: number, y1: number, x0: number, x1: number) => {
+    let n = 0
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (a[y * 480 + x] !== b[y * 480 + x]) n++
+    return n
+  }
+  assert.ok(moved(at({}), at({ low: 1 }), 216, 223, 130, 350) > 200, "the barrels go under")
+  assert.ok(moved(at({ sway: 0.2 }), at({ sway: 0.9 }), 185, 215, 90, 150) > 60, "rings")
 })
 
 test("the clock follows the sun at the lake", () => {
@@ -92,7 +117,7 @@ test("each boat gets its turn, and leaves open water in between", () => {
   assert.equal(seen(0.74), 0)
   assert.equal(seen(0.99), 0)
   assert.ok(seen(0.12) > 1000, "party boat")
-  assert.ok(seen(0.18) > seen(0.24) + 50, "jet ski beside the party boat")
+  assert.ok(seen(0.2) > seen(0.24) + 50, "jet ski beside the party boat")
   assert.ok(seen(0.55) > 100, "yacht")
   assert.ok(seen(0.84) > 300, "sailboat")
 })

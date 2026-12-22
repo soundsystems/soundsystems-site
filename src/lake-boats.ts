@@ -48,7 +48,7 @@ const lightOf = (f: Frame): Light => {
 }
 
 // Draws one boat into its canvas, and says where the canvas goes, in units.
-export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number; near: number } => {
+export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: number } => {
   const line = HORIZON + LINE[b.kind]
   const x = Math.round((b.x - TILE.w / 2) * k) / k
   const y = line - TILE.h + 24
@@ -63,7 +63,7 @@ export const drawBoat = (g: Pen, k: number, b: Boat, f: Frame): { x: number; y: 
   else if (b.kind === "yacht") yacht(g, f, l)
   else if (b.kind === "sail") sloop(g, f, l)
   else ski(g, f, l)
-  return { x, y, near: LINE[b.kind] }
+  return { x, y }
 }
 
 const box = (g: Pen, x: number, y: number, w: number, h: number, c: string) => {

@@ -999,7 +999,7 @@ const Lake = AppDef.fragment((h) =>
     h.canvas.attrs({
       class: "lake-canvas",
       role: "img",
-      "aria-label": "Pixel art of two studio monitors and a rack of audio gear on a beach, with Chicago across Lake Michigan behind them"
+      "aria-label": "Pixel art of two studio monitors and a rack of audio gear on a raft on Lake Michigan, with the Chicago skyline behind them"
     }),
     h.canvas.attrs({ class: "lake-fine", "aria-hidden": "true" }),
     h.canvas.attrs({ class: "lake-screens", "aria-hidden": "true" }),

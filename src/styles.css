@@ -4478,7 +4478,7 @@ button.dj-track-btn:not(.is-skel) {
 /* Lake Effect, between the works and the services disc on the home page
    (src/lake.ts). Its height is set here from first paint, so nothing moves when
    the picture arrives. It is as wide as the window, out of the page's column;
-   the sky and the sand both end in the page's own black, so it can sit close to
+   the sky and the lake both end in the page's own black, so it can sit close to
    what is above and below. */
 #app {
   /* 100vw counts a scrollbar that takes up room. */
