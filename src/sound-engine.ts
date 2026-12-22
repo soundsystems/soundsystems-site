@@ -220,7 +220,9 @@ class Deck extends AudioWorkletProcessor {
           t.pos = f.pos
           t.r = f.r
           t.ended = f.ended
-          if (t.waveformHold) t.divert = false
+          // A paused target can stay diverted after canceling its scratch.
+          // Its hidden playhead must move with the copied record too.
+          t.bg = f.pos
           t.waveformHold = false
           t.waveformResume = null
           for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
