@@ -4280,3 +4280,17 @@ button.dj-track-btn:not(.is-skel) {
   button.cd-track-btn:not(.is-skel),
   button.dj-track-btn:not(.is-skel) { transition: none; }
 }
+
+/* Only the two live deck titles, never the badge, up-next or controls. */
+.queue-deck {
+  background-image: radial-gradient(ellipse 75% 135% at 0.75rem 50%,
+    color-mix(in srgb, var(--album-tint) 38%, transparent), transparent 96%);
+  /* Leave the transparent A/B badge column exactly as it was. */
+  background-size: calc(100% - 2.375rem) 100%;
+  background-position: right center;
+  background-repeat: no-repeat;
+  transition: --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-deck { transition: none; }
+}
