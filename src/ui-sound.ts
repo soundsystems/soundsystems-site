@@ -1,6 +1,7 @@
 // Subtle procedural UI cues for deck and mixer controls. Stays silent unless
 // the existing speaker toggle is on, never talks to the DJ AudioContext, and
 // loads @pipiu/core only after first paint or the first matching gesture.
+// Cues fire on pointerup / click, which iOS counts as a user activation.
 
 import { isSoundOn, onSoundChange } from "./sound.ts"
 import type { UiCue } from "./ui-sound-engine.ts"
@@ -25,6 +26,7 @@ let engine: Engine | null = null
 let loading: Promise<Engine | null> | null = null
 let lastOn = false
 let muteTimer = 0
+let lastTouchAt = 0
 
 const deckOf = (el: Element | null): "a" | "b" | null => {
   const node = el?.closest?.("[data-deck],.mixer-chan[data-deck]")
@@ -54,8 +56,8 @@ const loadEngine = (): Promise<Engine | null> => {
 }
 
 const warm = () => {
-  if (typeof requestIdleCallback === "function") requestIdleCallback(() => void loadEngine(), { timeout: 2500 })
-  else window.setTimeout(() => void loadEngine(), 1200)
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => void loadEngine(), { timeout: 1200 })
+  else window.setTimeout(() => void loadEngine(), 400)
 }
 
 const play = (id: UiCue, el: Element | null, event?: Event) => {
@@ -136,6 +138,7 @@ export const installUiSounds = () => {
     lastOn = on
     window.clearTimeout(muteTimer)
     if (on) {
+      engine?.unlockUiAudio()
       play("toggle-on", document.querySelector(".cd-sound"))
       return
     }
@@ -149,17 +152,31 @@ export const installUiSounds = () => {
     `${TAP},${CUE},${TOGGLE},.cd-mixer,.cd-queue,.queue-close,${CLOSERS}`
   ) ?? null
 
+  const handle = (e: Event) => {
+    const el = fromEvent(e)
+    if (!el) return
+    if (el.matches(".mixer-backdrop")) {
+      if (mixerSheetOpen()) play("close", el, e)
+      return
+    }
+    onPress(el, e)
+  }
+
   document.addEventListener(
-    "pointerdown",
+    "pointerup",
     (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return
-      const el = fromEvent(e)
-      if (!el) return
-      if (el.matches(".mixer-backdrop")) {
-        if (mixerSheetOpen()) play("close", el, e)
-        return
-      }
-      onPress(el, e)
+      if (e.pointerType === "mouse" || e.button !== 0) return
+      lastTouchAt = performance.now()
+      if (isSoundOn()) engine?.unlockUiAudio()
+      handle(e)
+    },
+    { capture: true, passive: true }
+  )
+
+  document.addEventListener(
+    "touchend",
+    () => {
+      if (isSoundOn()) engine?.unlockUiAudio()
     },
     { capture: true, passive: true }
   )
@@ -167,19 +184,22 @@ export const installUiSounds = () => {
   document.addEventListener(
     "click",
     (e) => {
-      if (e.detail !== 0) return
-      const el = fromEvent(e)
-      if (el) onPress(el, e)
+      const soundBtn = (e.target as Element | null)?.closest?.(".cd-sound")
+      if (isSoundOn() || soundBtn) engine?.unlockUiAudio()
+      if (e.detail !== 0 && performance.now() - lastTouchAt < 700) return
+      handle(e)
     },
     { capture: true, passive: true }
   )
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return
+    if (isSoundOn()) engine?.unlockUiAudio()
     if (mixerSheetOpen()) play("close", document.querySelector(".mixer-dialog"))
     else if (queueOpen()) play("close", document.querySelector(".queue-dialog"))
   })
 
   document.addEventListener("pointerdown", () => void loadEngine(), { capture: true, passive: true, once: true })
+  void loadEngine()
   warm()
 }

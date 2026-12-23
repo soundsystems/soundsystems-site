@@ -7,7 +7,7 @@
       "date": "2026-12-23",
       "version": "0.15.71",
       "kind": "release",
-      "title": "Quiet clicks on mixer controls",
+      "title": "Clicks on mixer controls",
       "summary": "Deck and mixer controls play a short click while site sound is on. The speaker toggle still mutes every sound.",
       "changes": [
         "Listeners hear the clicks only after they turn sound on. Muting silences them with the decks.",

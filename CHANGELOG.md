@@ -7,7 +7,7 @@
 
 ### player and mixer
 
-- mixer and deck controls give a quiet click while sound is on. the speaker toggle still mutes everything.
+- mixer and deck controls give a short click while sound is on. the speaker toggle still mutes everything.
 
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
