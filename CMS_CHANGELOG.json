@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "pnpm-installer-patch",
+      "date": "2026-12-23",
+      "version": "0.15.72",
+      "kind": "release",
+      "title": "Patched package installer",
+      "summary": "The site build now uses a patched package installer. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "ui-control-clicks",
       "date": "2026-12-23",
       "version": "0.15.71",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.72 - 2026-12-23
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
+
+- Pin `packageManager` to `pnpm@11.29.1` (from `10.34.6`) so local installs and Vercel builds use a release patched for GHSA-288g-9q44-phgg. The only repo pin was `package.json`; `vercel.json` still runs `pnpm install --frozen-lockfile` and `pnpm build`. pnpm 11.29.1 accepted the existing `lockfileVersion: 9.0` lockfile with no rewrite, including the hand-added integrity hashes for the pkg.pr.new Effect UI tarballs. Typecheck, production build, and tests passed on Node 24. Vercel's current production log already selects pnpm from `package.json#packageManager`.
+
 ## 0.15.71 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T06:52:05+00:00" -->
 

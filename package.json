@@ -1,12 +1,12 @@
 {
   "name": "soundsystems",
   "private": true,
-  "packageManager": "pnpm@10.34.6",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.15.71",
+  "version": "0.15.72",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",
