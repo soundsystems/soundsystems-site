@@ -7,6 +7,7 @@ import { installCdDrag } from "./cd-drag.ts"
 import { installSound } from "./sound.ts"
 import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
+import { installUiSounds } from "./ui-sound.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
 import { installColorCycle } from "./color-cycle.ts"
 import { inject } from "@vercel/analytics"
@@ -26,6 +27,7 @@ installCdDrag()
 installSound()
 installPlayer()
 installTap()
+installUiSounds()
 installCopySnippet()
 installColorCycle()
 

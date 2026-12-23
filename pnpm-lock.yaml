@@ -14,6 +14,9 @@ importers:
       '@effect/ui-kit':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a(effect@4.2.1))(effect@4.2.1)
+      '@pipiu/core':
+        specifier: 0.1.1
+        version: 0.1.1
       '@vercel/analytics':
         specifier: ^2.0.1
         version: 2.0.1
@@ -79,6 +82,10 @@ packages:
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+
+  '@pipiu/core@0.1.1':
+    resolution: {integrity: sha512-PzTet0Niy6JKtYE5d8QszvIpakVLfYZHfSjOw3+kyB9CP7TUmR+JNBRuBwwxVh2TuBykGd7XyRgCC44vlNXpdA==}
+    engines: {node: '>=18'}
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     resolution: {integrity: sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg==}
@@ -822,6 +829,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@oxc-project/types@0.160.0': {}
+
+  '@pipiu/core@0.1.1': {}
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     optional: true
