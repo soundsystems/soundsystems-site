@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.71 - 2026-12-23
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T06:52:05+00:00" -->
+
+- Lazy-load `@pipiu/core` 0.1.1 UI cues on a dedicated player and AudioContext, separate from the deck engine. Map `tap`, `select`, `toggle-on`/`toggle-off`, and `open`/`close` to transport, cue, mixer toggles, and mixer/playlist sheets. Pan deck A left and deck B right with stereo spatialization. Follow the existing `ss-sound` / `.cd-sound` mute, skip disabled controls, keep first paint free of the library, and leave faders, knobs, pads, and scratching silent.
+
 ## 0.15.70 - 2026-12-21
 <!-- simple-changelogs-signature agent="ChatGPT Dot" at="2026-12-22T02:04:55+00:00" -->
 
