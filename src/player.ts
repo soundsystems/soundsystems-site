@@ -23,6 +23,7 @@ import { loadRoll, readText, setTitle } from "./roll.ts"
 import { currentDecodeProfile } from "./decode-profile.ts"
 import { convertDecodedPlanes } from "./pcm-convert.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
+import { mediaSessionMeta } from "./media-session-meta.ts"
 import {
   getEngine,
   isSoundOn,
@@ -61,6 +62,8 @@ export type Track = {
   id: string
   title: string
   url: string
+  /** Track artist for lock-screen / Media Session. Missing on older playlist rows. */
+  artist?: string | null
   art?: string | null
   /** SoundCloud page for this track, when the playlist snapshot has one. */
   link?: string | null
@@ -1299,13 +1302,15 @@ const syncMediaSession = () => {
   const ms = (navigator as Navigator & { mediaSession?: MS }).mediaSession
   if (!ms) return
   const t = decks[mediaDeck()].track
-  if (t && msTrack !== t.id + (t.art ?? "")) {
-    msTrack = t.id + (t.art ?? "")
+  const msKey = t ? `${t.id}\0${t.art ?? ""}\0${t.artist ?? ""}\0${t.title}` : ""
+  if (t && msTrack !== msKey) {
+    msTrack = msKey
+    const meta = mediaSessionMeta(t)
     try {
       ms.metadata = new MediaMetadata({
-        title: t.title,
-        artist: "sound systems",
-        album: "sndsys.co",
+        title: meta.title,
+        artist: meta.artist,
+        album: meta.album,
         artwork: t.art ? [{ src: t.art, sizes: "512x512" }] : [{ src: "/logo-512.png", sizes: "512x512", type: "image/png" }]
       })
     } catch {}
