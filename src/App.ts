@@ -414,6 +414,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             )
           ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
+            h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),

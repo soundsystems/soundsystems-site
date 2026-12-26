@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:40:00+00:00" -->
+
+- Add a listen-only `AnalyserNode` on the post-limiter master bus (`Engine.masterAnalyser`). The tap has no downstream connection, so speakers, `tapMaster` recording, `connectMasterTap`, and the iOS background media-element route stay on the same limiter output.
+- Draw a 7x7 monochrome dot matrix in the reserved left column of `.dj-tempo` (`src/phosphor.ts`, loaded with the mixer chunk). Columns are log-spaced bands from 30 Hz to 14 kHz; rows follow amplitude. Cell intensity takes the live value or an exponential afterglow with tau 520 ms. Crossfader chops and spectral onsets add a short extra lift. Idle is a dim still grid. The animation frame loop stops once the mix is silent and trails fall below 0.02; sound, player, platter, fader and visibility events wake it. `prefers-reduced-motion` snaps a still or 480 ms meter with no flash. The canvas is 35 px, `aria-hidden`, and travels with the tempo readout into the phone mixer sheet.
+
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
 

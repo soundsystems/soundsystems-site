@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:40:00+00:00" -->
+
+### player and mixer
+
+- a small phosphor meter beside the tempo readout follows the master mix. peaks linger and fade, and it rests when the mix is silent.
+
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
 

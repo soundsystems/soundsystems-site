@@ -853,6 +853,9 @@ export type Engine = {
   /** Per-deck scope tap: the deck's signal after its filter, up-fader and
    * crossfader gain, before the shared master FX. Null until created once. */
   scopeAnalyser(deck: DeckId): AnalyserNode
+  /** Master tap after the limiter. Listen-only: nothing downstream reads it,
+   * so playback, recording and the iOS background route stay untouched. */
+  masterAnalyser(): AnalyserNode
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
@@ -918,6 +921,11 @@ export const createEngine = async (
   }
   gainA.connect(scope.a)
   gainB.connect(scope.b)
+  // Master meter tap: after the limiter, with no downstream connection, so
+  // the speakers, recorder and iOS background element still hear the same bus.
+  const masterScope = ctx.createAnalyser()
+  masterScope.fftSize = 2048
+  masterScope.smoothingTimeConstant = 0
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
   const level = (d: DeckId) => volume[d] ** 2
@@ -1117,6 +1125,7 @@ export const createEngine = async (
   limiter.curve = softClipCurve()
   limiter.oversample = "none"
   comp.connect(master).connect(limIn).connect(limiter).connect(direct).connect(ctx.destination)
+  limiter.connect(masterScope)
   const bgGain = ctx.createGain()
   bgGain.gain.value = 0
   if (opts.bgDest) limiter.connect(bgGain).connect(opts.bgDest)
@@ -1349,6 +1358,7 @@ export const createEngine = async (
     },
     visualMixer: () => ({ position: xf, channels: { a: level("a"), b: level("b") } }),
     scopeAnalyser: (deck) => scope[deck],
+    masterAnalyser: () => masterScope,
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)

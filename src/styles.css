@@ -4157,6 +4157,17 @@ html.has-mini footer {
   width: 100%;
 }
 
+.dj-phosphor {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  align-self: center;
+  display: block;
+  width: 35px;
+  height: 35px;
+  flex: none;
+}
+
 .dj-tempo-row {
   grid-column: 2;
 }
@@ -4212,17 +4223,24 @@ html.has-mini footer {
 }
 
 .dj-tempo.is-tp-dock {
-  grid-template-columns: 1fr;
+  grid-template-columns: auto 1fr;
   align-content: center;
   justify-items: center;
+  column-gap: 0.35rem;
   row-gap: 0.3rem;
+}
+
+.dj-tempo.is-tp-dock .dj-phosphor {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  justify-self: center;
 }
 
 /* Docked between the knob columns: the scope takes what is left of the row
    (up to 3.75rem, with a little air either side), so the line never runs
    into the knobs. */
 .dj-tempo.is-tp-dock .dj-tempo-row {
-  grid-column: 1;
+  grid-column: 2;
   grid-template-columns: 0.6rem 2.2rem 1.4rem minmax(0, 3.75rem);
   width: calc(100% - 0.5rem);
   max-width: 9.75rem;
@@ -4234,7 +4252,7 @@ html.has-mini footer {
 }
 
 .dj-tempo.is-tp-dock .dj-tempo-unit {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 3;
   justify-self: center;
 }

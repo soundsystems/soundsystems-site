@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "phosphor-master-meter",
+      "date": "2026-12-26",
+      "version": "0.15.73",
+      "kind": "release",
+      "title": "Phosphor meter on the tempo readout",
+      "summary": "The tempo readout now shows a small master meter that follows the mix. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "pnpm-installer-patch",
       "date": "2026-12-23",
       "version": "0.15.72",
