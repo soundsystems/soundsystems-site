@@ -71,7 +71,9 @@ export const PALETTES = {
   syst: ["#00e5ff", "#c04dff", "#ffc400", "#ff4fa3"],
   earth: ["#5fa83a", "#b5d67a", "#b07a40", "#6f4624", "#8fa33a"],
   rain: ["#1f6696", "#2e8fd1", "#5fd0ef", "#c4f1f8", "#2a7aa0"],
-  rust: ["#c0491a", "#e8b511", "#e0702a", "#9c3b17", "#d0a236"]
+  rust: ["#c0491a", "#e8b511", "#e0702a", "#9c3b17", "#d0a236"],
+  // Secret syrup ramp: deep purple, violet, amethyst, lilac, a little pink.
+  dblcup: ["#6d28d9", "#9333ea", "#c084fc", "#e9d5ff", "#f472b6"]
 } as const
 export type PaletteName = keyof typeof PALETTES
 

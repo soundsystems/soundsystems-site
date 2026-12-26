@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { runInNewContext } from "node:vm"
+import * as dblcup from "../src/color-cycle-dblcup.ts"
 import * as motion from "../src/color-cycle-motion.ts"
 import * as volume from "../src/color-cycle-volume.ts"
 import * as geometry from "../src/color-cycle-word.ts"
@@ -30,7 +31,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
     addEventListener: noop, hasAttribute: () => true, toggleAttribute: noop
   }
   const env = {
-    ...geometry, ...motion, ...volume,
+    ...geometry, ...motion, ...volume, ...dblcup,
     window: { devicePixelRatio: 1 },
     document: {
       querySelector: () => heading, querySelectorAll: () => [],
