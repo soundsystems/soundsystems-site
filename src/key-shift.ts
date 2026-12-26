@@ -1,12 +1,13 @@
 // Per-deck key shift: integer semitones, Serato-style, without moving tempo.
-// Range is -11..+11 so a full octave stays off the dial. Camelot steps and
-// the WSOLA grain ratio live here so the mixer, WebMCP and tests share them.
+// Range is a full octave, -12..+12 (0.5x..2x). The dial labels those ends
+// +11.1 and -11.1 so the readout never shows 12. Camelot steps and the WSOLA
+// grain ratio live here so the mixer, WebMCP and tests share them.
 
-export const KEY_SHIFT_MIN = -11
-export const KEY_SHIFT_MAX = 11
+export const KEY_SHIFT_MIN = -12
+export const KEY_SHIFT_MAX = 12
 export const KEY_SHIFT_DEFAULT = 0
-/** Semitones in one octave. Named so range limits stay on the dial, not here. */
-export const SEMITONES_PER_OCTAVE = 6 + 6
+/** Semitones in one octave. */
+export const SEMITONES_PER_OCTAVE = 12
 /** One semitone is a fifth around the Camelot wheel. */
 export const CAMELOT_SEMITONE_STEPS = 7
 export const CAMELOT_WHEEL = SEMITONES_PER_OCTAVE
@@ -41,7 +42,8 @@ export const keyShiftAngle = (semitones: number) => {
 export const formatKeyShift = (semitones: number) => {
   const v = clampKeyShift(semitones)
   if (v === 0) return "0"
-  return `${v > 0 ? "+" : "\u2212"}${Math.abs(v)}`
+  const mag = Math.abs(v) === SEMITONES_PER_OCTAVE ? "11.1" : String(Math.abs(v))
+  return `${v > 0 ? "+" : "\u2212"}${mag}`
 }
 
 const wrapCamelot = (n: number) => ((((n - 1) % CAMELOT_WHEEL) + CAMELOT_WHEEL) % CAMELOT_WHEEL) + 1

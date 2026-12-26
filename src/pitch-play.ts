@@ -1,5 +1,5 @@
 // Serato-style Pitch Play: 8 pads, 3 ranges, integer semitones on the
-// existing key-shift dial (-11..+11). Cue targeting prefers the selected
+// existing key-shift dial (a full octave). Cue targeting prefers the selected
 // hot cue, then the last used / first set slot, then the deck cue, then
 // the playhead, then 0:00.
 

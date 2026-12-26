@@ -280,7 +280,7 @@ const tools: Tool[] = [
   },
   {
     name: "set_key_shift",
-    description: "Shift a deck's key by whole semitones from -11 to +11 without changing tempo. 0 is the track's own key. A new track on that deck resets the shift. Returns the shift and the Camelot key heard now.",
+    description: "Shift a deck's key by whole semitones from -12 to +12 (a full octave, 0.5x to 2x) without changing tempo. 0 is the track's own key. A new track on that deck resets the shift. Returns the shift and the Camelot key heard now.",
     inputSchema: { type: "object", properties: { deck: DECK, semitones: { type: "integer", minimum: KEY_SHIFT_MIN, maximum: KEY_SHIFT_MAX } }, required: ["deck", "semitones"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
