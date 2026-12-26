@@ -1,9 +1,10 @@
 // /admin: a small playlist editor. Vanilla DOM, no framework. Everything here
 // is a convenience: the API (api/admin.ts) checks the session on every call.
 import { upload } from "@vercel/blob/client"
+import { readAudioTags } from "../audio-tags.ts"
 import { splitEmphasis } from "../emphasis.ts"
 
-type Track = { id: string; title: string; url: string; art: string | null; bpm?: number | null; size: number; type: string }
+type Track = { id: string; title: string; url: string; artist?: string | null; art: string | null; bpm?: number | null; size: number; type: string }
 
 const MB = 1024 * 1024
 const MAX_AUDIO = 15 * MB
@@ -196,6 +197,20 @@ const renderList = () => {
           })
         }
       })
+      const artist = el("input", {
+        class: "field artist",
+        value: t.artist ?? "",
+        maxlength: 120,
+        placeholder: "artist",
+        "aria-label": `artist of track ${i + 1}`,
+        onchange: (e) => {
+          const v = (e.target as HTMLInputElement).value
+          void run(async () => {
+            tracks = (await api<{ tracks: Track[] }>("update", { id: t.id, artist: v })).tracks
+            say("artist saved")
+          })
+        }
+      })
       const bpm = el("input", {
         class: "field bpm",
         type: "number",
@@ -243,6 +258,7 @@ const renderList = () => {
           "div",
           { class: "main" },
           title,
+          artist,
           el("label", { class: "bpm-row" }, el("span", {}, "bpm"), bpm, el("span", { class: "hint" }, "blank = auto")),
           el("p", { class: "meta" }, `${mb(t.size)} · ${t.type.replace("audio/", "")}`),
           el("audio", { controls: true, preload: "none", src: t.url }),
@@ -354,6 +370,21 @@ const showApp = async () => {
     maxlength: 120,
     "aria-label": "title"
   })
+  const artistInput = el("input", {
+    type: "text",
+    class: "field",
+    placeholder: "artist (optional)",
+    maxlength: 120,
+    "aria-label": "artist"
+  })
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files?.[0]
+    if (!f) return
+    void readAudioTags(f).then((tags) => {
+      if (tags.title && !titleInput.value.trim()) titleInput.value = tags.title
+      if (tags.artist && !artistInput.value.trim()) artistInput.value = tags.artist
+    }).catch(() => {})
+  })
   statusEl = el("p", { class: "status", role: "status", "aria-live": "polite" })
   barEl = el("progress", { max: 100, value: 0, hidden: true, "aria-label": "upload progress" })
   const addBtn = el(
@@ -374,16 +405,23 @@ const showApp = async () => {
         if (!f) return say("choose an audio file first", true)
         void run(async () => {
           say(`uploading ${f.name}…`)
+          const tags = await readAudioTags(f).catch(() => ({} as { title?: string; artist?: string }))
           const url = await uploadFile(f, "audio")
-          tracks = (await api<{ tracks: Track[] }>("add", { url, title: titleInput.value })).tracks
+          tracks = (await api<{ tracks: Track[] }>("add", {
+            url,
+            title: titleInput.value.trim() || tags.title || "",
+            artist: artistInput.value.trim() || tags.artist || ""
+          })).tracks
           fileInput.value = ""
           titleInput.value = ""
+          artistInput.value = ""
           say("added")
         })
       }
     },
     fileInput,
     titleInput,
+    artistInput,
     addBtn,
     el("p", { class: "hint" }, "mp3, m4a, aac, wav or ogg, up to 15mb. art: jpg, png or webp, up to 2mb.")
   )

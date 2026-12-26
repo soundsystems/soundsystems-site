@@ -12,6 +12,7 @@ import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { BlobNotFoundError, del, head, list, put } from "@vercel/blob"
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
+import { cleanArtist } from "./track-artist"
 
 type Req = IncomingMessage & {
   body?: unknown
@@ -26,6 +27,7 @@ type Track = {
   pathname: string
   size: number
   type: string
+  artist?: string | null
   art?: string | null
   artPathname?: string | null
   bpm?: number | null
@@ -249,10 +251,11 @@ const writeTracks = async (tracks: Track[]) => {
   } catch {}
 }
 
-const publicView = (t: Track) => ({
+export const publicView = (t: Track) => ({
   id: t.id,
   title: t.title,
   url: t.url,
+  artist: cleanArtist(t.artist),
   art: t.art ?? null,
   bpm: t.bpm ?? null,
   key: t.key ?? null,
@@ -396,6 +399,7 @@ export default async function handler(req: Req, res: Res) {
     if (action === "add") {
       if (tracks.length >= MAX_TRACKS) throw new HttpError(400, "playlist is full")
       const meta = await checkBlob(body.url, "audio")
+      const artist = cleanArtist(body.artist)
       const track: Track = {
         id: Math.random().toString(16).slice(2, 10),
         title: cleanTitle(body.title, baseName(meta.pathname) || "untitled"),
@@ -407,12 +411,14 @@ export default async function handler(req: Req, res: Res) {
         artPathname: null,
         addedAt: Date.now()
       }
+      if (artist) track.artist = artist
       tracks.push(track)
       await writeTracks(tracks)
     } else if (action === "update") {
       const t = tracks.find((x) => x.id === body.id)
       if (!t) throw new HttpError(404, "no such track")
       if ("title" in body) t.title = cleanTitle(body.title, t.title)
+      if ("artist" in body) t.artist = cleanArtist(body.artist)
       if ("bpm" in body) {
         const v = body.bpm
         if (v === null || v === "") t.bpm = null
