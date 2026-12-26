@@ -58,6 +58,7 @@ import {
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 import { installMidi, type MidiHost } from "./midi.ts"
+import { modalDialogOpen, PITCH_STEP_PCT, type HotkeyAction } from "./serato-hotkeys.ts"
 import { STEM_DOUBLE_MS, STEM_HOLD_MS, stemHoldStillActive, stemMovedTooFar, stemReleaseAction } from "./stem-press.ts"
 import { CHIP_MUTE_FADE_S, chipMuteLabel, chipMuteTitle, chipTap } from "./chip-mute.ts"
 import {
@@ -185,6 +186,7 @@ const hotCues: Record<Deck, HotCueBank> = { a: emptyHotCues(), b: emptyHotCues()
 const hotCueTrack: Record<Deck, string | null> = { a: null, b: null }
 const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
+let keyRoll: { deck: Deck; pad: number } | null = null
 let sliceDomain: SliceDomainBeats = SLICE_DOMAIN_DEFAULT
 /** Seconds per beat in track time (the pitch fader moves the clock, not the grid).
  * Beats count from the track's first downbeat (gridOffset). */
@@ -256,6 +258,7 @@ const rollEnd = () => {
   getEngine()?.roll(rollHold.deck, false, 0)
   deckMoved({ kind: "loop", deck: rollHold.deck, beats: 0 })
   rollHold = null
+  keyRoll = null
   markRollPad(null)
 }
 const sliceHit = (deck: Deck, i: number, el?: HTMLElement | null) => {
@@ -1731,10 +1734,13 @@ export const installDj = () => {
       return
     }
     // F switches the master FX on and off (not while typing or with a modifier).
-    if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !e.isComposing) {
+    // Shift+F is Deck B pitch up (Serato); bare F stays this toggle.
+    // Dialogs and typing still own the key, same as the other deck shortcuts.
+    if ((e.key === "f" || e.key === "F") && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !e.isComposing) {
       if (el instanceof HTMLInputElement && el.type !== "range") return
       if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el?.isContentEditable) return
       if (!document.querySelector(".dj") || document.querySelector<HTMLElement>(".dj")?.hidden) return
+      if (modalDialogOpen()) return
       e.preventDefault()
       setFxOn(!fxOn)
     }
@@ -2390,6 +2396,68 @@ export const fxState = () => {
   }
 }
 
+
+const runDouble = (from: Deck) => {
+  doubleDeck(from)
+  const to = other(from)
+  const lim = range(to) / 100
+  if (Math.abs(getPitch(to)) > lim) setPitch(to, Math.max(-lim, Math.min(lim, getPitch(to))))
+  sync()
+}
+
+const toggleRecord = () => {
+  void import("./record.ts").then(async (m) => {
+    if (m.recState().recording) await m.stopRecording({ defer: true })
+    else await m.startRecording()
+    sync()
+  }).catch(() => {})
+}
+
+/** Keyboard mixer actions from the Serato map (pads, sync, pitch step, doubles, rec). */
+export const handleMixerHotkey = (action: HotkeyAction, phase: "down" | "up") => {
+  if (!installed) return
+  if (action.type === "pad") {
+    if (padMode === "fx") return
+    if (!currentTrack(action.deck)) return
+    setActive(action.deck)
+    const el = document.querySelector<HTMLElement>(`.dj-pad[data-layer="${padMode}"][data-pad="${action.pad}"]`)
+    if (action.phase === "up" || phase === "up") {
+      if (padMode === "roll" && keyRoll && keyRoll.deck === action.deck && keyRoll.pad === action.pad) {
+        keyRoll = null
+        rollEnd()
+      }
+      return
+    }
+    if (padMode === "slice") sliceHit(action.deck, action.pad, el)
+    else if (padMode === "pitch") pitchHit(action.deck, action.pad, el)
+    else if (padMode === "roll") {
+      if (rollHold) rollEnd()
+      keyRoll = { deck: action.deck, pad: action.pad }
+      rollStart(-2, action.deck, action.pad)
+    }
+    return
+  }
+  if (phase !== "down") return
+  if (action.type === "sync") {
+    if (!currentTrack(action.deck) || !currentTrack(other(action.deck))) return
+    tapPitchSync(action.deck)
+    return
+  }
+  if (action.type === "pitch") {
+    if (!currentTrack(action.deck)) return
+    cancelPitchGlide()
+    setDeckPct(action.deck, getPitch(action.deck) * 100 + action.dir * PITCH_STEP_PCT)
+    setTarget(action.deck)
+    sync(true)
+    return
+  }
+  if (action.type === "double") {
+    if (!trackReady(action.from)) return
+    runDouble(action.from)
+    return
+  }
+  if (action.type === "record") toggleRecord()
+}
 
 /** Tempo match deck d to the other deck, like the sync button aimed at it. */
 export const syncTo = (d: Deck) => {
