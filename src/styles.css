@@ -1063,6 +1063,14 @@ html {
   display: inline;
 }
 
+.cd-play.is-morph .cd-btn-icon path,
+.deck-play.is-morph .cd-btn-icon path,
+.dj-play.is-morph .cd-btn-icon path,
+.cd-queue.is-morph .cd-btn-icon path,
+.cd-mixer.is-morph .cd-btn-icon path {
+  display: inline;
+}
+
 .deck-play {
   color: #ededed;
 }
@@ -1176,6 +1184,13 @@ html {
 
 .cd-sound[aria-pressed="true"] .snd-on {
   display: inline;
+}
+
+.cd-sound.is-morph .cd-sound-icon path,
+.mini-sound.is-morph .mini-icon path {
+  display: inline;
+  opacity: 1;
+  transform: none;
 }
 
 /* WebKit paints the away-facing back face even with backface-visibility:
@@ -2975,6 +2990,10 @@ button:focus:not(:focus-visible),
 }
 
 .dj-play.is-playing .ic-pause {
+  display: inline;
+}
+
+.dj-play.is-morph .cd-btn-icon path {
   display: inline;
 }
 

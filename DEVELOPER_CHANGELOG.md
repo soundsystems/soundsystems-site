@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:30:20+00:00" -->
+
+- Add `morphicons` 2.0.2 and lazy-load `src/morph-icons.ts` after hydrate. Bind `morphicons/dom` `createMorph` to deck A/B and mixer play/pause, the speaker mute overlays (including the mini player), and the playlist/mixer triggers so they morph to close while those sheets are open. Keep the original 24×24 SVG boxes, `currentColor`, and CSS display-swap as the pre-JS fallback. `reducedMotion: "user"` jumps; the shared spring is `smooth`. Filled play/pause and mixed playlist/mixer icons load the region chunk on idle.
+
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
 
