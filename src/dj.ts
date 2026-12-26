@@ -20,6 +20,8 @@ import {
   brakeSeconds,
   currentBpm,
   currentKey,
+  cueWasSet,
+  getCuePoint,
   getKeyShift,
   heardKey,
   setKeyShift,
@@ -58,6 +60,18 @@ import {
   KEY_SHIFT_MIN,
   keyShiftAngle
 } from "./key-shift.ts"
+import {
+  emptyHotCues,
+  isPitchRange,
+  PITCH_RANGE_DEFAULT,
+  pitchPadLabel,
+  pitchPadSemitone,
+  rememberPitchCue,
+  selectPitchCueTime,
+  setHotCue,
+  type HotCueBank,
+  type PitchRange
+} from "./pitch-play.ts"
 import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
 import { mapXyToFx, xyPadLiveWet } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
@@ -137,13 +151,16 @@ let xf = 0.5
 let installed = false
 
 // ---- pad layers ----------------------------------------------------------
-// One chip cycles what the FX block shows: the effect dials, hold-to-roll pads
-// or slice pads. It only swaps what is visible. Audio is never touched by a
-// mode change: a latched FX keeps running with its settings, a held roll
-// keeps rolling, and the dials always read the live values.
-type PadMode = "fx" | "roll" | "slice"
-const MODES: readonly PadMode[] = ["fx", "roll", "slice"]
+// One chip cycles what the FX block shows: the effect dials, hold-to-roll pads,
+// slice pads, or Pitch Play. It only swaps what is visible. Audio is never
+// touched by a mode change: a latched FX keeps running with its settings, a
+// held roll keeps rolling, and the dials always read the live values.
+type PadMode = "fx" | "roll" | "slice" | "pitch"
+const MODES: readonly PadMode[] = ["fx", "roll", "slice", "pitch"]
 let padMode: PadMode = "fx"
+let pitchRange: PitchRange = PITCH_RANGE_DEFAULT
+const hotCues: Record<Deck, HotCueBank> = { a: emptyHotCues(), b: emptyHotCues() }
+const hotCueTrack: Record<Deck, string | null> = { a: null, b: null }
 const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
 let sliceDomain: SliceDomainBeats = SLICE_DOMAIN_DEFAULT
@@ -168,6 +185,16 @@ const syncModes = () => {
       dial.toggleAttribute("inert", off)
       dial.setAttribute("aria-hidden", off ? "true" : "false")
       dial.tabIndex = off ? -1 : 0
+    }
+    const range = fx.querySelector<HTMLElement>(".dj-pitch-range")
+    if (range) {
+      const off = padMode !== "pitch"
+      range.toggleAttribute("inert", off)
+      range.setAttribute("aria-hidden", off ? "true" : "false")
+      range.querySelectorAll<HTMLButtonElement>(".dj-pitch-range-btn").forEach((b) => {
+        b.tabIndex = off ? -1 : 0
+        b.setAttribute("aria-pressed", b.dataset.range === pitchRange ? "true" : "false")
+      })
     }
     const fd = fx.querySelector<HTMLElement>(".dj-fx-deck")
     if (fd) {
@@ -249,6 +276,63 @@ const setSliceLit = (i: number) => {
 }
 const watchSlice = () => {
   if (padMode === "slice" && !sliceRaf) sliceRaf = requestAnimationFrame(sliceTick)
+}
+
+const resetHotCuesIfTrackChanged = (d: Deck) => {
+  const id = currentTrack(d)?.id ?? null
+  if (hotCueTrack[d] === id) return
+  hotCueTrack[d] = id
+  hotCues[d] = emptyHotCues()
+}
+
+const syncHotCueFromDeck = (d: Deck) => {
+  resetHotCuesIfTrackChanged(d)
+  if (!cueWasSet(d)) return
+  const slot = hotCues[d].selected ?? 0
+  hotCues[d] = setHotCue(hotCues[d], slot, getCuePoint(d))
+}
+
+const syncPitchPads = () => {
+  const shift = getKeyShift(getActive())
+  document.querySelectorAll<HTMLElement>('.dj-pad[data-layer="pitch"]').forEach((el) => {
+    const i = Number(el.dataset.pad) || 0
+    const semis = pitchPadSemitone(pitchRange, i)
+    const label = pitchPadLabel(pitchRange, i)
+    if (el.textContent !== label) el.textContent = label
+    el.dataset.shift = String(semis)
+    el.classList.toggle("is-root", semis === 0)
+    el.setAttribute("aria-pressed", String(semis === shift))
+    const aria = `Pitch Play ${label} semitones`
+    if (el.getAttribute("aria-label") !== aria) el.setAttribute("aria-label", aria)
+    el.title = `pitch ${label}`
+  })
+}
+
+const setPitchPlayRange = (range: PitchRange) => {
+  pitchRange = range
+  syncPitchPads()
+}
+
+const pitchHit = (deck: Deck, pad: number, el?: HTMLElement | null) => {
+  if (!currentTrack(deck)) return
+  syncHotCueFromDeck(deck)
+  const pick = selectPitchCueTime({
+    bank: hotCues[deck],
+    cuePoint: getCuePoint(deck),
+    cueSet: cueWasSet(deck),
+    playhead: getEngine()?.trackTime(deck) ?? 0
+  })
+  hotCues[deck] = rememberPitchCue(hotCues[deck], pick)
+  const semis = pitchPadSemitone(pitchRange, pad)
+  setKeyShift(deck, semis)
+  seekPlayhead(deck, pick.seconds)
+  deckMoved({ kind: "cue", deck })
+  if (!isPlaying(deck)) playDeck(deck)
+  if (el && !reduceMotion.matches) {
+    el.classList.add("is-hit")
+    window.setTimeout(() => el.classList.remove("is-hit"), 160)
+  }
+  sync()
 }
 
 const setSliceDomain = (beats: number) => {
@@ -718,6 +802,7 @@ const sync = (force = false) => {
     syncModes()
     watchSlice()
     syncSliceDomain()
+    syncPitchPads()
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
     root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {
@@ -1659,6 +1744,7 @@ export const installDj = () => {
     if (!pad || (e.pointerType === "mouse" && e.button !== 0)) return
     const i = Number(pad.dataset.pad) || 0
     if (pad.dataset.layer === "slice") return sliceHit(getActive(), i, pad)
+    if (pad.dataset.layer === "pitch") return pitchHit(getActive(), i, pad)
     if (!rollHold) rollStart(e.pointerId, getActive(), i)
   })
   document.addEventListener("pointermove", (e) => {
@@ -1692,7 +1778,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-rec,.dj-rec-save"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
     )
     if (!btn) return
     if (btn.classList.contains("dj-fx-deck")) {
@@ -1703,12 +1789,18 @@ export const installDj = () => {
       padMode = MODES[(MODES.indexOf(padMode) + 1) % MODES.length]
       return sync()
     }
+    if (btn.classList.contains("dj-pitch-range-btn")) {
+      const next = btn.dataset.range
+      if (isPitchRange(next)) setPitchPlayRange(next)
+      return sync()
+    }
     if (btn.classList.contains("dj-pad")) {
       // Pointer presses are handled on pointerdown; this is the keyboard.
       if (e.detail !== 0) return
       const i = Number(btn.dataset.pad) || 0
       const deck = getActive()
       if (btn.dataset.layer === "slice") sliceHit(deck, i, btn)
+      else if (btn.dataset.layer === "pitch") pitchHit(deck, i, btn)
       else if (!rollHold) {
         rollStart(-1, deck, i)
         window.setTimeout(rollEnd, Math.max(300, ROLL_BEATS[i] * beatSeconds(deck) * 3000))

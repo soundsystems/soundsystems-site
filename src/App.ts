@@ -8,6 +8,7 @@ import { releases } from "./changelog.ts"
 import { splitEmphasis } from "./emphasis.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
+import { PITCH_RANGE_DEFAULT, PITCH_RANGES, pitchPadLabel, pitchPadSemitone } from "./pitch-play.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -718,6 +719,7 @@ const KeyLockButton = AppDef.fragment((h, deck: "a" | "b") =>
 // Serato DJ Pro's default Loop Roll range for its eight pads (Serato Support,
 // XDJ-AN quickstart: "holding pads A-H activates a loop roll of sizes from 1/32 to 4 beats").
 const ROLL_PADS = ["1/32", "1/16", "1/8", "1/4", "1/2", "1", "2", "4"] as const
+const PITCH_PAD_IX = [0, 1, 2, 3, 4, 5, 6, 7] as const
 
 const FX_TYPES = [
   ["reverb", "rev"],
@@ -828,6 +830,31 @@ const MixerDrawer = (h: H) =>
                     })
                     .children(String(n))
                 )
+              ),
+            h.div
+              .attrs({
+                class: "mixer-layer dj-pads is-pitch",
+                "data-layer": "pitch",
+                role: "group",
+                "aria-label": "Pitch Play pads: jump to the selected cue at that semitone"
+              })
+              .children(
+                ...PITCH_PAD_IX.map((i) => {
+                  const semis = pitchPadSemitone(PITCH_RANGE_DEFAULT, i)
+                  const label = pitchPadLabel(PITCH_RANGE_DEFAULT, i)
+                  return h.button
+                    .attrs({
+                      type: "button",
+                      class: semis === 0 ? "dj-pad font-mono is-root" : "dj-pad font-mono",
+                      "data-layer": "pitch",
+                      "data-pad": String(i),
+                      "data-shift": String(semis),
+                      "aria-pressed": "false",
+                      "aria-label": `Pitch Play ${label} semitones`,
+                      title: `pitch ${label}`
+                    })
+                    .children(label)
+                })
               )
           ),
           h.div.class("mixer-foot").children(
@@ -841,18 +868,41 @@ const MixerDrawer = (h: H) =>
               })
               .children("on"),
             SliceDomainDial(h),
+            h.div
+              .attrs({
+                class: "dj-pitch-range",
+                role: "group",
+                "aria-label": "Pitch Play range",
+                "aria-hidden": "true",
+                inert: ""
+              })
+              .children(
+                ...PITCH_RANGES.map((range) =>
+                  h.button
+                    .attrs({
+                      type: "button",
+                      class: "dj-pitch-range-btn font-mono",
+                      "data-range": range,
+                      "aria-pressed": range === PITCH_RANGE_DEFAULT ? "true" : "false",
+                      "aria-label": `Pitch Play range ${range}`,
+                      title: `pitch ${range}`
+                    })
+                    .children(range === "down" ? "\u2212" : range === "up" ? "+" : "0")
+                )
+              ),
             h.button
               .attrs({
                 type: "button",
                 class: "dj-mode font-mono",
                 "data-mode": "fx",
                 "aria-label": "Pad mode: fx. Tap for roll",
-                title: "mode: fx, roll, slice"
+                title: "mode: fx, roll, slice, pitch"
               })
               .children(
                 h.span.class("dj-mode-fx").children("fx"),
                 h.span.class("dj-mode-roll").children("roll"),
-                h.span.class("dj-mode-slice").children("slice")
+                h.span.class("dj-mode-slice").children("slice"),
+                h.span.class("dj-mode-pitch").children("pitch")
               )
           ),
           // Empty slot: the page's tempo readout (BPM and scopes) glides in here.

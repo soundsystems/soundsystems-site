@@ -104,6 +104,7 @@ let fetched = false
 // CDJ cue point per deck, in track seconds. A load starts at 0 (the engine
 // has no separate start cue; loadTrack always begins there).
 const cuePoint: Record<Deck, number> = { a: 0, b: 0 }
+const cueSet: Record<Deck, boolean> = { a: false, b: false }
 // Holds in progress (pointer and the C key). A preview plays only while this
 // is non-zero. cueLatch: play was pressed during the hold, so release keeps
 // playing instead of parking back on the cue.
@@ -614,6 +615,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
     // The engine cues the playhead at 0. That is the cue point until it is moved.
     cuePoint[d] = 0
+    cueSet[d] = false
     cueHolds[d] = 0
     cueLatch[d] = false
     pushKeyLock()
@@ -675,6 +677,7 @@ const assign = (d: Deck, t: Track, back: "front" | "end" | "swap") => {
   if (!old || old.id !== t.id) {
     decks[d].started = false
     cuePoint[d] = 0
+    cueSet[d] = false
     cueHolds[d] = 0
     cueLatch[d] = false
     resetKeyShift(d)
@@ -703,6 +706,7 @@ const advance = (d: Deck, dir: 1 | -1, play: boolean) => {
     // Nothing else to play: start this one over.
     getEngine()?.seekTrack(0, d)
     cuePoint[d] = 0
+    cueSet[d] = false
     if (play) decks[d].mode = "playing"
     applyTransport()
     syncUi()
@@ -848,6 +852,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].probe = src.probe
   eng.double(from, to)
   cuePoint[to] = cuePoint[from]
+  cueSet[to] = cueSet[from]
   cueHolds[to] = 0
   cueLatch[to] = false
   waveApi?.copyDeckWave(from, to)
@@ -875,6 +880,7 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
     getEngine()?.double(from, to)
     matchPlatter(from, to)
     cuePoint[to] = cuePoint[from]
+    cueSet[to] = cueSet[from]
     pitch[to] = Math.max(-limit, Math.min(limit, pitch[from]))
     keyShift[to] = keyShift[from]
     pushKeyShift()
@@ -906,6 +912,9 @@ const gesture = () => {
 }
 
 // Move the playhead and the platter together. dj.seekDeck calls this too.
+export const getCuePoint = (d: Deck) => cuePoint[d]
+export const cueWasSet = (d: Deck) => cueSet[d]
+
 export const seekPlayhead = (d: Deck, seconds: number) => {
   const eng = getEngine()
   if (!eng || !trackReady(d)) return false
@@ -972,6 +981,7 @@ const setCueHere = (d: Deck) => {
   const pos = eng && trackReady(d) ? eng.trackTime(d) : 0
   const dur = eng && trackReady(d) ? eng.trackDuration(d) : 0
   cuePoint[d] = dur > 0 ? Math.max(0, Math.min(dur - 0.001, pos)) : Math.max(0, pos)
+  cueSet[d] = true
   // The brake may still be coasting. Stop it and stay on the point just stored,
   // so the cue light comes on and a following hold previews from here.
   if (decks[d].mode !== "playing") {
@@ -1149,6 +1159,7 @@ const onStep = (d: Deck, dir: 1 | -1) => {
   if (dir === -1 && prevTap(prevTaps, d, performance.now()) === "restart") {
     seekPlayhead(d, 0)
     cuePoint[d] = 0
+    cueSet[d] = false
     applyTransport()
     syncUi()
     return
