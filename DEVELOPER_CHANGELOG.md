@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+- Playlist record crate in `src/crate.ts`, mounted from the lazy `src/queue.ts` dialog. Fixed hit bands map pointer x to a sleeve so a standing record cannot slide out from under the pointer. Each sleeve runs lift, lean and shift springs on rAF, staggered 40ms outward from the active index; `prefers-reduced-motion` snaps. Crate order stays stable for the session. A/B buttons reuse the existing deck load path, and `loadTrackOnDeck` covers a record already sitting on the other deck. The crate lives in the queue chunk, so first paint is unchanged.
+
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
 
