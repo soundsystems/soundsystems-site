@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "centered-play-wordmark",
+      "date": "2026-12-26",
+      "version": "0.15.79",
+      "kind": "release",
+      "title": "Centered play wordmark",
+      "summary": "While music plays, the large home wordmark now sits in the center of the screen. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "laptop-play-wordmark-scroll",
       "date": "2026-12-26",
       "version": "0.15.78",

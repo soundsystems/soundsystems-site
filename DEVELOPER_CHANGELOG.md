@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.79 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:12:55+00:00" -->
+
+- Play zoom now eases the painted canvas toward the horizontal viewport center as the mark grows, then keeps that centered box inside the padded edges. Rest size and position stay the same, and `prefers-reduced-motion` still skips the zoom. The shift uses the canvas rest bounds and the text transform origin, still measured in document coordinates so scroll does not fight the zoom. Play-scale tiers stay 1.66 below 768px, 2.22 from 768px to 1727px, and 3.33 from 1728px, still clamped to the padded viewport width. Header, tagline and selected works keep the 12px clearance.
+
 ## 0.15.78 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:42:04+00:00" -->
 

@@ -112,14 +112,29 @@ export const clampPlayScale = (scale: number, width: number, viewport: number, p
   return Math.min(scale, maxFit)
 }
 
-/** Horizontal shift that keeps a center-scaled box inside the padded viewport. */
-export const playScaleShiftX = (left: number, width: number, scale: number, viewport: number, pad = WORDMARK_PLAY_SCALE_PAD) => {
+/** Horizontal shift that eases a center-scaled box toward the viewport
+ * center as it grows, then keeps it inside the padded edges. Rest stays put. */
+export const playScaleShiftX = (
+  left: number,
+  width: number,
+  scale: number,
+  viewport: number,
+  maxScale = scale,
+  originX = left + width / 2,
+  pad = WORDMARK_PLAY_SCALE_PAD
+) => {
   if (!(scale > 1) || !(width > 0) || !(viewport > 0)) return 0
+  const restCenter = left + width / 2
+  const top = Math.max(scale, maxScale)
+  const progress = top > 1 ? Math.min(1, Math.max(0, (scale - 1) / (top - 1))) : 1
+  const scaledCenter = originX + (restCenter - originX) * scale
+  const targetCenter = restCenter + progress * (viewport / 2 - restCenter)
+  let shift = targetCenter - scaledCenter
   const scaled = width * scale
-  const visualLeft = left + width / 2 - scaled / 2
-  const visualRight = visualLeft + scaled
-  let shift = 0
+  let visualLeft = scaledCenter - scaled / 2 + shift
   if (visualLeft < pad) shift += pad - visualLeft
-  if (visualRight + shift > viewport - pad) shift += viewport - pad - (visualRight + shift)
+  visualLeft = scaledCenter - scaled / 2 + shift
+  const visualRight = visualLeft + scaled
+  if (visualRight > viewport - pad) shift += viewport - pad - visualRight
   return shift
 }

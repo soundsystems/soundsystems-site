@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.79 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:12:55+00:00" -->
+
+### wordmark
+
+- while music plays, the large **sound systems** wordmark sits in the center of the screen.
+
 ## 0.15.78 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:42:04+00:00" -->
 

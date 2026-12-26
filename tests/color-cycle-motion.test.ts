@@ -90,3 +90,30 @@ test("play zoom clamps to the padded viewport and shifts back on screen", () => 
   assert.ok(mobileLeft >= 24 - 1e-6)
   assert.ok(mobileRight <= 390 - 24 + 1e-6)
 })
+
+test("play zoom centers the scaled wordmark in the viewport", () => {
+  assert.equal(playScaleShiftX(360, 405.875, 1, 1440, 2.22), 0)
+  const cases = [
+    { left: 24, width: 182.64, scale: 1.66, max: 1.66, viewport: 390 },
+    { left: 48, width: 405.875, scale: 2.22, max: 2.22, viewport: 768 },
+    { left: 176, width: 405.875, scale: 2.22, max: 2.22, viewport: 1024 },
+    { left: 360, width: 405.875, scale: 2.22, max: 2.22, viewport: 1440 },
+    { left: 396, width: 405.875, scale: 2.22, max: 2.22, viewport: 1512 },
+    { left: 600, width: 405.875, scale: 3.33, max: 3.33, viewport: 1920 }
+  ]
+  for (const c of cases) {
+    const scale = clampPlayScale(c.scale, c.width, c.viewport)
+    const max = clampPlayScale(c.max, c.width, c.viewport)
+    const shift = playScaleShiftX(c.left, c.width, scale, c.viewport, max)
+    const scaled = c.width * scale
+    const left = c.left + c.width / 2 - scaled / 2 + shift
+    const right = c.viewport - (left + scaled)
+    assert.ok(Math.abs(left - right) < 1e-6, `${c.viewport}: ${left} vs ${right}`)
+    assert.ok(left >= 24 - 1e-6)
+    assert.ok(left + scaled <= c.viewport - 24 + 1e-6)
+  }
+  const mid = playScaleShiftX(360, 405.875, 1.61, 1440, 2.22)
+  const full = playScaleShiftX(360, 405.875, 2.22, 1440, 2.22)
+  assert.ok(Math.abs(mid) > 0)
+  assert.ok(Math.abs(mid) < Math.abs(full))
+})
