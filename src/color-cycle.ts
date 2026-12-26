@@ -318,10 +318,11 @@ const setPlayPads = (h1: HTMLElement, top: number, bottom: number) => {
 
 // Zoom the resting mark, then open enough hero padding for the painted
 // letters (including the y descender) to clear the header, tagline and
-// selected works. A shift keeps the scaled box inside the viewport.
-// Measure in document space and recover rest layout from the current pads
-// so a scroll does not collapse the hero or grow padding under the gesture.
-const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement | null, scale: number) => {
+// selected works. A shift centers the scaled box in the viewport and keeps
+// it inside the padded edges. Measure in document space and recover rest
+// layout from the current pads so a scroll does not collapse the hero or
+// grow padding under the gesture.
+const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement | null, scale: number, maxScale: number) => {
   if (!text?.style) return
   if (!(scale > 1.001) || reduceMotion()) {
     if (text.style.transform) text.style.transform = ""
@@ -332,10 +333,11 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
   }
   const width = text.offsetWidth || 0
   const viewport = typeof window !== "undefined" ? window.innerWidth : 0
-  const fitted = clampPlayScale(scale, width, viewport)
   const appliedTop = readPlayPad(h1, "--cc-play-pad-top")
   const appliedBottom = readPlayPad(h1, "--cc-play-pad-bottom")
   text.style.transform = ""
+  const fitWidthOf = (painted: PlayScaleBox) => Math.max(width, painted.right - painted.left)
+  const fittedFor = (painted: PlayScaleBox, value: number) => clampPlayScale(value, fitWidthOf(painted), viewport)
   const measure = (rest: boolean) => {
     const textBox = docBoxOf(text)
     if (!textBox) return null
@@ -352,19 +354,24 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
     }
     const originX = layoutText.left + (layoutText.right - layoutText.left) / 2
     const originY = layoutText.top + (layoutText.bottom - layoutText.top) / 2
-    const layoutLeft = layoutText.left - pageScroll().x
-    const shiftX = playScaleShiftX(layoutLeft, width, fitted, viewport)
-    return { painted, header, tagline, works, originX, originY, shiftX }
+    const fitted = fittedFor(painted, scale)
+    const maxFitted = fittedFor(painted, maxScale)
+    const scrollX = pageScroll().x
+    let canvasBox = docBoxOf(canvas)
+    if (rest) canvasBox = shiftBoxY(canvasBox, -appliedTop)
+    const ink = canvasBox ?? painted
+    const shiftX = playScaleShiftX(ink.left - scrollX, ink.right - ink.left, fitted, viewport, maxFitted, originX - scrollX)
+    return { painted, header, tagline, works, originX, originY, shiftX, fitted }
   }
   const first = measure(true)
   if (!first) return
-  const visual = scalePlayBox(first.painted, first.originX, first.originY, fitted, first.shiftX, 0)
+  const visual = scalePlayBox(first.painted, first.originX, first.originY, first.fitted, first.shiftX, 0)
   const belowTop = Math.min(first.tagline?.top ?? Infinity, first.works?.top ?? Infinity)
   const pads = playScaleClearancePads(visual, first.header?.bottom ?? 0, Number.isFinite(belowTop) ? belowTop : visual.bottom)
   setPlayPads(h1, pads.top, pads.bottom)
   const next = measure(false) ?? first
   let shiftY = 0
-  const placed = scalePlayBox(next.painted, next.originX, next.originY, fitted, next.shiftX, 0)
+  const placed = scalePlayBox(next.painted, next.originX, next.originY, next.fitted, next.shiftX, 0)
   if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
   const headerBottom = next.header?.bottom ?? 0
   if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
@@ -375,7 +382,7 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
       if (extraBottom > pads.bottom) setPlayPads(h1, pads.top, extraBottom)
     }
   }
-  const transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${fitted})`
+  const transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${next.fitted})`
   if (text.style.transform !== transform) {
     text.style.willChange = "transform"
     text.style.transform = transform
@@ -553,7 +560,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     }
     // Composite-only zoom: the heading's layout box stays at rest size.
     const playScale = playScaleWordmark(word.a.color, word.b.color, reduceMotion(), maxPlayScale)
-    applyPlayScale(h1, text, display, playScale)
+    applyPlayScale(h1, text, display, playScale, maxPlayScale)
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""
       syncPalette()
