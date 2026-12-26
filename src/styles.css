@@ -1632,7 +1632,9 @@ html {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.6rem;
+  /* Disc sits directly above the transport row (no flip hint). 1.375rem
+     keeps the play/cue rings clear of the platter on phones and tablets. */
+  gap: 1.375rem;
   min-width: 0;
   /* The BPM readout and deck B's title moved up under deck A's title, so
      they no longer size this column. Phones keep the compact 10.5rem disc. */
@@ -2137,7 +2139,7 @@ html {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  margin-top: -0.25rem;
+  margin-top: 0;
 }
 
 /* Deck B's now-playing line: a matched pair with deck A's (.cd-track) above
@@ -3850,6 +3852,8 @@ button:focus:not(:focus-visible),
     grid-area: titleb;
     width: 100%;
     max-width: min(100%, 30rem);
+    /* Match deck A's .cd-track margin so the two title rows share a baseline. */
+    margin-top: 0.25rem;
   }
 
   .mixer-dialog {
@@ -4229,6 +4233,13 @@ button:focus:not(:focus-visible),
   .cd-track {
     margin-top: 0.4375rem;
   }
+}
+
+/* No flip hint between the platter and the transport row (404, and any
+   view where .cd-hint is absent). 1.375rem keeps the circular button
+   rings off the disc edge on phones and desktop. */
+.cd-scene + .cd-controls-wrap .cd-controls {
+  margin-top: 1.375rem;
 }
 
 /* Now-playing line as a playlist button: looks exactly like the old text (no
