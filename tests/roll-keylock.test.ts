@@ -12,7 +12,7 @@ const workletSource = () => {
 
 test("key lock stays eligible while a roll is running", () => {
   const code = workletSource()
-  assert.match(code, /const klOk = v\.kl && !v\.loop && !v\.bl && !v\.sa && r > 0\.45 && r < 2/)
+  assert.match(code, /const klOk = \(v\.kl \|\| shifted\) && !v\.loop && !v\.bl && !v\.sa && r > 0\.45 && r < 2/)
   assert.doesNotMatch(code, /klOk = v\.kl && !v\.loop && !v\.rolling/)
 })
 
