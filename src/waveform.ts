@@ -1,7 +1,8 @@
 // Stacked, Serato-style waveforms for the two decks (see .dj-waves in App.ts).
-// Each loaded track is measured once, on the main thread, into three bands
-// (lows, mids, highs) before its samples are handed to the audio thread. The
-// canvas scrolls those columns past a playhead fixed in the middle.
+// Each loaded track is measured once into three bands (lows, mids, highs)
+// before its samples are handed to the audio thread. Mobile WASM decode packs
+// that overview in the worker; native decode still measures on this thread.
+// The canvas scrolls those columns past a playhead fixed in the middle.
 //
 // The band colours follow the deck: the channel filter (the same low-pass /
 // high-pass sweep as the engine) fades the bands it cuts, and stem gains
@@ -14,6 +15,7 @@ import { beginWaveformDrag, cancelWaveformRelease, endWaveformDrag, isHeld, move
 import { currentTrack, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
+import { buildPackedOverview, packBands, type PackedOverview } from "./wave-overview.ts"
 
 type Gains = { m: number; v: number; d: number }
 type Overview = {
@@ -30,7 +32,6 @@ type Overview = {
 }
 type Coast = { pos: number; at: number; rate: number }
 
-const COLS_PER_SEC = 90
 const PX_PER_SEC = 64
 // make-keys.mjs flags grids below this coherence as loose. Coherence alone
 // doesn't identify bar one, so every valid beat gets the same short tick.
@@ -240,50 +241,6 @@ const installScrubbing = () => {
 
 const MEASURE_YIELD = 1 << 16
 
-/** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
-const measure = (pcm: Int16Array, sr: number, hop: number, n: number, pcmR: Int16Array | null = null) => {
-  const raw = new Float32Array(n * 3)
-  const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
-  const aM = 1 - Math.exp((-2 * Math.PI * MID_HZ) / sr)
-  let lp = 0
-  let mp = 0
-  let pkL = 0
-  let pkM = 0
-  let pkH = 0
-  let count = 0
-  let col = 0
-  const commit = () => {
-    if (col >= n) return
-    const i = col * 3
-    raw[i] = pkL
-    raw[i + 1] = pkM
-    raw[i + 2] = pkH
-    pkL = 0
-    pkM = 0
-    pkH = 0
-    count = 0
-    col++
-  }
-  const last = pcm.length
-  for (let i = 0; i < last && col < n; i++) {
-    const sample = pcmR ? ((pcm[i]! + (pcmR[i] ?? 0)) >> 1) : pcm[i]!
-    const x = sample * (1 / 32768)
-    lp += aL * (x - lp)
-    mp += aM * (x - mp)
-    const lo = lp < 0 ? -lp : lp
-    const mid = mp - lp
-    const hi = x - mp
-    const am = mid < 0 ? -mid : mid
-    const ah = hi < 0 ? -hi : hi
-    if (lo > pkL) pkL = lo
-    if (am > pkM) pkM = am
-    if (ah > pkH) pkH = ah
-    if (++count === hop) commit()
-  }
-  if (count) commit()
-  return raw
-}
-
 const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: number, pcmR: Int16Array | null = null) => {
   const raw = new Float32Array(n * 3)
   const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
@@ -328,29 +285,6 @@ const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: numb
   return raw
 }
 
-const scaleOf = (raw: Float32Array, n: number) => {
-  const levels = new Float32Array(n)
-  for (let i = 0; i < n; i++) {
-    const o = i * 3
-    const a = raw[o]!
-    const b = raw[o + 1]!
-    const c = raw[o + 2]!
-    levels[i] = a > b ? (a > c ? a : c) : b > c ? b : c
-  }
-  const sorted = levels.slice().sort()
-  const p = sorted[Math.min(n - 1, Math.floor((n - 1) * 0.95))]!
-  return p > 1e-5 ? p : 1
-}
-
-const pack = (raw: Float32Array, scale: number) => {
-  const out = new Uint8Array(raw.length)
-  for (let i = 0; i < raw.length; i++) {
-    const v = raw[i]! / scale
-    out[i] = v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0
-  }
-  return out
-}
-
 const resetCoast = (d: Deck) => {
   coast[d].pos = 0
   coast[d].at = 0
@@ -367,26 +301,43 @@ export const clearDeckWave = (d: Deck) => {
   kick()
 }
 
-export const setDeckWave = (
-  d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number; confidence: number | undefined }, pcmR: Int16Array | null = null
-) => {
-  const hop = Math.max(48, Math.round(sr / COLS_PER_SEC))
-  const n = Math.max(1, Math.ceil(pcm.length / hop))
-  const raw = measure(pcm, sr, hop, n, pcmR)
-  const scale = scaleOf(raw, n)
-  const duration = pcm.length / sr
+type WaveMeta = { bpm: number | null; grid: number; confidence: number | undefined }
+
+const beatGridOf = (meta: WaveMeta, duration: number) => {
   const { bpm, grid, confidence } = meta
-  const beatGrid = bpm !== null && Number.isFinite(bpm) && bpm > 0 &&
+  return bpm !== null && Number.isFinite(bpm) && bpm > 0 &&
     Number.isFinite(grid) && grid >= 0 && grid < duration &&
     typeof confidence === "number" && confidence >= MIN_BEAT_CONFIDENCE && confidence <= 1
     ? { interval: 60 / bpm, offset: grid }
     : null
-  waves[d] = { hop, sr, n, scale, mix: pack(raw, scale), duration, beatGrid }
+}
+
+const storeOverview = (d: Deck, packed: PackedOverview, meta: WaveMeta) => {
+  waves[d] = {
+    hop: packed.hop,
+    sr: packed.sr,
+    n: packed.n,
+    scale: packed.scale,
+    mix: packed.mix,
+    duration: packed.duration,
+    beatGrid: beatGridOf(meta, packed.duration)
+  }
   gains[d] = { m: 1, v: 0, d: 0 }
   resetCoast(d)
   generation++
   stamp = ""
   kick()
+}
+
+/** Instant path: the decode worker already packed the mix overview. */
+export const applyDeckWaveOverview = (d: Deck, packed: PackedOverview, meta: WaveMeta) => {
+  storeOverview(d, packed, meta)
+}
+
+export const setDeckWave = (
+  d: Deck, pcm: Int16Array, sr: number, meta: WaveMeta, pcmR: Int16Array | null = null
+) => {
+  storeOverview(d, buildPackedOverview(pcm, sr, pcmR), meta)
 }
 
 /** Vocals and drums, already fitted to the track. Same scale as the mix. */
@@ -399,8 +350,8 @@ export const setDeckWaveStems = async (
 ) => {
   const o = waves[d]
   if (!o) return
-  const voc = pack(await measureYielding(vocals, o.sr, o.hop, o.n, vocalsR), o.scale)
-  const drm = pack(await measureYielding(drums, o.sr, o.hop, o.n, drumsR), o.scale)
+  const voc = packBands(await measureYielding(vocals, o.sr, o.hop, o.n, vocalsR), o.scale)
+  const drm = packBands(await measureYielding(drums, o.sr, o.hop, o.n, drumsR), o.scale)
   const cur = waves[d]
   if (!cur || cur !== o) return
   waves[d] = {

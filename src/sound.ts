@@ -102,6 +102,17 @@ export const unlockAudio = (): AudioContext | null => {
   return ctx
 }
 
+let engineChunk: Promise<unknown> | null = null
+/** Fetch the sound-engine chunk without creating an AudioContext. */
+export const preloadEngineChunk = () => {
+  if (!engineChunk) {
+    engineChunk = import("./sound-engine.ts").catch(() => {
+      engineChunk = null
+    })
+  }
+  return engineChunk
+}
+
 export const loadEngine = (): Promise<Engine | null> => {
   if (engineForTest !== undefined) return Promise.resolve(engineForTest)
   if (engine) return Promise.resolve(engine)

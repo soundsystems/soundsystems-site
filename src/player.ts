@@ -25,11 +25,16 @@ import { currentDecodeProfile } from "./decode-profile.ts"
 import { convertDecodedPlanes } from "./pcm-convert.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
 import { mediaSessionMeta } from "./media-session-meta.ts"
+import { overlapEngineAndTrackFetch } from "./deck-fetch.ts"
+import { scheduleIdle } from "./idle.ts"
+import { prefetchUrl } from "./prefetch.ts"
+import type { PackedOverview } from "./wave-overview.ts"
 import {
   getEngine,
   isSoundOn,
   loadEngine,
   onSoundChange,
+  preloadEngineChunk,
   setKeepRunning,
   setSound,
   unlockAudio
@@ -754,16 +759,21 @@ const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: 
   await decodeGap()
   return { pcm: converted.l, pcmR: converted.r, sr: rate }
 }
-const decodeWasm = async (data: ArrayBuffer, targetSr: number, stem: boolean) => {
+type DecodedAudio = { pcm: Int16Array; pcmR: Int16Array | null; sr: number; overview?: PackedOverview }
+const decodeWasm = async (data: ArrayBuffer, targetSr: number, stem: boolean): Promise<DecodedAudio> => {
   const wasm = await import("./mp3-wasm-client.ts")
   const out = await wasm.decodeMp3OnWorker(data, stem)
   const rate = targetSr > 0 ? targetSr : out.sampleRate
-  if (out.sampleRate === rate) return { pcm: out.l, pcmR: out.r, sr: rate }
+  if (out.sampleRate === rate) {
+    return out.overview && !stem
+      ? { pcm: out.l, pcmR: out.r, sr: rate, overview: out.overview }
+      : { pcm: out.l, pcmR: out.r, sr: rate }
+  }
   const pcm = await resamplePlane(out.l, out.sampleRate, rate)
   const pcmR = out.r ? await resamplePlane(out.r, out.sampleRate, rate) : null
   return { pcm, pcmR, sr: rate }
 }
-const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, kind: "track" | "stem") => {
+const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, kind: "track" | "stem"): Promise<DecodedAudio> => {
   const profile = currentDecodeProfile()
   const stem = kind === "stem"
   const stereo = !stem && profile.stereo
@@ -772,7 +782,9 @@ const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: num
       const header = await import("./mp3-header.ts")
       if (header.looksLikeMp3(data)) return await decodeWasm(data, targetSr, stem)
     } catch {
-      // Worker, WASM init, or decode failed: use the native path below.
+      // Happy path transferred the MP3 to the worker. Native fallback needs
+      // the bytes, so a detached buffer is re-fetched by the caller.
+      if (!data.byteLength) throw new Error("decode")
     }
   }
   return decodeNative(data, ctx, targetSr, stereo)
@@ -804,20 +816,29 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   warmWave()
   syncUi()
   try {
-    const eng = await loadEngine()
+    const warmDecode = currentDecodeProfile().streamedWasm
+      ? Promise.all([
+          import("./mp3-header.ts"),
+          import("./mp3-wasm-client.ts").then((m) => m.warmMp3Worker().catch(() => {}))
+        ]).catch(() => {})
+      : Promise.resolve()
+    const [{ engine: eng, response: res }] = await Promise.all([
+      overlapEngineAndTrackFetch(() => loadEngine(), t.url),
+      warmDecode
+    ])
     if (!eng) throw new Error("no engine")
-    const res = await fetch(t.url)
     if (!res.ok) throw new Error(String(res.status))
     let pcm: Int16Array
     let pcmR: Int16Array | null
     let sr: number
+    let overview: PackedOverview | undefined
     try {
-      ;({ pcm, pcmR, sr } = await decode(await res.arrayBuffer(), eng.ctx))
+      ;({ pcm, pcmR, sr, overview } = await decode(await res.arrayBuffer(), eng.ctx))
     } catch {
       // A failed decode can detach the buffer on iOS; fetch again and retry once.
       const again = await fetch(t.url)
       if (!again.ok) throw new Error(String(again.status))
-      ;({ pcm, pcmR, sr } = await decode(await again.arrayBuffer(), eng.ctx))
+      ;({ pcm, pcmR, sr, overview } = await decode(await again.arrayBuffer(), eng.ctx))
     }
     if (seq !== st.seq) return false
     // Tempo first: loadTrack hands the samples over to the audio thread.
@@ -827,12 +848,17 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     st.sr = sr
     st.probe = takeProbe(pcm, sr, pcmR)
     eng.setTrackGain(d, trackGainDb(t))
-    // Measure if the visual module is ready, before transferring the samples.
-    withWave((wave) => wave.setDeckWave(d, pcm, sr, {
+    const waveMeta = {
       bpm: t.grid?.bpm ?? null,
       grid: t.grid?.offset ?? 0,
       confidence: t.grid?.conf
-    }, pcmR))
+    }
+    // Worker-built overview is instant. Native decode still measures here,
+    // before transferring the samples.
+    if (overview) {
+      const packed = overview
+      withWave((wave) => wave.applyDeckWaveOverview(d, packed, waveMeta))
+    } else withWave((wave) => wave.setDeckWave(d, pcm, sr, waveMeta, pcmR))
     eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0, pcmR)
     // The engine cues the playhead at 0. That is the cue point until it is moved.
     cuePoint[d] = 0
@@ -869,8 +895,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
 /** Decode whatever deck is missing its track (the requested one first). */
 const ensureLoaded = async (d: Deck): Promise<boolean> => {
   const ok = decks[d].loadedId === decks[d].track?.id && !!getEngine()?.hasTrack(d) ? true : await loadDeck(d)
-  const o = other(d)
-  if (ok && decks[o].track && !decks[o].loading && decks[o].loadedId !== decks[o].track.id) void loadDeck(o)
+  if (ok) backgroundLoadOther(d)
   return ok
 }
 
@@ -880,9 +905,18 @@ const prefetchNext = () => {
   const next = upNext[0]
   if (!next || warmed === next.id) return
   warmed = next.id
-  void fetch(next.url, { priority: "low" } as RequestInit)
-    .then((r) => r.blob())
-    .catch(() => {})
+  prefetchUrl(next.url)
+}
+
+/** Inactive deck decode waits until the playing deck has started. Explicit
+ * play / load / doubles still call loadDeck immediately. */
+const backgroundLoadOther = (d: Deck) => {
+  const o = other(d)
+  if (!decks[o].track || decks[o].loading || decks[o].loadedId === decks[o].track.id) return
+  scheduleIdle(() => {
+    if (!decks[o].track || decks[o].loading || decks[o].loadedId === decks[o].track.id) return
+    void loadDeck(o)
+  })
 }
 
 // ---- queue -----------------------------------------------------------------
@@ -1366,8 +1400,7 @@ export const playDeck = (d: Deck) => {
     applyTransport()
     syncUi()
     if (d === "a") finishMode300Pending()
-    const o = other(d)
-    if (decks[o].track && decks[o].loadedId !== decks[o].track.id && !decks[o].loading) void loadDeck(o)
+    backgroundLoadOther(d)
     return
   }
   void go()
@@ -1801,6 +1834,7 @@ const loadPlaylist = async () => {
     decks.a.track = list[0] ?? null
     decks.b.track = list[1] ?? list[0] ?? null
     upNext = list.slice(2)
+    if (decks.a.track) prefetchUrl(decks.a.track.url)
   } catch {}
   playlistSettled = true
   syncUi()
@@ -2268,9 +2302,19 @@ const SPACE_OWN_MEANING = [
 const spaceHasOwnMeaning = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(SPACE_OWN_MEANING) !== null
 
+const warmPlaybackIdle = () => {
+  void preloadEngineChunk()
+  if (!currentDecodeProfile().streamedWasm) return
+  void import("./mp3-header.ts").catch(() => {})
+  void import("./mp3-wasm-client.ts").then((m) => m.warmMp3Worker()).catch(() => {})
+}
+
 export const installPlayer = () => {
   // Text rolls load after first paint, so the first change already has them.
   window.setTimeout(() => void loadRoll(), 2000)
+  // Preload the engine chunk and, on mobile, compile the WASM decoder. No
+  // AudioContext is created until a user gesture.
+  scheduleIdle(warmPlaybackIdle)
   // WebMCP: browser agents can drive the decks. Nothing loads without it.
   if ("modelContext" in document) void import("./webmcp.ts").then((m) => m.installWebMcp()).catch(() => {})
   setKeepRunning(anyPlaying)
