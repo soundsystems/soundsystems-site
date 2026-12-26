@@ -2,7 +2,7 @@ import { artRamp } from "./color-cycle-art.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
-import { dimWordRows, newVolumeMeter, rmsLevel, stepAudibleGate, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
+import { dimWordRows, newAudibleHold, newVolumeMeter, rmsLevel, stepAudibleHold, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getMode300, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -143,6 +143,7 @@ let dim = 0 // trans gate, 0 to 1
 let spectrum: Float32Array<ArrayBuffer> | null = null
 let masterTime: Float32Array<ArrayBuffer> | null = null
 const scopeTime: { a: Float32Array<ArrayBuffer> | null; b: Float32Array<ArrayBuffer> | null } = { a: null, b: null }
+const audibleHold = { a: newAudibleHold(), b: newAudibleHold() }
 const audible = { a: 0, b: 0 }
 let volumeMeter = newVolumeMeter()
 let wake = () => {}
@@ -685,9 +686,24 @@ const bind = (h1: HTMLElement): (() => void) => {
       const w = word[d]
       const live = listen(d, levels)
       active ||= live.active
-      // A stopped deck snaps the gate shut so the word can rest. Brake
-      // wind-down stays active (isWorked), so the lights still follow audio.
-      audible[d] = stepAudibleGate(audible[d], live.active ? deckRms(d) : 0, dt, !live.active)
+      // Cold start, unpause and track swap stay shut until real audio arrives.
+      // After this playing track has been heard, hold the gate through quiet
+      // valleys. A stopped deck snaps shut; skip-load and a new track id reset
+      // the hold. Brake wind-down stays active (isWorked), so motor * gain
+      // still eases the word closed, and fader / chip mute do the same.
+      audibleHold[d] = stepAudibleHold(
+        audibleHold[d],
+        live.active ? deckRms(d) : 0,
+        dt,
+        {
+          active: live.active,
+          playing: isPlaying(d),
+          ready: trackReady(d),
+          trackId: currentTrack(d)?.id ?? null
+        },
+        !live.active
+      )
+      audible[d] = audibleHold[d].gate
 
       // The actual platter speed supplies the ramp, including the deck's
       // brake knob, pitch and instant cut. The audible gate keeps that ramp
