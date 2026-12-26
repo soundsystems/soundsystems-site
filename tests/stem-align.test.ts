@@ -35,3 +35,8 @@ test("fitStem pads or trims onto the track length", () => {
   assert.equal(fitted[4], 5)
   assert.equal(fitted[6], 0)
 })
+
+test("fitStem returns the same buffer when no shift or pad is needed", () => {
+  const src = new Int16Array([1, 2, 3, 4, 5])
+  assert.equal(fitStem(src, 5, 0), src)
+})

@@ -38,12 +38,12 @@ const makeDeck = () => {
   }
   send({ load: mix, sr, voice: 0 })
   send({ load: mix, sr, voice: 1 })
-  const render = (blocks: number, rate = 1, voice = 0) => {
+  const render = (blocks: number, rate = 1, voice = 0, rateB = rate) => {
     const out = new Float32Array(blocks * 128)
     for (let b = 0; b < blocks; b++) {
       const a = new Float32Array(128)
       const bbuf = new Float32Array(128)
-      deck.process([], [[a], [bbuf]], { rate: [rate], rateB: [rate] })
+      deck.process([], [[a], [bbuf]], { rate: [rate], rateB: [rateB] })
       out.set(voice === 0 ? a : bbuf, b * 128)
     }
     return out
@@ -120,4 +120,27 @@ test("instant doubles copy stem buffers onto the other voice", () => {
   assert.ok(deck.v[1].sv, "double did not copy vocals")
   const out = render(16, 1, 1)
   assert.ok(finite(out), "doubled stem voice produced NaN")
+})
+
+test("loading stems on a paused voice does not break the playing voice", () => {
+  const { send, render, rms, finite, voc, drm, deck } = makeDeck()
+  const before = render(20, 1, 0, 0)
+  send({ stems: { v: voc, d: drm }, voice: 1 })
+  send({ stemGain: { m: 1, v: -1, d: 0 }, voice: 1 })
+  const after = render(24, 1, 0, 0)
+  assert.ok(finite(after), "playing voice produced NaN after the other deck loaded stems")
+  assert.ok(rms(after) > rms(before) * 0.5, "playing voice dropped out after the other deck loaded stems")
+  assert.equal(deck.v[1].sv?.length, deck.v[1].len)
+  const paused = render(16, 1, 1, 0)
+  assert.ok(finite(paused), "paused stem voice produced NaN")
+})
+
+test("mismatched stem lengths are ignored so the audio thread never copies a track", () => {
+  const { send, render, finite, voc, deck } = makeDeck()
+  send({ stems: { v: voc.subarray(0, 32), d: voc.subarray(0, 32) }, voice: 1 })
+  send({ stemGain: { m: 1, v: -1, d: 0 }, voice: 1 })
+  assert.equal(deck.v[1].sv, null)
+  const playing = render(16, 1, 0)
+  assert.ok(finite(playing), "playing voice produced NaN after a mismatched stem load")
+  assert.ok(playing.some((x) => x !== 0), "playing voice went silent after a mismatched stem load")
 })

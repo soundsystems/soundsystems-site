@@ -110,17 +110,11 @@ class Deck extends AudioWorkletProcessor {
         one.ka = 0
       } else if (d.stems) {
         if (!one || !one.buf) return
-        // same length as the track (a decoder can pad or trim a few samples)
-        const fit = (a) => {
-          if (!a || !a.length) return null
-          if (a.length === one.len) return a
-          const o = new Int16Array(one.len)
-          o.set(a.subarray(0, one.len))
-          return o
-        }
-        const sv = fit(d.stems.v)
-        const sd = fit(d.stems.d)
-        if (!sv || !sd) return
+        // Main thread already fitted the stems. Copying a full track on the
+        // audio thread while the other voice is playing glitches iOS.
+        const sv = d.stems.v
+        const sd = d.stems.d
+        if (!sv || !sd || sv.length !== one.len || sd.length !== one.len) return
         one.sv = sv
         one.sd = sd
       } else if (d.stemGain) {
