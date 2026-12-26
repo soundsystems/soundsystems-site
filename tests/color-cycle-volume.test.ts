@@ -10,7 +10,9 @@ import {
   newVolumeMeter,
   rmsLevel,
   rowBrightness,
+  newAudibleHold,
   stepAudibleGate,
+  stepAudibleHold,
   stepVolumeMeter,
   titleLightColor
 } from "../src/color-cycle-volume.ts"
@@ -131,4 +133,109 @@ test("track-swap cruise cannot light the word until the new deck is heard", () =
   // New track becomes audible: lights return with the gate, not with the playing flag.
   gate = stepAudibleGate(gate, 0.06, 1 / 30)
   assert.ok(titleLightColor(cruise, gate) > 0.4)
+})
+
+const playingReady = (trackId: string | null) => ({
+  active: true,
+  playing: true,
+  ready: true,
+  trackId
+})
+
+test("held audible gate stays closed on a cold start before audio arrives", () => {
+  let hold = newAudibleHold()
+  const live = playingReady("cold-start")
+  const dt = 1 / 30
+  for (let i = 0; i < 11; i++) hold = stepAudibleHold(hold, 0, dt, live)
+  assert.equal(hold.gate, 0)
+  assert.equal(hold.latched, false)
+  assert.equal(titleLightColor(1, hold.gate), 0)
+  for (let i = 0; i < 8; i++) hold = stepAudibleHold(hold, 0.0004, dt, live)
+  assert.equal(hold.gate, 0)
+  assert.equal(hold.latched, false)
+})
+
+test("held audible gate stays open through a quiet valley after the first peak", () => {
+  let hold = newAudibleHold()
+  const live = playingReady("peak-valley")
+  const dt = 1 / 30
+  for (let i = 0; i < 8; i++) hold = stepAudibleHold(hold, 0, dt, live)
+  assert.equal(hold.gate, 0)
+
+  let prev = hold.gate
+  hold = stepAudibleHold(hold, 0.04, dt, live)
+  assert.ok(hold.gate > prev, `first peak should open the gate, got ${hold.gate}`)
+  prev = hold.gate
+  for (let i = 0; i < 10; i++) {
+    hold = stepAudibleHold(hold, 0.08, dt, live)
+    assert.ok(hold.gate + 1e-9 >= prev, `attack should rise monotonically, ${prev} -> ${hold.gate}`)
+    prev = hold.gate
+  }
+  assert.equal(hold.latched, true)
+  assert.ok(hold.gate > 0.95)
+
+  for (let i = 0; i < 24; i++) {
+    hold = stepAudibleHold(hold, 0, dt, live)
+    assert.ok(hold.gate + 1e-9 >= prev, `quiet valley must not dip the gate, ${prev} -> ${hold.gate}`)
+    prev = hold.gate
+  }
+  assert.ok(hold.gate > 0.95)
+  assert.equal(hold.latched, true)
+  assert.ok(titleLightColor(1, hold.gate) > 0.95)
+
+  // A startup buffer can peak on the first heard frame and drop right after.
+  hold = newAudibleHold()
+  hold = stepAudibleHold(hold, 0.08, dt, live)
+  assert.equal(hold.latched, true)
+  prev = hold.gate
+  for (let i = 0; i < 16; i++) {
+    hold = stepAudibleHold(hold, 0, dt, live)
+    assert.ok(hold.gate + 1e-9 >= prev, `first-frame peak then valley must not re-spring, ${prev} -> ${hold.gate}`)
+    prev = hold.gate
+  }
+  assert.ok(hold.gate > 0.95)
+})
+
+test("held audible gate resets on track swap until the new track is heard", () => {
+  let hold = newAudibleHold()
+  const dt = 1 / 30
+  const first = playingReady("track-one")
+  for (let i = 0; i < 10; i++) hold = stepAudibleHold(hold, 0.08, dt, first)
+  assert.equal(hold.latched, true)
+  assert.ok(hold.gate > 0.95)
+
+  const loading = { active: true, playing: true, ready: false, trackId: "track-two" }
+  hold = stepAudibleHold(hold, 0, dt, loading)
+  assert.equal(hold.latched, false)
+  for (let i = 0; i < 40; i++) hold = stepAudibleHold(hold, 0, dt, loading)
+  assert.equal(hold.gate, 0)
+  assert.equal(titleLightColor(1, hold.gate), 0)
+
+  const next = playingReady("track-two")
+  for (let i = 0; i < 8; i++) hold = stepAudibleHold(hold, 0, dt, next)
+  assert.equal(hold.gate, 0)
+  assert.equal(hold.latched, false)
+  hold = stepAudibleHold(hold, 0.06, dt, next)
+  assert.equal(hold.latched, true)
+  assert.ok(titleLightColor(1, hold.gate) > 0.4)
+})
+
+test("held audible gate closes and resets when the deck stops", () => {
+  let hold = newAudibleHold()
+  const dt = 1 / 30
+  const live = playingReady("stop-reset")
+  for (let i = 0; i < 10; i++) hold = stepAudibleHold(hold, 0.08, dt, live)
+  assert.equal(hold.latched, true)
+  assert.ok(hold.gate > 0.95)
+
+  const winding = { active: true, playing: false, ready: true, trackId: "stop-reset" }
+  hold = stepAudibleHold(hold, 0, dt, winding)
+  assert.equal(hold.latched, true, "brake wind-down keeps the hold so motor * gain can close the word")
+  assert.ok(hold.gate > 0.95)
+
+  const stopped = { active: false, playing: false, ready: true, trackId: "stop-reset" }
+  hold = stepAudibleHold(hold, 0, dt, stopped)
+  assert.equal(hold.gate, 0)
+  assert.equal(hold.latched, false)
+  assert.equal(titleLightColor(1, hold.gate), 0)
 })

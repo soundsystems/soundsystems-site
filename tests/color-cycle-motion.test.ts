@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
-import { titleLightColor } from "../src/color-cycle-volume.ts"
+import { newAudibleHold, stepAudibleHold, titleLightColor } from "../src/color-cycle-volume.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -125,4 +125,32 @@ test("play zoom centers the scaled wordmark in the viewport", () => {
   const full = playScaleShiftX(360, 405.875, 2.22, 1440, 2.22)
   assert.ok(Math.abs(mid) > 0)
   assert.ok(Math.abs(mid) < Math.abs(full))
+})
+
+test("play zoom opens once through a quiet valley after music starts", () => {
+  let hold = newAudibleHold()
+  const live = { active: true, playing: true, ready: true, trackId: "mini-sound-start" }
+  const dt = 1 / 30
+  const max = 2.22
+  const motor = deckMotion(true, 200, 0, 1).color
+  let prev = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+  assert.equal(prev, 1)
+
+  hold = stepAudibleHold(hold, 0.08, dt, live)
+  let scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+  assert.ok(scale > prev, `first peak should open play zoom, got ${scale}`)
+  prev = scale
+  for (let i = 0; i < 10; i++) {
+    hold = stepAudibleHold(hold, 0.08, dt, live)
+    scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+    assert.ok(scale + 1e-9 >= prev, `play zoom should rise once, ${prev} -> ${scale}`)
+    prev = scale
+  }
+  for (let i = 0; i < 16; i++) {
+    hold = stepAudibleHold(hold, 0, dt, live)
+    scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+    assert.ok(scale + 1e-9 >= prev, `quiet valley must not collapse play zoom, ${prev} -> ${scale}`)
+    prev = scale
+  }
+  assert.ok(scale > 2)
 })

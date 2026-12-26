@@ -70,13 +70,37 @@ export const AUDIBLE_RELEASE = 0.26
 /** Snap residual gate to rest so a silent word cannot stick half-lit. */
 export const AUDIBLE_SETTLE = 0.008
 
+/** Held-open sample: any value above the RMS floor keeps the gate from releasing. */
+export const AUDIBLE_HOLD_RMS = AUDIBLE_RMS_FLOOR + AUDIBLE_SETTLE
+
+export type AudibleHold = {
+  gate: number
+  latched: boolean
+  trackId: string | null
+}
+
+export type AudibleHoldLive = {
+  active: boolean
+  playing: boolean
+  ready: boolean
+  trackId: string | null
+}
+
+export const newAudibleHold = (): AudibleHold => ({
+  gate: 0,
+  latched: false,
+  trackId: null
+})
+
+const heardLevel = (rms: number) => Number.isFinite(rms) && rms > AUDIBLE_RMS_FLOOR
+
 /**
  * Follow whether a deck is actually audible. Title lights use this so a
  * playing boolean or a cruising platter cannot light the word before sound
  * returns after a brake, pause, or track swap.
  */
 export const stepAudibleGate = (gate: number, rms: number, dt: number, snap = false) => {
-  const heard = Number.isFinite(rms) && rms > AUDIBLE_RMS_FLOOR
+  const heard = heardLevel(rms)
   const target = heard ? 1 : 0
   const current = Number.isFinite(gate) ? Math.max(0, Math.min(1, gate)) : 0
   if (snap) return target
@@ -84,6 +108,35 @@ export const stepAudibleGate = (gate: number, rms: number, dt: number, snap = fa
   const next = current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / Math.max(1e-4, tau)))
   if (target <= 0 && next < AUDIBLE_SETTLE) return 0
   return next
+}
+
+/**
+ * Title-light gate with a per-track hold. Cold start, unpause and track swap
+ * stay shut until real audio arrives. After a playing, ready deck has been
+ * heard, quiet musical valleys keep the gate open so the wordmark does not
+ * collapse and spring a second time. Stop, brake rest, skip-load and a track
+ * change clear the hold. Brake wind-down stays latched while the deck is
+ * still active, so the word closes with motor * gain rather than a second
+ * RMS dip.
+ */
+export const stepAudibleHold = (
+  hold: AudibleHold,
+  rms: number,
+  dt: number,
+  live: AudibleHoldLive,
+  snap = false
+): AudibleHold => {
+  const trackId = live.trackId
+  // The first sample adopts the live track id. A later id change is a swap.
+  const knownTrack = hold.latched || hold.gate > 0 || hold.trackId !== null
+  const trackChanged = knownTrack && hold.trackId !== trackId
+  const reset = !live.active || !live.ready || trackChanged
+  let latched = reset ? false : hold.latched
+  const sampleRms = live.active ? rms : 0
+  if (!reset && live.playing && live.ready && heardLevel(sampleRms)) latched = true
+  const gateRms = latched && live.active ? Math.max(sampleRms, AUDIBLE_HOLD_RMS) : sampleRms
+  const gate = stepAudibleGate(hold.gate, gateRms, dt, snap || !live.active)
+  return { gate, latched, trackId }
 }
 
 /** Motor envelope times the audible gate. Silence keeps the word plain. */
