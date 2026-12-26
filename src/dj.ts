@@ -1106,10 +1106,11 @@ const canTakeScroll = (el: HTMLElement, deltaY: number) => {
 }
 
 // A touch on these is their own gesture (a fader, a knob, the pull-to-close
-// handle, a pad hold). They already set touch-action: none, so the page does
-// not scroll from them, and cancelling the touch would swallow the gesture.
+// handle, a pad hold, a waveform scrub). They already set touch-action: none,
+// so the page does not scroll from them, and cancelling the touch would
+// swallow the gesture.
 const touchOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .mixer-grab, .dj-pad, .dj-pads")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .mixer-grab, .dj-pad, .dj-pads, .dj-waves, .dj-wave-scrub")
 
 const wheelOwned = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial")

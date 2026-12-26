@@ -3660,7 +3660,9 @@ button:focus:not(:focus-visible),
   align-self: stretch;
   flex: none;
   height: 1.5rem;
-  margin: -0.5rem -1rem 0;
+  /* Extra space under the strip so Deck A's waveform is easy to grab
+     without landing on the pull-to-close handle. */
+  margin: -0.5rem -1rem 0.625rem;
   background: #000;
   cursor: grab;
   touch-action: none;
@@ -4665,6 +4667,10 @@ html.has-mini footer {
   gap: 2px;
 }
 
+.dj-wave-scrub {
+  position: relative;
+}
+
 .dj-wave-scrub[aria-disabled="false"] {
   cursor: grab;
   touch-action: pan-y pinch-zoom;
@@ -4832,6 +4838,25 @@ html.has-mini footer {
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  /* Horizontal scrubbing owns the gesture; the sheet still scrolls from the
+     rest of the mixer. pan-y here let iOS treat a slightly diagonal drag as
+     a sheet pan and drop the scrub. */
+  .mixer-dialog[open] .dj-waves,
+  .mixer-dialog[open] .dj-wave-scrub[aria-disabled="false"] {
+    touch-action: none;
+  }
+
+  /* Stretch Deck A's hit area up through the gap under the grab strip, without
+     reaching the handle itself. */
+  .mixer-dialog[open] .dj-waves-slot .dj-wave-scrub[data-wave-deck="a"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -0.5rem;
+    height: 0.5rem;
   }
 }
 
