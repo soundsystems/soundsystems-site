@@ -14,6 +14,7 @@
 import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
+import { SCREW_RATE } from "./logo-eggs-gesture.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -319,6 +320,41 @@ export const stemSolo = (d: Deck, k: StemKind) => setStem(d, k, "solo")
 // it changes the platter speed, so tempo and pitch move together.
 const pitch: Record<Deck, number> = { a: 0, b: 0 }
 
+// Logo easter eggs. 300 mode screws both decks to 0.78x with key lock off so
+// pitch drops with the platter. Hold-to-brake uses the same wind-down /
+// wind-up ramps as pause and play, without changing deck transport mode.
+export { SCREW_RATE }
+let screw = 1
+let logoBrake = false
+let savedKeyLock: Record<Deck, boolean> | null = null
+export const getMode300 = () => screw !== 1
+export const deckCruise = (d: Deck) => (1 + pitch[d]) * screw
+export const setLogoBrake = (on: boolean) => {
+  if (logoBrake === on) return
+  logoBrake = on
+  applyTransport()
+}
+export const setMode300 = (on: boolean) => {
+  if (on === getMode300()) return
+  if (on) {
+    savedKeyLock = { a: keyLock.a, b: keyLock.b }
+    keyLock.a = false
+    keyLock.b = false
+    pushKeyLock()
+    screw = SCREW_RATE
+  } else {
+    screw = 1
+    if (savedKeyLock) {
+      keyLock.a = savedKeyLock.a
+      keyLock.b = savedKeyLock.b
+      savedKeyLock = null
+      pushKeyLock()
+    }
+  }
+  applyTransport()
+  syncUi()
+}
+
 // Slip mode per deck (Pioneer CDJ style): while on, a hidden playhead keeps
 // running at the deck's tempo through scratching, holds, brakes and pauses,
 // and playback picks up from it when the hand lets go or play resumes.
@@ -337,7 +373,7 @@ const updateSlip = () => {
     const st = decks[d]
     const live = st.started && st.mode !== "idle"
     const divert = live && (st.mode !== "playing" || isWorked(d))
-    const cruise = live ? 1 + pitch[d] : 0
+    const cruise = live ? deckCruise(d) : 0
     const key = `${slip[d]}|${divert}|${cruise.toFixed(4)}`
     if (key === slipSent[d]) continue
     slipSent[d] = key
@@ -353,15 +389,19 @@ const anyPlaying = () => decks.a.mode === "playing" || decks.b.mode === "playing
 const driveHidden = () => {
   const eng = getEngine()
   if (!eng || !document.hidden) return
-  const rate = (d: Deck) => (decks[d].mode === "playing" ? 1 + pitch[d] : 0)
+  const rate = (d: Deck) => (decks[d].mode === "playing" && !logoBrake ? deckCruise(d) : 0)
   const stop = Math.max(brakeSeconds(brake.a), brakeSeconds(brake.b))
   eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : Math.max(0.005, 0.3 * stop))
 }
 
 const applyDeckTransport = (d: Deck) => {
   const m = decks[d].mode
+  if (logoBrake && m === "playing") {
+    setTransport(windDown(d), d)
+    return
+  }
   setTransport(
-    m === "playing" ? { velocity: 200 * (1 + pitch[d]), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
+    m === "playing" ? { velocity: 200 * deckCruise(d), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
     d
   )
 }
@@ -819,7 +859,7 @@ export const settleWaveformDrag = (d: Deck, seconds: number | null) => {
   const to = seconds !== null && trackReady(d) && !slip[d]
     ? Math.max(0, Math.min(eng.trackDuration(d), seconds))
     : null
-  eng.releaseWaveformHold(d, to, isPlaying(d) ? 1 + pitch[d] : 0)
+  eng.releaseWaveformHold(d, to, isPlaying(d) ? deckCruise(d) : 0)
 }
 
 const nearCue = (d: Deck) => {
@@ -1787,7 +1827,7 @@ const peekTick = () => {
   const key = `${d}:${st.track.id}`
   if (peekShown && peekShown !== key) peekHide()
   const t = eng.trackTime(d)
-  const rate = Math.max(0.25, 1 + pitch[d])
+  const rate = Math.max(0.25, deckCruise(d))
   const now = performance.now()
   // A jump the playhead wasn't going to make by itself is a seek (scratching
   // and skips count): drop a visible peek, and re-arm it if we left the window.

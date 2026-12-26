@@ -9,6 +9,7 @@ import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
 import { installUiSounds } from "./ui-sound.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
+import { installLogoEggs } from "./logo-eggs.ts"
 import { installColorCycle } from "./color-cycle.ts"
 import { inject } from "@vercel/analytics"
 import { injectSpeedInsights } from "@vercel/speed-insights"
@@ -30,6 +31,7 @@ void import("./morph-icons.ts").then((m) => m.installMorphIcons()).catch(() => {
 installTap()
 installUiSounds()
 installCopySnippet()
+installLogoEggs()
 installColorCycle()
 
 // Vercel Web Analytics and Speed Insights (scripts served by Vercel at

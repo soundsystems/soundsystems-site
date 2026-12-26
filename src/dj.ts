@@ -19,6 +19,7 @@ import {
   brakeSeconds,
   currentBpm,
   currentKey,
+  deckCruise,
   gridOffset,
   currentTrack,
   doubleDeck,
@@ -239,7 +240,7 @@ const pctToPos = (d: Deck, pct: number) => Math.sign(pct) * Math.sqrt(Math.min(1
 export const fxSeconds = () => {
   let d: Deck = xf > 0.5 ? "b" : "a"
   if (!isPlaying(d) && isPlaying(d === "a" ? "b" : "a")) d = d === "a" ? "b" : "a"
-  const bpm = (currentBpm(d) || 120) * (1 + getPitch(d))
+  const bpm = (currentBpm(d) || 120) * deckCruise(d)
   return (BEATS[fxBeat].v * 60) / bpm
 }
 // The filter FX keeps its cutoff still on the first (shortest) step; the rest
@@ -536,7 +537,7 @@ const sync = (force = false) => {
         const text = fmtPct(p)
         if (readText(out) !== text) setText(out, text)
       }
-      if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${dbpm ? `, ${(dbpm * (1 + p)).toFixed(1)} BPM` : ""}`)
+      if (input) input.setAttribute("aria-valuetext", `${fmtPct(p)}${dbpm ? `, ${(dbpm * deckCruise(d)).toFixed(1)} BPM` : ""}`)
       const vin = root.querySelector<HTMLInputElement>(`.dj-vol[data-deck="${d}"]`)
       if (vin) {
         if (force || document.activeElement !== vin) vin.value = String(vol[d])
@@ -1863,10 +1864,10 @@ export const secondsToBar = (d: Deck, every = 1) => {
   if (!isPlaying(d)) return 0
   const span = 4 * every
   const b = gridBeats(d)
-  return ((Math.ceil(b / span + 0.005) * span - b) * beatSeconds(d)) / (1 + getPitch(d))
+  return ((Math.ceil(b / span + 0.005) * span - b) * beatSeconds(d)) / deckCruise(d)
 }
 /** Wall-clock seconds of one beat on deck d at its current pitch. */
-export const beatWallSeconds = (d: Deck) => beatSeconds(d) / (1 + getPitch(d))
+export const beatWallSeconds = (d: Deck) => beatSeconds(d) / deckCruise(d)
 /** Nudge deck d so its beat lines up with the other deck's, and its downbeat
  * with the other deck's when both have an analysed grid (bars line up too).
  * Returns the shift in beats. */
@@ -1922,7 +1923,7 @@ export const autoCrossfade = (to: Deck, bars: number, release = false, end?: num
     const begin = () => {
       if (xfRun !== run) return
       alignBeat(to)
-      const rate = 1 + getPitch(from)
+      const rate = deckCruise(from)
       const bar = 4 * beatSeconds(from)
       const t = eng.timelineTime(from) - gridOffset(from)
       const wait = ((Math.ceil(t / bar + 0.02) * bar - t) / rate) * 1000

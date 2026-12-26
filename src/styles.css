@@ -365,10 +365,26 @@ html {
 }
 
 /* Header logo */
+.logo-link {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
 .logo {
   display: block;
   width: 2.5rem;
   height: 2.5rem;
+  transform: rotate(0deg);
+  transform-origin: 50% 50%;
+  transform-box: fill-box;
+}
+.logo[data-mode="300"] {
+  filter: drop-shadow(0 0 5px rgb(159 232 255 / 0.5));
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo {
+    transform: none;
+  }
 }
 
 /* Flip-able services CD: CSS 3D only, no libraries. */
