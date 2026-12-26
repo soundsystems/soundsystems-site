@@ -175,14 +175,13 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
 })
 
 // Speaker toggle. State (aria-pressed, title) is owned by src/sound.ts so it
-// survives re-renders; the markup is the same on every page. `dock` is the
-// phone copy that sits beside deck B (the transport row keeps the other one
-// on wide screens, and on the 404 page, which has no decks).
-const SoundToggle = AppDef.fragment((h, dock = false) =>
+// survives re-renders; the markup is the same on every page. It lives in the
+// transport row on wide screens, and on the 404 page, which has no decks.
+const SoundToggle = AppDef.fragment((h) =>
   h.button
     .attrs({
       type: "button",
-      class: dock ? "cd-sound cd-sound-dock" : "cd-sound",
+      class: "cd-sound",
       "aria-label": "Disc sound",
       "aria-pressed": "false",
       title: "Sound off"
@@ -999,10 +998,6 @@ const MixerDrawer = (h: H) =>
 // src/dj.ts (lazy) and src/cd-drag.ts (the platters).
 const DjPanel = AppDef.fragment((h) =>
   h.div.attrs({ class: "dj is-waiting", role: "group", "aria-label": "Decks" }).children(
-    // Phone mute. Out of the transport row below 64rem, hidden on wide screens
-    // where the row still has room for the sound toggle. Same .cd-sound, so
-    // src/sound.ts owns it.
-    SoundToggle(h, true),
     h.div.class("dj-disc-col").children(
       h.div
         .attrs({
