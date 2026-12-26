@@ -24,8 +24,69 @@ export const WORDMARK_DESKTOP_STRETCH = 1.33
 
 /** Play-state zoom of the resting wordmark. Rest stays 1. */
 export const WORDMARK_MOBILE_PLAY_SCALE = 1.66
+export const WORDMARK_MID_PLAY_SCALE = 2.22
 export const WORDMARK_DESKTOP_PLAY_SCALE = 3.33
 export const WORDMARK_PLAY_SCALE_PAD = 24
+export const WORDMARK_PLAY_CLEARANCE = 12
+export const WORDMARK_PLAY_MID_MIN = 768
+export const WORDMARK_PLAY_XL_MIN = 1280
+
+export type PlayScaleBox = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Phone stacks stay at 1.66. Tablets and smaller desktops use 2.22.
+ * The wide mixer layout from 1280px keeps the one-line 3.33 zoom. */
+export const maxPlayScaleForLayout = (stacked: boolean, viewport: number) => {
+  if (stacked || !(viewport >= WORDMARK_PLAY_MID_MIN)) return WORDMARK_MOBILE_PLAY_SCALE
+  if (viewport < WORDMARK_PLAY_XL_MIN) return WORDMARK_MID_PLAY_SCALE
+  return WORDMARK_DESKTOP_PLAY_SCALE
+}
+
+export const unionPlayScaleBox = (a: PlayScaleBox, b: PlayScaleBox | null | undefined): PlayScaleBox => {
+  if (!b) return a
+  return {
+    left: Math.min(a.left, b.left),
+    top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right),
+    bottom: Math.max(a.bottom, b.bottom)
+  }
+}
+
+/** Map a rest box through the same center scale and shift the wordmark uses. */
+export const scalePlayBox = (
+  box: PlayScaleBox,
+  originX: number,
+  originY: number,
+  scale: number,
+  shiftX = 0,
+  shiftY = 0
+): PlayScaleBox => {
+  const mapX = (x: number) => originX + (x - originX) * scale + shiftX
+  const mapY = (y: number) => originY + (y - originY) * scale + shiftY
+  return {
+    left: mapX(box.left),
+    top: mapY(box.top),
+    right: mapX(box.right),
+    bottom: mapY(box.bottom)
+  }
+}
+
+/** Extra hero padding so the scaled mark clears the header above and the
+ * tagline / selected works below, including ascenders and the y descender. */
+export const playScaleClearancePads = (
+  visual: PlayScaleBox,
+  headerBottom: number,
+  belowTop: number,
+  gap = WORDMARK_PLAY_CLEARANCE,
+  pad = WORDMARK_PLAY_SCALE_PAD
+) => ({
+  top: Math.max(0, headerBottom + gap - visual.top, pad - visual.top),
+  bottom: Math.max(0, visual.bottom + gap - belowTop)
+})
 
 /** Height follows the same mixed motor envelope as the colors. */
 export const stretchWordmark = (a: number, b: number, position: number, still: boolean, maxStretch: number) => {

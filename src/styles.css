@@ -66,14 +66,14 @@
    the title was too big, so the top padding is halved on phones and trimmed a
    little on wider screens. */
 .wordmark-hero {
-  padding-top: 2rem;
-  padding-bottom: 2.5rem;
+  padding-top: calc(2rem + var(--cc-play-pad-top, 0px));
+  padding-bottom: calc(2.5rem + var(--cc-play-pad-bottom, 0px));
 }
 
 @media (min-width: 48rem) {
   .wordmark-hero {
-    padding-top: 3rem;
-    padding-bottom: 3.5rem;
+    padding-top: calc(3rem + var(--cc-play-pad-top, 0px));
+    padding-bottom: calc(3.5rem + var(--cc-play-pad-bottom, 0px));
   }
 }
 

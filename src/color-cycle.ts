@@ -1,6 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { clampPlayScale, crossfadeWordmark, deckMotion, playScaleShiftX, playScaleWordmark, stretchWordmark, WORDMARK_DESKTOP_PLAY_SCALE, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_PLAY_SCALE, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_SCALE_PAD } from "./color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -275,36 +275,70 @@ const parseColor = (css: string): RGB => {
   return m && m.length >= 3 ? [+m[0]!, +m[1]!, +m[2]!] : [237, 237, 237]
 }
 
-// Zoom the resting mark in place. Layout stays put; a shift keeps the scaled
-// box inside the viewport when the target would otherwise spill off-screen.
-const applyPlayScale = (text: HTMLElement, canvas: HTMLElement | null, scale: number) => {
+const boxOf = (el: Element | null | undefined): PlayScaleBox | null => {
+  if (!el || typeof el.getBoundingClientRect !== "function") return null
+  const r = el.getBoundingClientRect()
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+}
+
+const setPlayPads = (h1: HTMLElement, top: number, bottom: number) => {
+  if (top > 0.5) h1.style.setProperty("--cc-play-pad-top", `${top}px`)
+  else h1.style.removeProperty("--cc-play-pad-top")
+  if (bottom > 0.5) h1.style.setProperty("--cc-play-pad-bottom", `${bottom}px`)
+  else h1.style.removeProperty("--cc-play-pad-bottom")
+}
+
+// Zoom the resting mark, then open enough hero padding for the painted
+// letters (including the y descender) to clear the header, tagline and
+// selected works. A shift keeps the scaled box inside the viewport.
+const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement | null, scale: number) => {
   if (!text?.style) return
   if (!(scale > 1.001) || reduceMotion()) {
     if (text.style.transform) text.style.transform = ""
     text.style.removeProperty?.("will-change")
+    h1.style.removeProperty("--cc-play-pad-top")
+    h1.style.removeProperty("--cc-play-pad-bottom")
     return
   }
   const width = text.offsetWidth || 0
   const viewport = typeof window !== "undefined" ? window.innerWidth : 0
   const fitted = clampPlayScale(scale, width, viewport)
-  const layoutLeft = text.offsetParent instanceof HTMLElement
-    ? text.offsetLeft + text.offsetParent.getBoundingClientRect().left
-    : (typeof text.getBoundingClientRect === "function" ? text.getBoundingClientRect().left : 0)
-  const shiftX = playScaleShiftX(layoutLeft, width, fitted, viewport)
-  text.style.willChange = "transform"
-  text.style.transform = `translate(${shiftX}px, 0) scale(${fitted})`
-  // The reserved stretch canvas can rise above the viewport after the zoom.
-  // Nudge down just enough to keep the painted mark on screen.
-  if (typeof text.getBoundingClientRect === "function") {
-    const top = Math.min(
-      text.getBoundingClientRect().top,
-      canvas?.getBoundingClientRect?.().top ?? Infinity
-    )
-    if (top < WORDMARK_PLAY_SCALE_PAD) {
-      const shiftY = WORDMARK_PLAY_SCALE_PAD - top
-      text.style.transform = `translate(${shiftX}px, ${shiftY}px) scale(${fitted})`
+  text.style.transform = ""
+  setPlayPads(h1, 0, 0)
+  const measure = () => {
+    const textBox = boxOf(text)
+    if (!textBox) return null
+    const painted = unionPlayScaleBox(textBox, boxOf(canvas))
+    const header = boxOf(typeof document !== "undefined" ? document.querySelector("header") : null)
+    const tagline = boxOf(typeof document !== "undefined" ? document.querySelector(".cc-tagline") : null)
+    const works = boxOf(typeof document !== "undefined" ? document.querySelector(".projects .page-heading") : null)
+    const originX = textBox.left + (textBox.right - textBox.left) / 2
+    const originY = textBox.top + (textBox.bottom - textBox.top) / 2
+    const layoutLeft = textBox.left
+    const shiftX = playScaleShiftX(layoutLeft, width, fitted, viewport)
+    return { painted, header, tagline, works, originX, originY, shiftX }
+  }
+  const first = measure()
+  if (!first) return
+  const visual = scalePlayBox(first.painted, first.originX, first.originY, fitted, first.shiftX, 0)
+  const belowTop = Math.min(first.tagline?.top ?? Infinity, first.works?.top ?? Infinity)
+  const pads = playScaleClearancePads(visual, first.header?.bottom ?? 0, Number.isFinite(belowTop) ? belowTop : visual.bottom)
+  setPlayPads(h1, pads.top, pads.bottom)
+  const next = measure() ?? first
+  let shiftY = 0
+  const placed = scalePlayBox(next.painted, next.originX, next.originY, fitted, next.shiftX, 0)
+  if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
+  const headerBottom = next.header?.bottom ?? 0
+  if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
+  if (shiftY > 0) {
+    const belowTop = Math.min(next.tagline?.top ?? Infinity, next.works?.top ?? Infinity)
+    if (Number.isFinite(belowTop)) {
+      const extraBottom = Math.max(0, placed.bottom + shiftY + WORDMARK_PLAY_CLEARANCE - belowTop)
+      if (extraBottom > pads.bottom) setPlayPads(h1, pads.top, extraBottom)
     }
   }
+  text.style.willChange = "transform"
+  text.style.transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${fitted})`
 }
 
 // Binds one wordmark. Returns a function that unbinds it.
@@ -327,10 +361,11 @@ const bind = (h1: HTMLElement): (() => void) => {
   let dot = 0 // canvas px per dot
   let baseline = 0 // canvas px: the row the letters stand on
   let maxStretch = WORDMARK_DESKTOP_STRETCH
-  let maxPlayScale = WORDMARK_DESKTOP_PLAY_SCALE
+  let maxPlayScale = maxPlayScaleForLayout(false, typeof window !== "undefined" ? window.innerWidth : 1280)
   let split = 0 // horizontal source offset for the second word, when stacked
   let stackStep = 0 // vertical destination offset for the second word
   const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 48rem)") : null
+  const xl = typeof matchMedia === "function" ? matchMedia("(min-width: 80rem)") : null
   // Reuse one surface for both full-word layers. drawImage copies each result
   // into the output canvas before we render the next deck onto this surface.
   const layer = document.createElement("canvas")
@@ -349,6 +384,8 @@ const bind = (h1: HTMLElement): (() => void) => {
     const stacked = wide?.matches === false
     const dpr = window.devicePixelRatio || 1
     const lineStep = stacked ? Number(style.getPropertyValue("--cc-stack-step")) || 1.7 : 0
+    maxStretch = stacked ? WORDMARK_MOBILE_STRETCH : WORDMARK_DESKTOP_STRETCH
+    maxPlayScale = maxPlayScaleForLayout(stacked, window.innerWidth)
     const key = `${font}:${dpr}:${lineStep}`
     if (!font || key === size) return
     size = key
@@ -359,8 +396,6 @@ const bind = (h1: HTMLElement): (() => void) => {
     const scaled = scaleWord(px, cell, dot)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
-    maxStretch = stacked ? WORDMARK_MOBILE_STRETCH : WORDMARK_DESKTOP_STRETCH
-    maxPlayScale = stacked ? WORDMARK_MOBILE_PLAY_SCALE : WORDMARK_DESKTOP_PLAY_SCALE
     split = stacked ? Math.round(STACK_SPLIT_COL * cell) : 0
     stackStep = Math.round(lineStep * font * dpr * k)
     const extra = Math.ceil((ROWS - 1) * cell * maxStretch)
@@ -477,7 +512,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     }
     // Composite-only zoom: the heading's layout box stays at rest size.
     const playScale = playScaleWordmark(word.a.color, word.b.color, reduceMotion(), maxPlayScale)
-    applyPlayScale(text, display, playScale)
+    applyPlayScale(h1, text, display, playScale)
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""
       syncPalette()
@@ -665,6 +700,8 @@ const bind = (h1: HTMLElement): (() => void) => {
   io?.observe(h1)
   document.addEventListener("visibilitychange", onVisibility)
   wide?.addEventListener?.("change", onLayout)
+  xl?.addEventListener?.("change", onLayout)
+  if (typeof window.addEventListener === "function") window.addEventListener("resize", onLayout)
   motion?.addEventListener?.("change", onMotion)
 
   return () => {
@@ -678,6 +715,8 @@ const bind = (h1: HTMLElement): (() => void) => {
     io?.disconnect()
     document.removeEventListener("visibilitychange", onVisibility)
     wide?.removeEventListener?.("change", onLayout)
+    xl?.removeEventListener?.("change", onLayout)
+    if (typeof window.removeEventListener === "function") window.removeEventListener("resize", onLayout)
     motion?.removeEventListener?.("change", onMotion)
   }
 }

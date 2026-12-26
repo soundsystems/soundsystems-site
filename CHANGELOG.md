@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:10:00+00:00" -->
+
+### wordmark
+
+- while music plays, the **sound systems** wordmark grows to a size that fits phones, tablets and wide screens, and stays clear of the lines below it.
 
 ## 0.15.76 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->

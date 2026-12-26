@@ -1,6 +1,9 @@
 # Developer Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:10:00+00:00" -->
+
+- Play zoom now uses 1.66 below 768px, 2.22 from 768px to 1279px, and 3.33 from 1280px, still clamped to the padded viewport width. While the mark is scaled, `.wordmark-hero` adds `--cc-play-pad-top` and `--cc-play-pad-bottom` from the painted canvas bounds, including the y descender, so the zoom clears the header, the tagline and selected works. Rest size, `user-select: none`, the default cursor and `prefers-reduced-motion` stay the same. `maxPlayScale` updates on resize even when the font size does not change.
 
 ## 0.15.76 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clampPlayScale, crossfadeWordmark, deckMotion, playScaleShiftX, playScaleWordmark, stretchWordmark } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark } from "../src/color-cycle-motion.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -41,13 +41,32 @@ test("responsive stretch follows the mixed motor envelope; reduced motion stays 
 })
 
 test("play zoom follows the stronger deck motor; reduced motion stays at rest", () => {
-  for (const max of [1.66, 3.33]) {
+  for (const max of [1.66, 2.22, 3.33]) {
     assert.equal(playScaleWordmark(0, 0, false, max), 1)
     assert.equal(playScaleWordmark(1, 0, false, max), max)
     assert.equal(playScaleWordmark(0, 1, false, max), max)
     assert.equal(playScaleWordmark(0.5, 0, false, max), 1 + (max - 1) / 2)
     assert.equal(playScaleWordmark(1, 1, true, max), 1)
   }
+})
+
+test("play zoom uses phone, tablet and wide desktop tiers", () => {
+  assert.equal(maxPlayScaleForLayout(true, 390), 1.66)
+  assert.equal(maxPlayScaleForLayout(false, 768), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1024), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1279), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1280), 3.33)
+  assert.equal(maxPlayScaleForLayout(false, 1440), 3.33)
+})
+
+test("play zoom padding clears the header above and the copy below", () => {
+  const rest = { left: 352.5, top: 110.73, right: 758.38, bottom: 230.39 }
+  const visual = scalePlayBox(rest, 555.44, 170.56, 3.33)
+  const pads = playScaleClearancePads(visual, 88, 252)
+  assert.ok(pads.top > 0)
+  assert.ok(pads.bottom > 0)
+  assert.ok(visual.top + pads.top >= 88 + 12 - 1e-6)
+  assert.ok(visual.bottom + pads.top + 12 <= 252 + pads.top + pads.bottom + 1e-6)
 })
 
 test("play zoom clamps to the padded viewport and shifts back on screen", () => {
