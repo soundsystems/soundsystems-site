@@ -936,8 +936,12 @@ html {
 .cd-hint {
   font-family: "Geist Pixel Triangle", ui-monospace, monospace;
   margin-top: 1.25rem;
+  /* Keep the hint off the play-button circle below it. 1rem is 16px. */
+  margin-bottom: 1rem;
   font-size: 0.8rem;
   color: #9a9a9a;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Hint wording by input type: "click" on devices with a fine pointer that
@@ -3554,57 +3558,118 @@ button:focus:not(:focus-visible),
   pointer-events: none;
 }
 
-/* Wide screens: both decks and the mixer stack on the page. Deck B mirrors
-   deck A around the waveforms, then the mixer sits below. Always visible;
-   there is no mixer button or sheet. */
+/* Wide screens without the DJ booth (404): keep a single stacked column. */
 @media (min-width: 64rem) {
-  .cd-section {
+  .cd-section:not(:has(.dj)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
   }
+}
 
-  .cd-section > h2 {
-    justify-self: start;
+/* Wide screens: Deck A | Mixer | Deck B. Waveforms and BPM sit above the
+   three columns. Always visible; there is no mixer button or sheet.
+   The booth may grow past the page column, up to 88rem, with safe side pad. */
+@media (min-width: 64rem) {
+  .cd-section:has(.dj) {
+    --booth-pad: 1rem;
+    --booth-max: 88rem;
+    --booth-gap: 0.5rem;
+    --mixer-col: minmax(22rem, 26rem);
+    --deck-col: minmax(19.5rem, 1fr);
+    display: grid;
+    grid-template-columns: var(--deck-col) var(--mixer-col) var(--deck-col);
+    grid-template-areas:
+      "head head head"
+      "waves waves waves"
+      "bpm bpm bpm"
+      "decka mixer deckb"
+      "hint mixer ."
+      "ctrla mixer ctrlb"
+      "titlea mixer titleb"
+      "tools tools tools";
+    justify-items: center;
+    align-items: start;
+    column-gap: var(--booth-gap);
+    row-gap: 0.5rem;
+    box-sizing: border-box;
+    width: min(var(--booth-max), calc(100vw - 2 * var(--booth-pad)));
+    max-width: none;
+    margin-left: calc(50% - min(var(--booth-max), calc(100vw - 2 * var(--booth-pad))) / 2);
+    margin-right: 0;
+    overflow-x: clip;
   }
 
-  .dj {
+  .cd-section:has(.dj) > h2 {
+    grid-area: head;
+    justify-self: center;
+    width: min(45rem, calc(100vw - 3rem));
+  }
+
+  .dj,
+  .cd-section:has(.dj) .cd-controls-wrap,
+  .cd-section:has(.dj) .cd-readouts:not([hidden]),
+  .dj-disc-col {
     display: contents;
   }
 
+  .cd-section:has(.dj) .cd-readouts[hidden] {
+    display: none;
+  }
+
+  .cd-section:has(.dj) .dj-waves {
+    grid-area: waves;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .cd-section:has(.dj) .dj-tempo {
+    grid-area: bpm;
+    width: min(100%, 26rem);
+  }
+
   .cd-scene {
-    grid-row: 2;
+    grid-area: decka;
+    width: min(30rem, 100%);
+    max-width: 100%;
   }
 
   .cd-hint {
-    grid-row: 3;
+    grid-area: hint;
   }
 
-  .cd-controls-wrap {
-    grid-row: 4;
+  .cd-section:has(.dj) .cd-controls {
+    grid-area: ctrla;
+    margin-top: 0;
+    max-width: 100%;
   }
 
-  /* Deck B above the mixer: controls first, then the platter, so the two
-     decks mirror around the stacked waveforms. Match deck A's platter so
-     the mirrored pair stays balanced in the desktop column. */
-  .dj-disc-col {
-    grid-row: 5;
-    flex-direction: column-reverse;
-    margin-top: 0.75rem;
-    width: min(88vw, 30rem);
+  .cd-section:has(.dj) .cd-track {
+    grid-area: titlea;
+    width: 100%;
+    max-width: min(100%, 30rem);
   }
 
   .dj-disc {
-    width: min(100%, 30rem);
+    grid-area: deckb;
+    width: min(30rem, 100%);
+    max-width: 100%;
   }
 
   .dj-deck-ctl {
+    grid-area: ctrlb;
     margin-top: 0;
-    margin-bottom: -0.25rem;
+    margin-bottom: 0;
+  }
+
+  .cd-section:has(.dj) .dj-track {
+    grid-area: titleb;
+    width: 100%;
+    max-width: min(100%, 30rem);
   }
 
   .mixer-dialog {
-    grid-row: 6;
+    grid-area: mixer;
     /* Wide screens show the mixer inline. Render it before its show() (which
        waits for the lazy dj module) so the page below doesn't jump when it
        opens. */
@@ -3612,18 +3677,20 @@ button:focus:not(:focus-visible),
     position: static;
     inset: auto;
     translate: none;
-    width: min(100%, 26rem);
+    width: 100%;
+    max-width: 26rem;
     max-height: none;
-    margin: 1.25rem 0 0.5rem;
+    margin: 0;
     border: 1px solid #232323;
     border-radius: 1rem;
     box-shadow: none;
     animation: none;
+    justify-self: stretch;
   }
 
   .dj-tools {
-    grid-row: 7;
-    margin-top: 0.75rem;
+    grid-area: tools;
+    margin-top: 0.25rem;
   }
 
   .dj-xfade-main {
@@ -3646,6 +3713,13 @@ button:focus:not(:focus-visible),
 
   .mixer-dialog[open] {
     transition: none;
+  }
+
+  .mixer-tools {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+    max-width: 100%;
   }
 }
 
