@@ -3014,7 +3014,10 @@ button:focus:not(:focus-visible),
 }
 
 .dj-key-shift .dj-knob-val {
+  min-width: 5ch;
   color: #9a9a9a;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .dj-key-dial.is-on + .dj-knob-val,

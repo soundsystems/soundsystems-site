@@ -9,6 +9,7 @@ import { splitEmphasis } from "./emphasis.ts"
 import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 import { PITCH_RANGE_DEFAULT, PITCH_RANGES, pitchPadLabel, pitchPadSemitone } from "./pitch-play.ts"
+import { KEY_SHIFT_MAX, KEY_SHIFT_MIN, keyShiftAngle } from "./key-shift.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -601,9 +602,12 @@ const filterKnob = (h: H, deck: "a" | "b") =>
 const brakeKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
 
-// Notched key shift: one detent per semitone, -11..+11, centre at 0.
-const KEY_SHIFT_TICKS = [-11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const
-const keyTickAngle = (semitones: number) => -135 + (270 * (semitones + 11)) / 22
+// Notched key shift: one detent per semitone, a full octave, centre at 0.
+const KEY_SHIFT_TICKS = Array.from(
+  { length: KEY_SHIFT_MAX - KEY_SHIFT_MIN + 1 },
+  (_, i) => KEY_SHIFT_MIN + i
+)
+const keyTickAngle = (semitones: number) => keyShiftAngle(semitones)
 const KeyDial = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "dj-knob-wrap dj-key-shift" }).children(
     h.div
@@ -613,8 +617,8 @@ const KeyDial = (h: H, deck: "a" | "b") =>
         role: "slider",
         tabindex: "0",
         "aria-label": `Deck ${deck.toUpperCase()} key shift`,
-        "aria-valuemin": "-11",
-        "aria-valuemax": "11",
+        "aria-valuemin": String(KEY_SHIFT_MIN),
+        "aria-valuemax": String(KEY_SHIFT_MAX),
         "aria-valuenow": "0",
         "aria-valuetext": "0 semitones",
         "aria-orientation": "vertical",

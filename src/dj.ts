@@ -575,6 +575,8 @@ const setKeyShiftDial = (d: Deck, n: number) => {
   setKeyShift(d, n)
   sync()
 }
+// Readout and aria-valuetext go through formatKeyShift, so a full octave
+// shows as +11.1 / -11.1 and the number 12 never appears on the dial.
 const setKeyDialEl = (el: HTMLElement) => {
   const d = keyDialDeck(el)
   const v = getKeyShift(d)

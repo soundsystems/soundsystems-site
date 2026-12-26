@@ -180,8 +180,9 @@ export const setKeyLock = (d: Deck, on: boolean) => {
   syncUi()
 }
 
-// Key shift per deck, integer semitones. Resets when a new track loads
-// (Serato). Instant doubles copy the source deck. Not persisted.
+// Key shift per deck, integer semitones, a full octave (-12..+12). Resets
+// when a new track loads (Serato). Instant doubles copy the source deck.
+// Not persisted.
 const keyShift: Record<Deck, number> = { a: KEY_SHIFT_DEFAULT, b: KEY_SHIFT_DEFAULT }
 const pushKeyShift = () => {
   const eng = getEngine()

@@ -17,23 +17,26 @@ import {
   wsolaNeeded
 } from "../src/key-shift.ts"
 
-test("key shift clamps to -11..+11 and defaults off the octave ends", () => {
-  assert.equal(KEY_SHIFT_MIN, -11)
-  assert.equal(KEY_SHIFT_MAX, 11)
+test("key shift clamps to a full octave, -12..+12", () => {
+  assert.equal(KEY_SHIFT_MIN, -12)
+  assert.equal(KEY_SHIFT_MAX, 12)
+  assert.equal(SEMITONES_PER_OCTAVE, 12)
   assert.equal(clampKeyShift(0), 0)
   assert.equal(clampKeyShift(2.4), 2)
   assert.equal(clampKeyShift(-3.6), -4)
-  assert.equal(clampKeyShift(99), 11)
-  assert.equal(clampKeyShift(-99), -11)
+  assert.equal(clampKeyShift(99), 12)
+  assert.equal(clampKeyShift(-99), -12)
   assert.equal(clampKeyShift(Number.NaN), 0)
 })
 
-test("semitone ratio is 2 ** (n / octave)", () => {
+test("semitone ratio is 2 ** (n / octave), and the ends are a true octave", () => {
   assert.equal(keyRatio(0), 1)
   assert.ok(Math.abs(keyRatio(1) - 2 ** (1 / SEMITONES_PER_OCTAVE)) < 1e-12)
   assert.ok(Math.abs(keyRatio(-1) - 2 ** (-1 / SEMITONES_PER_OCTAVE)) < 1e-12)
-  assert.ok(Math.abs(keyRatio(11) - 2 ** (11 / SEMITONES_PER_OCTAVE)) < 1e-12)
+  assert.equal(keyRatio(12), 2)
+  assert.equal(keyRatio(-12), 0.5)
   assert.ok(Math.abs(keyRatio(2) * keyRatio(-2) - 1) < 1e-12)
+  assert.ok(Math.abs(keyRatio(12) * keyRatio(-12) - 1) < 1e-12)
 })
 
 test("WSOLA grain ratio keeps tempo independent of key shift", () => {
@@ -58,6 +61,15 @@ test("Camelot wheel moves 7 steps per semitone", () => {
   assert.equal(shiftCamelot("--", 2), null)
 })
 
+test("a full octave wraps Camelot back to the original key", () => {
+  assert.equal(shiftCamelot("8A", 12), "8A")
+  assert.equal(shiftCamelot("8A", -12), "8A")
+  assert.equal(shiftCamelot("1B", 12), "1B")
+  assert.equal(shiftCamelot("12A", -12), "12A")
+  assert.equal(heardCamelot("8A", 12, true, 1), "8A")
+  assert.equal(heardCamelot("8A", -12, true, 1.06), "8A")
+})
+
 test("heard key applies shift, then vinyl pitch when unlocked", () => {
   assert.equal(heardCamelot("8A", 1, true, 1.06), "3A")
   assert.equal(heardCamelot("8A", 0, true, 1.06), "8A")
@@ -70,9 +82,17 @@ test("dial readout and centre detent", () => {
   assert.equal(formatKeyShift(0), "0")
   assert.equal(formatKeyShift(2), "+2")
   assert.equal(formatKeyShift(-3), "\u22123")
+  assert.equal(formatKeyShift(11), "+11")
+  assert.equal(formatKeyShift(-11), "\u221211")
+  assert.equal(formatKeyShift(12), "+11.1")
+  assert.equal(formatKeyShift(-12), "\u221211.1")
+  for (let n = KEY_SHIFT_MIN; n <= KEY_SHIFT_MAX; n++) {
+    assert.equal(formatKeyShift(n).includes("12"), false)
+  }
   assert.equal(keyShiftAngle(0), 0)
-  assert.equal(keyShiftAngle(-11), -135)
-  assert.equal(keyShiftAngle(11), 135)
+  assert.equal(keyShiftAngle(-12), -135)
+  assert.equal(keyShiftAngle(12), 135)
+  assert.equal(KEY_SHIFT_MAX - KEY_SHIFT_MIN + 1, 25)
 })
 
 const workletSource = () => {
@@ -165,4 +185,40 @@ test("loading a new buffer resets key shift; instant doubles copy it", () => {
   const sine = new Float32Array(48000)
   send({ load: sine, sr: 48000, voice: 0 })
   assert.equal(deck.v[0].ks, 0)
+})
+
+test("worklet accepts a full octave of key shift and clamps past it", () => {
+  const { send, deck } = makeDeck()
+  send({ keyShift: 12 })
+  assert.equal(deck.v[0].ks, 12)
+  send({ keyShift: -12 })
+  assert.equal(deck.v[0].ks, -12)
+  send({ keyShift: 99 })
+  assert.equal(deck.v[0].ks, 12)
+  send({ keyShift: -99 })
+  assert.equal(deck.v[0].ks, -12)
+})
+
+test("octave up doubles pitch at 1x with key lock on, playhead stays at tempo", () => {
+  const { sr, send, render, deck } = makeDeck()
+  send({ keyLock: true })
+  send({ keyShift: 12 })
+  render(80, 1)
+  const hz = pitchHz(render(40, 1), sr)
+  const want = 440 * keyRatio(12)
+  assert.ok(Math.abs(hz - want) < 45, `octave-up pitch ${hz}, want ~${want}`)
+  const pos = deck.v[0].pos / sr
+  assert.ok(pos > 0.55 && pos < 0.75, `playhead ${pos}s after ~0.64s at 1x`)
+})
+
+test("octave down halves pitch at 1x with key lock on, playhead stays at tempo", () => {
+  const { sr, send, render, deck } = makeDeck()
+  send({ keyLock: true })
+  send({ keyShift: -12 })
+  render(80, 1)
+  const hz = pitchHz(render(40, 1), sr)
+  const want = 440 * keyRatio(-12)
+  assert.ok(Math.abs(hz - want) < 35, `octave-down pitch ${hz}, want ~${want}`)
+  const pos = deck.v[0].pos / sr
+  assert.ok(pos > 0.55 && pos < 0.75, `playhead ${pos}s`)
 })

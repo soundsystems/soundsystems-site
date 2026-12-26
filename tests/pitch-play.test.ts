@@ -41,14 +41,14 @@ test("range switching walks down, mid, up and wraps", () => {
   assert.equal(nextPitchRange("up"), "down")
 })
 
-test("pad semitones stay inside -11..+11 and never land on an octave", () => {
+test("pad semitones stay inside the key-shift dial and never land on an octave", () => {
   for (const range of PITCH_RANGES) {
     for (let pad = 0; pad < PITCH_PAD_COUNT; pad++) {
       const n = pitchPadSemitone(range, pad)
       assert.equal(n, PITCH_PADS[range][pad])
       assert.ok(pitchShiftInRange(n), `${range} pad ${pad} = ${n}`)
       assert.ok(n >= KEY_SHIFT_MIN && n <= KEY_SHIFT_MAX)
-      assert.notEqual(Math.abs(n), KEY_SHIFT_MAX + 1)
+      assert.notEqual(Math.abs(n), KEY_SHIFT_MAX)
     }
   }
   assert.equal(pitchPadSemitone("mid", 3), 0)

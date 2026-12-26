@@ -17,6 +17,7 @@
 
 export { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
+import { clampKeyShift } from "./key-shift.ts"
 
 // One processor type. A node plays one or two voices, each with its own
 // buffer, playhead, signed slewed rate and stereo output. The track node uses
@@ -52,7 +53,7 @@ class Deck extends AudioWorkletProcessor {
         go: 0,
         // key lock: wanted (kl), blend into the stretched signal (kw), two
         // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
-        // key shift: integer semitones (ks), -11..+11, 0 = off
+        // key shift: integer semitones (ks), -12..+12, 0 = off
         kl: false, ks: 0, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
         // slice pads: queued slice (sq, -1 none), seconds per beat (sb), domain beats (sd),
         // last slice cell seen (sc), playing a slice (sa) with the timeline head (sh)
@@ -128,7 +129,7 @@ class Deck extends AudioWorkletProcessor {
         if (one) one.kl = !!d.keyLock
       } else if (d.keyShift !== undefined) {
         if (one) {
-          const next = Math.max(-11, Math.min(11, d.keyShift | 0))
+          const next = Math.max(-12, Math.min(12, d.keyShift | 0))
           if (next !== one.ks) {
             one.ks = next
             one.gon = false
@@ -949,7 +950,7 @@ export type Engine = {
   }): void
   /** Key lock (master tempo) per deck: tempo changes keep the track's pitch. */
   setKeyLock(deck: DeckId, on: boolean): void
-  /** Per-deck key shift in semitones, -11..+11. Tempo stays on the beat grid. */
+  /** Per-deck key shift in semitones, -12..+12. Tempo stays on the beat grid. */
   setKeyShift(deck: DeckId, semitones: number): void
   /** Roll pad: hold a loop of `seconds` (track time) that starts on the beat
    * grid; the deck rejoins the running timeline (slip) on release. Call again
@@ -1561,7 +1562,7 @@ export const createEngine = async (
       track.port.postMessage({ keyLock: on, voice: deck === "b" ? 1 : 0 })
     },
     setKeyShift(deck, semitones) {
-      const n = Math.max(-11, Math.min(11, Math.round(semitones) || 0))
+      const n = clampKeyShift(semitones)
       track.port.postMessage({ keyShift: n, voice: deck === "b" ? 1 : 0 })
     },
     roll(deck, on, seconds) {
