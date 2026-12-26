@@ -16,7 +16,7 @@ import { censorBeatSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
-import { prevRestartsTrack } from "./prev-step.ts"
+import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -1108,14 +1108,16 @@ export const playDeck = (d: Deck) => {
 
 const onPlay = () => playDeck(active)
 
+const prevTaps = createPrevTapMemory()
+
 const onStep = (d: Deck, dir: 1 | -1) => {
   const st = decks[d]
   if (st.loading || !st.track) return
   active = d
   gesture()
-  // |< past the start window: seek this deck to 0:00 and keep play/pause.
-  // Near the start, fall through and load the previous track.
-  if (dir === -1 && prevRestartsTrack(deckInfo(d).position)) {
+  // |< : first tap seeks this deck to 0:00 and keeps play/pause.
+  // A second tap on the same deck inside the double-tap window loads previous.
+  if (dir === -1 && prevTap(prevTaps, d, performance.now()) === "restart") {
     seekPlayhead(d, 0)
     cuePoint[d] = 0
     applyTransport()
