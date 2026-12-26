@@ -12,12 +12,26 @@ const DEC = 4 // coarse pass decimation
 
 export type StemProbe = { at: number[]; win: Int16Array[] }
 
+const monoAt = (l: Int16Array, r: Int16Array | null | undefined, i: number) => {
+  const a = l[i] ?? 0
+  if (!r) return a
+  return (a + (r[i] ?? 0)) >> 1
+}
+
 /** Copy a few windows of the track (call before its samples are handed off). */
-export const takeProbe = (pcm: Int16Array, sr: number): StemProbe | null => {
+export const takeProbe = (pcm: Int16Array, sr: number, pcmR: Int16Array | null = null): StemProbe | null => {
   const w = Math.round(WIN * sr)
   if (pcm.length < w * 4) return null
   const at = AT.map((f) => Math.round(f * pcm.length))
-  return { at, win: at.map((a) => pcm.slice(a, a + w)) }
+  if (!pcmR) return { at, win: at.map((a) => pcm.slice(a, a + w)) }
+  return {
+    at,
+    win: at.map((a) => {
+      const win = new Int16Array(w)
+      for (let i = 0; i < w; i++) win[i] = monoAt(pcm, pcmR, a + i)
+      return win
+    })
+  }
 }
 
 // Best lag of y against x (x[i] ~ y[i + r + lag], y covering lags -r..r),
@@ -51,11 +65,13 @@ export const stemLag = async (
   v: Int16Array,
   d: Int16Array,
   sr: number,
-  yieldMain: () => Promise<void> = yieldNow
+  yieldMain: () => Promise<void> = yieldNow,
+  vR: Int16Array | null = null,
+  dR: Int16Array | null = null
 ) => {
   if (!p) return 0
-  const n = Math.min(v.length, d.length)
-  const s = (i: number) => (i < 0 || i >= n ? 0 : v[i]! + d[i]!)
+  const n = Math.min(v.length, d.length, vR?.length ?? v.length, dR?.length ?? d.length)
+  const s = (i: number) => (i < 0 || i >= n ? 0 : monoAt(v, vR, i) + monoAt(d, dR, i))
   const r = Math.ceil((MAX * sr) / DEC)
   const lags: number[] = []
   for (let k = 0; k < p.at.length; k++) {
