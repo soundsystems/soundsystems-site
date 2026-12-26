@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { mapXyToFx, XY_BEATS, XY_FX, xyWet } from "../src/xy-pad.ts"
+import { mapXyToFx, ROLL_XY_BEATS, TRANS_XY_BEATS, XY_BEATS, XY_FX, xyWet } from "../src/xy-pad.ts"
 
 test("every selector FX maps Y to wet and keeps wet in range", () => {
   for (const type of XY_FX) {
@@ -29,13 +29,43 @@ test("flanger X slows the LFO and Y deepens the sweep", () => {
   assert.ok(mapXyToFx("flanger", 0, 0.1).depth < mapXyToFx("flanger", 0, 0.9).depth)
 })
 
-test("trans and roll X step through beat sizes", () => {
-  for (const type of ["trans", "roll"] as const) {
-    assert.equal(mapXyToFx(type, -1, 1).beats, XY_BEATS[0])
-    assert.equal(mapXyToFx(type, 1, 1).beats, XY_BEATS[XY_BEATS.length - 1])
-    assert.ok(mapXyToFx(type, -1, 1).beats < mapXyToFx(type, 1, 1).beats)
-    assert.ok(mapXyToFx(type, 0, 0.2).wet < mapXyToFx(type, 0, 0.8).wet)
-  }
+test("trans X steps through DJ chop rates from 1/16 to 2 beats", () => {
+  assert.deepEqual([...TRANS_XY_BEATS], [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2])
+  assert.equal(mapXyToFx("trans", -1, 1).beats, TRANS_XY_BEATS[0])
+  assert.equal(mapXyToFx("trans", 1, 1).beats, TRANS_XY_BEATS[TRANS_XY_BEATS.length - 1])
+  assert.ok(mapXyToFx("trans", -1, 1).beats < mapXyToFx("trans", 1, 1).beats)
+  const seen = new Set<number>()
+  for (let i = 0; i <= 20; i++) seen.add(mapXyToFx("trans", -1 + i / 10, 0.7).beats)
+  assert.deepEqual([...seen].sort((a, b) => a - b), [...TRANS_XY_BEATS])
+  assert.ok(!seen.has(1 / 32))
+  assert.ok(!seen.has(4) && !seen.has(8) && !seen.has(16) && !seen.has(32))
+})
+
+test("trans Y sets gate depth across the full vertical range", () => {
+  assert.equal(mapXyToFx("trans", 0, 0).depth, 0)
+  assert.equal(mapXyToFx("trans", 0, 1).depth, 1)
+  assert.ok(mapXyToFx("trans", 0, 0.2).depth < mapXyToFx("trans", 0, 0.8).depth)
+  assert.equal(mapXyToFx("trans", -0.4, 0.35).depth, 0.35)
+  assert.equal(mapXyToFx("trans", 0.6, 0.35).beats, mapXyToFx("trans", 0.6, 0.9).beats)
+})
+
+test("roll X steps through playable DJ roll sizes from 1/8 to 4 beats", () => {
+  assert.deepEqual([...ROLL_XY_BEATS], [1 / 8, 1 / 4, 1 / 2, 1, 2, 4])
+  assert.equal(mapXyToFx("roll", -1, 1).beats, ROLL_XY_BEATS[0])
+  assert.equal(mapXyToFx("roll", 1, 1).beats, ROLL_XY_BEATS[ROLL_XY_BEATS.length - 1])
+  assert.ok(mapXyToFx("roll", -1, 1).beats < mapXyToFx("roll", 1, 1).beats)
+  const seen = new Set<number>()
+  for (let i = 0; i <= 20; i++) seen.add(mapXyToFx("roll", -1 + i / 10, 0.15).beats)
+  assert.deepEqual([...seen].sort((a, b) => a - b), [...ROLL_XY_BEATS])
+  assert.ok(!seen.has(1 / 32) && !seen.has(1 / 16))
+  assert.ok(!seen.has(8) && !seen.has(16) && !seen.has(32))
+})
+
+test("roll Y still maps wet, and X alone changes roll size", () => {
+  assert.ok(mapXyToFx("roll", 0, 0.2).wet < mapXyToFx("roll", 0, 0.8).wet)
+  assert.equal(mapXyToFx("roll", -1, 0).beats, ROLL_XY_BEATS[0])
+  assert.equal(mapXyToFx("roll", 1, 0).beats, ROLL_XY_BEATS[ROLL_XY_BEATS.length - 1])
+  assert.equal(mapXyToFx("roll", 0.4, 0.1).beats, mapXyToFx("roll", 0.4, 0.9).beats)
 })
 
 test("filter X sweeps low-pass to high-pass and Y sets wet", () => {
@@ -61,5 +91,6 @@ test("switching FX keeps the pad point and changes the driven params", () => {
   assert.equal(mapXyToFx("filter", x, y).pos, x)
   assert.equal(mapXyToFx("reverb", x, y).pos, 0)
   assert.equal(mapXyToFx("trans", x, y).depth, y)
-  assert.equal(mapXyToFx("roll", x, y).beats, mapXyToFx("trans", x, y).beats)
+  assert.equal(mapXyToFx("reverb", x, y).beats, XY_BEATS[Math.round(((x + 1) / 2) * (XY_BEATS.length - 1))])
+  assert.notEqual(mapXyToFx("roll", x, y).beats, mapXyToFx("trans", x, y).beats)
 })

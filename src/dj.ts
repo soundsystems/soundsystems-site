@@ -259,9 +259,12 @@ const applyFx = () => {
   e.setMasterFilter(0, 0.5)
   const pad = padMap()
   const beats = pad && (fxType === "trans" || fxType === "roll") ? pad.beats : BEATS[fxBeat].v
+  // Roll engages from any pad touch. Y still reads as wet, but a drag along
+  // the bottom edge must not drop the loop and jump the pitched playhead.
+  const padWet = pad ? (fxType === "roll" ? 1 : pad.wet) : fxWet / 100
   e.setFx({
     type: fxType,
-    wet: fxOn ? (pad ? pad.wet : fxWet / 100) : 0,
+    wet: fxOn ? padWet : 0,
     seconds: pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds()),
     depth: pad ? pad.depth : fxDepth,
     // trans and roll run in each deck, on that deck's own beat grid (track time)
@@ -1820,7 +1823,7 @@ export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?
 
 export const fxState = () => {
   const pad = padMap()
-  const mix = fxOn ? (pad ? pad.wet : fxWet / 100) : 0
+  const mix = fxOn ? (pad ? (fxType === "roll" ? 1 : pad.wet) : fxWet / 100) : 0
   const seconds = pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds())
   return {
     type: mix > 0 && fxOn ? fxType : 'off',

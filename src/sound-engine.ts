@@ -42,7 +42,7 @@ class Deck extends AudioWorkletProcessor {
         pos: 0, r: 0, ended: false, waveformHold: false, waveformResume: null, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
-        rolling: false, ls: 0, slip: 0, tp: 0, tn: 0,
+        rolling: false, ls: 0, slip: 0, tp: 0, tn: 0, lo: 0,
         // roll pads: hold-to-roll (pr), loop length in track seconds (pl), re-snap the loop start (rs)
         pr: false, pl: 0.25, rs: false,
         // counted bar loop: on (bl), start (bls), length (bll), wraps left (bln)
@@ -398,6 +398,9 @@ class Deck extends AudioWorkletProcessor {
       v.tp = v.pos
       v.tn = fade
       v.pos = Math.max(0, Math.min(len - 1, v.slip))
+      // Playhead jumps back to the slip head: restart key-lock grains there.
+      v.gon = false
+      v.ka = 0
     }
     if (v.rs) {
       // pad pressed or its size changed while rolling: keep the loop on the grid
@@ -435,10 +438,14 @@ class Deck extends AudioWorkletProcessor {
           v.tp = p
           v.tn = fade
           p = v.ls + ((p - le) % ll)
+          v.gon = false
+          v.ka = 0
         } else if (p < v.ls) {
           v.tp = p
           v.tn = fade
           p = le - ((v.ls - p) % ll)
+          v.gon = false
+          v.ka = 0
         }
       } else if (v.bl) {
         const le = v.bls + v.bll
@@ -508,10 +515,11 @@ class Deck extends AudioWorkletProcessor {
       } else if (!v.rolling) {
         v.bg = v.sa ? v.sh : p
       }
-      // Key lock while the deck cruises off its own speed; scratches, brakes,
-      // rolls and slices keep the plain needle sound (blended, no clicks).
+      // Key lock while the deck cruises off its own speed. Rolls keep key
+      // lock so a pitched deck does not jump to needle pitch; scratches,
+      // brakes and slices still use the plain needle (blended, no clicks).
       // Back at 1x it lets go only once its grains sit on the playhead.
-      const klOk = v.kl && !v.loop && !v.rolling && !v.bl && !v.sa && r > 0.45 && r < 2
+      const klOk = v.kl && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
       const kwant = klOk && (Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
@@ -523,12 +531,6 @@ class Deck extends AudioWorkletProcessor {
         s = s * (1 - w2) + this.cubic(v, Math.max(0, Math.min(len - 1, v.sp))) * w2
         v.sn--
       }
-      if (v.tn > 0) {
-        v.tp += adv
-        const w = v.tn / fade
-        s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
-        v.tn--
-      }
       if (kwant === 0 && v.kw < 1e-3) {
         v.kw = 0
         v.gon = false
@@ -537,6 +539,18 @@ class Deck extends AudioWorkletProcessor {
         s = this.klNext(v, p, r, step)
       } else {
         s += (this.klNext(v, p, r, step) - s) * v.kw
+      }
+      // Declick after key lock so a wrap or release cannot overwrite the fade.
+      // While key lock is up, fade from the last sample: cubic of the old
+      // playhead would be at needle pitch and chirp for a few milliseconds.
+      if (v.tn > 0) {
+        const w = v.tn / fade
+        if (v.kw >= 0.5) s = v.lo * w + s * (1 - w)
+        else {
+          v.tp += adv
+          s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
+        }
+        v.tn--
       }
       // Trans: on for the first half of every step, phase-locked to the
       // playhead (on the beat grid, from the first downbeat).
@@ -549,6 +563,7 @@ class Deck extends AudioWorkletProcessor {
       s *= v.gg
       const a = Math.abs(r) * 8
       s *= a < 1 ? a : 1
+      v.lo = s
       L[i] = s
       if (R !== L) R[i] = s
     }
