@@ -376,6 +376,30 @@ const resetPad = () => {
   kick()
 }
 
+/** Knob override: unlock, stop driving FX, and ease the point / trail home. */
+export const yieldXyPad = () => {
+  if (!installed) return
+  const active = latched || dragging || padTouched
+  latched = false
+  dragging = false
+  padTouched = false
+  syncLatch()
+  const still = reduced?.matches ?? false
+  if (still) {
+    snapX = 0
+    snapY = 0.5
+    padGlow.fill(0)
+    applyPad(0, 0.5)
+  } else {
+    if (active || Math.abs(padX) > DEAD || Math.abs(padY - 0.5) > 0.01) {
+      snapX = padX
+      snapY = padY
+    }
+    applyPad(padX, padY)
+  }
+  kick()
+}
+
 const pointOf = (c: HTMLCanvasElement, e: PointerEvent) => {
   const r = c.getBoundingClientRect()
   const x = r.width ? ((e.clientX - r.left) / r.width) * 2 - 1 : 0

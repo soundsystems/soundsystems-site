@@ -72,8 +72,8 @@ import {
   type HotCueBank,
   type PitchRange
 } from "./pitch-play.ts"
-import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
-import { mapXyToFx, xyPadLiveWet } from "./xy-pad.ts"
+import { holdPhosphor, installPhosphor, setXyPadHandler, yieldXyPad } from "./phosphor.ts"
+import { mapXyToFx, nearestBeatIndex, xyPadLiveWet } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
 import {
   SLICE_DOMAIN_DEFAULT,
@@ -141,6 +141,8 @@ let fxWet = 0 // percent (depth for trans and roll)
 let fxBeat = 5 // index into BEATS (1 beat)
 let fxPos = 0 // filter FX position, -100 (low-pass side) .. 100 (high-pass side), 0 = band-pass
 let fxOn = true // master FX switch (keeps the dry/wet and type while off)
+let fxSecOverride: number | null = null
+let fxDepth = 0.5
 /** Live XY pad override. Null when the pad is idle, so the knobs own the FX. */
 let padHold: { x: number; y: number } | null = null
 const PAD_BPM = 110
@@ -167,7 +169,10 @@ let sliceDomain: SliceDomainBeats = SLICE_DOMAIN_DEFAULT
 /** Seconds per beat in track time (the pitch fader moves the clock, not the grid).
  * Beats count from the track's first downbeat (gridOffset). */
 const beatSeconds = (d: Deck) => 60 / (currentBpm(d) || 120)
-const fxLive = () => fxOn && fxWet > 0
+const fxLive = () => {
+  if (padHold) return mapXyToFx(fxType, padHold.x, padHold.y).wet > 0
+  return fxOn && fxWet > 0
+}
 
 const syncModes = () => {
   document.querySelectorAll<HTMLElement>(".mixer-fx").forEach((fx) => {
@@ -388,6 +393,50 @@ export type FxDeck = "a" | "b" | "both"
 let fxDeck: FxDeck = "both"
 const padMap = () => (padHold ? mapXyToFx(fxType, padHold.x, padHold.y) : null)
 const padBeatSeconds = (d: Deck, beats: number) => (beats * 60) / (currentBpm(d) || PAD_BPM)
+const BEAT_STEPS = BEATS.map((b) => b.v)
+const beatIndexFromPad = (pad: NonNullable<ReturnType<typeof padMap>>) => {
+  if (fxType === "trans" || fxType === "roll") return nearestBeatIndex(pad.beats, BEAT_STEPS)
+  if (fxType === "reverb" || fxType === "flanger") {
+    let d: Deck = xf > 0.5 ? "b" : "a"
+    if (!isPlaying(d) && isPlaying(d === "a" ? "b" : "a")) d = d === "a" ? "b" : "a"
+    const bpm = (currentBpm(d) || 120) * deckCruise(d)
+    return nearestBeatIndex((pad.seconds * bpm) / 60, BEAT_STEPS)
+  }
+  return fxBeat
+}
+const liveWetPct = () => {
+  const pad = padMap()
+  return pad ? Math.round(pad.wet * 100) : fxWet
+}
+const liveBeatIx = () => {
+  const pad = padMap()
+  return pad ? beatIndexFromPad(pad) : fxBeat
+}
+const livePos = () => {
+  const pad = padMap()
+  if (!(pad && fxType === "filter")) return fxPos
+  const pct = Math.round(pad.pos * 100)
+  return Math.abs(pct) < 4 ? 0 : pct
+}
+/** Copy the heard pad values onto the knobs, then let the pad animate off. */
+const takeFxFromPad = (changed: "wet" | "beat" | "pos") => {
+  const pad = padMap()
+  if (!pad) return
+  fxWet = Math.round(pad.wet * 100)
+  fxDepth = pad.depth
+  if (fxType === "filter") {
+    const pct = Math.round(pad.pos * 100)
+    fxPos = Math.abs(pct) < 4 ? 0 : pct
+  } else if (fxType === "trans" || fxType === "roll") {
+    fxBeat = nearestBeatIndex(pad.beats, BEAT_STEPS)
+    fxSecOverride = null
+  } else {
+    fxBeat = beatIndexFromPad(pad)
+    fxSecOverride = changed === "beat" ? null : pad.seconds
+  }
+  padHold = null
+  yieldXyPad()
+}
 const applyFx = () => {
   const e = getEngine()
   if (!e) return
@@ -431,6 +480,7 @@ export const setXyPad = (x: number, y: number, active: boolean) => {
       delete el.dataset.seconds
     }
   })
+  sync()
 }
 export const getFxDeck = () => fxDeck
 const nextFxDeck = (d: FxDeck): FxDeck => (d === "both" ? "a" : d === "a" ? "b" : "both")
@@ -494,42 +544,49 @@ const brakeText = (d: Deck) => {
 const KNOBS: Record<string, Knob> = {
   wet: {
     min: 0, max: 100, def: 0, perPx: 1 / 1.5, step: 1, big: 10,
-    get: () => fxWet,
+    get: () => liveWetPct(),
     set: (v) => {
       fxWet = Math.round(v)
       applyFx()
     },
-    show: () => `${fxWet}%`,
-    say: () => (fxWet === 0 ? "0%, off" : `${fxWet}% ${fxType}${fxOn ? "" : ", fx switched off"}`)
+    show: () => `${liveWetPct()}%`,
+    say: () => {
+      const wet = liveWetPct()
+      return wet === 0 ? "0%, off" : `${wet}% ${fxType}${fxOn || padHold ? "" : ", fx switched off"}`
+    }
   },
   beat: {
     min: 0, max: BEATS.length - 1, def: 5, perPx: 1 / 22, step: 1, big: 1,
-    get: () => fxBeat,
+    get: () => liveBeatIx(),
     set: (v) => {
       fxBeat = Math.round(v)
       fxSecOverride = null
       applyFx()
     },
-    show: () => (fxType === "filter" && fxBeat === 0 ? "still" : BEATS[fxBeat].label),
-    say: () =>
-      fxType === "filter" && fxBeat === 0
+    show: () => (fxType === "filter" && liveBeatIx() === 0 ? "still" : BEATS[liveBeatIx()]!.label),
+    say: () => {
+      const ix = liveBeatIx()
+      return fxType === "filter" && ix === 0
         ? "filter cutoff stays still"
-        : `${BEATS[fxBeat].label} ${BEATS[fxBeat].v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(fxSeconds()))}`
+        : `${BEATS[ix]!.label} ${BEATS[ix]!.v > 1 ? "beats" : "beat"}, ${fmtFxSeconds(effectiveFxSeconds(fxSeconds()))}`
+    }
   },
   pos: {
     min: -100, max: 100, def: 0, perPx: 200 / 150, step: 1, big: 10, dead: true,
-    get: () => fxPos,
+    get: () => livePos(),
     set: (v) => {
       fxPos = Math.round(snap0(v))
       applyFx()
     },
-    show: () => (fxPos === 0 ? "bp" : bipolar(fxPos)),
-    say: () =>
-      fxPos === 0
+    show: () => (livePos() === 0 ? "bp" : bipolar(livePos())),
+    say: () => {
+      const pos = livePos()
+      return pos === 0
         ? "band-pass, narrowest"
-        : fxPos < 0
-          ? `low-pass opening, ${Math.abs(fxPos)}%`
-          : `high-pass opening, ${fxPos}%`
+        : pos < 0
+          ? `low-pass opening, ${Math.abs(pos)}%`
+          : `high-pass opening, ${pos}%`
+    }
   }
 }
 for (const d of ["a", "b"] as const) {
@@ -564,8 +621,10 @@ const knobOf = (el: Element | null) => {
   return id ? { id, k: KNOBS[id] } : null
 }
 const knobSet = (el: HTMLElement, v: number) => {
-  const k = knobOf(el)?.k
-  if (!k) return
+  const found = knobOf(el)
+  if (!found) return
+  const { id, k } = found
+  if (id === "wet" || id === "beat" || id === "pos") takeFxFromPad(id)
   k.set(Math.max(k.min, Math.min(k.max, v)))
   sync()
 }
@@ -2119,9 +2178,6 @@ export const loopBars = (d: Deck, bars: number, times: number, on = true) => {
   if (on) deckMoved({ kind: "loop", deck: d, beats: 0 })
   return { ok: true as const, bars, times, on }
 }
-
-let fxSecOverride: number | null = null
-let fxDepth = 0.5
 
 /** Master reverb / flanger for agents. mix 0..1, seconds = flanger LFO period or reverb decay. */
 export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?: number; amount?: number; deck?: FxDeck }) => {
