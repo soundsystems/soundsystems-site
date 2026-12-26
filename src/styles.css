@@ -1813,6 +1813,12 @@ html {
   gap: 0.25rem;
 }
 
+/* Stacked layouts: the aim chip is the only on-page deck letter, so show A/B.
+   dj.ts still writes lowercase a/b; this only changes the painted glyph. */
+.dj-aim {
+  text-transform: uppercase;
+}
+
 .dj-tool {
   display: inline-grid;
   place-items: center;
@@ -3724,6 +3730,12 @@ button:focus:not(:focus-visible),
   .dj-tools {
     grid-area: tools;
     margin-top: 0.25rem;
+  }
+
+  /* Wide booth already shows both decks. Last-touched targeting still aims
+     skip and 33/66, so the aim chip can leave the centred tools row. */
+  .cd-section:has(.dj) .dj-aim {
+    display: none;
   }
 
   .dj-xfade-main {
