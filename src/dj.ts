@@ -45,6 +45,7 @@ import {
   type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import { holdPhosphor, installPhosphor } from "./phosphor.ts"
 import { holdScope, installScope } from "./scope.ts"
 
 // Stacked waveforms live with the tempo readout. On phones they take no space
@@ -864,7 +865,10 @@ const tLand = (t: Trav, el: HTMLElement) => {
   el.style.cssText = ""
   t.phEl?.remove()
   t.phEl = null
-  if (t === tpT) holdScope(false)
+  if (t === tpT) {
+    holdScope(false)
+    holdPhosphor(false)
+  }
 }
 
 const tStopFollow = (t: Trav) => {
@@ -951,6 +955,7 @@ const tToSheet = (t: Trav, dlg: HTMLDialogElement) => {
   if (t === tpT) {
     el.classList.add("is-tp-dock") // bigger scopes, "bpm" under the lines
     holdScope(true) // the scope loop keeps drawing while it is in the sheet
+    holdPhosphor(true)
   }
   const slot = slotRest(t, dlg)
   if (!slot) return
@@ -1237,6 +1242,7 @@ export const installDj = () => {
   if (installed) return
   installed = true
   installScope()
+  installPhosphor()
   document.addEventListener("selectstart", blockControlSelection)
   document.addEventListener("contextmenu", blockControlSelection)
   void import("./waveform.ts").then((m) => {

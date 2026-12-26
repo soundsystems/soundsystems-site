@@ -1,12 +1,18 @@
 # Changelog
 
 ## Unreleased
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:18:06+00:00" -->
+
+## 0.15.75 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 
 ### wordmark
 
 - while music plays, the **sound systems** wordmark grows much larger, then settles back when playback stops. reduce motion keeps it still.
 - dragging or tapping the wordmark no longer highlights the letters.
+
+### player and mixer
+
+- each mixer channel has a slim peak meter, and two beat ticks meet when the decks lock. the mixer’s middle pad filters the master mix.
 
 ## 0.15.74 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->

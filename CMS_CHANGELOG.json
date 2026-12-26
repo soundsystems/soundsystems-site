@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "channel-meters-and-filter-pad",
+      "date": "2026-12-26",
+      "version": "0.15.75",
+      "kind": "release",
+      "title": "Channel meters and mixer filter pad",
+      "summary": "Each mixer channel now has a peak meter, and the tempo readout shows beat phase. The mixer has a master filter pad. The wordmark also grows while music plays. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "deck-icon-morphs",
       "date": "2026-12-26",
       "version": "0.15.74",
