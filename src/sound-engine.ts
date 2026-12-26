@@ -1063,6 +1063,9 @@ export type Engine = {
   slice(deck: DeckId, index: number, beatSeconds: number, domainBeats?: number): void
   /** Channel up-fader (volume before the crossfader), 0..1. */
   setVolume(deck: DeckId, v: number): void
+  /** Silence or restore a deck at the channel gain without moving its fader.
+   * fadeS is the linear ramp length; 0.066 s is the mixer chip mute. */
+  setMute(deck: DeckId, on: boolean, fadeS?: number): void
   /** Channel filter knob -1 (low-pass sweep) .. 0 (off) .. 1 (high-pass sweep). */
   setChannelFilter(deck: DeckId, k: number): void
   /** While the page is hidden (no animation frames), hold or ramp the deck
@@ -1185,7 +1188,19 @@ export const createEngine = async (
   masterScope.smoothingTimeConstant = 0
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
-  const level = (d: DeckId) => volume[d] ** 2
+  const muted = { a: false, b: false }
+  const CHIP_MUTE_FADE_S = 0.066
+  const level = (d: DeckId) => (muted[d] ? 0 : volume[d] ** 2)
+  const rampChannel = (deck: DeckId, fadeS: number) => {
+    const g = strips[deck].vol.gain
+    const t = ctx.currentTime
+    const cur = g.value
+    g.cancelScheduledValues(t)
+    g.setValueAtTime(cur, t)
+    const dest = level(deck)
+    if (fadeS <= 0) g.setValueAtTime(dest, t)
+    else g.linearRampToValueAtTime(dest, t + fadeS)
+  }
 
   const noiseGain = ctx.createGain()
   noiseGain.gain.value = 0
@@ -1658,7 +1673,12 @@ export const createEngine = async (
     masterFilter: () => ({ x: mfX, y: mfY }),
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
+      if (muted[deck]) return
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
+    },
+    setMute(deck, on, fadeS = CHIP_MUTE_FADE_S) {
+      muted[deck] = !!on
+      rampChannel(deck, Math.max(0, fadeS))
     },
     setKeyLock(deck, on) {
       track.port.postMessage({ keyLock: on, voice: deck === "b" ? 1 : 0 })

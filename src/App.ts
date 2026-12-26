@@ -674,7 +674,20 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
         "aria-label": `Select deck ${deck.toUpperCase()}`,
         title: `select ${deck}`
       })
-      .children(deck),
+      .children(
+        h.span.class("dj-chip-id").attr("aria-hidden", "true").children(deck),
+        h.svg
+          .attrs({ viewBox: "0 0 24 24", class: "dj-chip-mute", "aria-hidden": "true" })
+          .children(
+            h.path.attrs({
+              d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
+              fill: "none",
+              stroke: "currentColor",
+              "stroke-width": "1.7",
+              "stroke-linecap": "round"
+            })
+          )
+      ),
     h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" }),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
