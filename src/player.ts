@@ -15,6 +15,7 @@ import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snap
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
+import { prevRestartsTrack } from "./prev-step.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -1073,6 +1074,15 @@ const onStep = (d: Deck, dir: 1 | -1) => {
   if (st.loading || !st.track) return
   active = d
   gesture()
+  // |< past the start window: seek this deck to 0:00 and keep play/pause.
+  // Near the start, fall through and load the previous track.
+  if (dir === -1 && prevRestartsTrack(deckInfo(d).position)) {
+    seekPlayhead(d, 0)
+    cuePoint[d] = 0
+    applyTransport()
+    syncUi()
+    return
+  }
   advance(d, dir, true)
 }
 
@@ -1433,9 +1443,6 @@ const syncUi = () => {
       return
     }
     paintTrackRow(el, d, wasHidden)
-  })
-  document.querySelectorAll<HTMLButtonElement>(".cd-queue").forEach((b) => {
-    b.disabled = !has
   })
   paintCues()
   syncMini()
@@ -1959,7 +1966,7 @@ export const installPlayer = () => {
   document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
-    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-queue,.cd-track-btn,.dj-track-btn,.cd-mixer,.cd-cue,.mini-sound")
+    const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-track-btn,.dj-track-btn,.cd-mixer,.cd-cue,.mini-sound")
     if (!btn) return
     if (btn.matches(".cd-cue")) {
       // Pointer presses are handled on pointerdown. This is the keyboard
@@ -1979,7 +1986,7 @@ export const installPlayer = () => {
       }).catch(() => {})
       return
     }
-    if (btn.matches(".cd-queue,.cd-track-btn,.dj-track-btn")) {
+    if (btn.matches(".cd-track-btn,.dj-track-btn")) {
       // The playlist dialog loads on first use, like the decks.
       void import("./queue.ts").then((m) => m.openQueue(btn)).catch(() => {})
       return

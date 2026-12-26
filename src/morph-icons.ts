@@ -13,10 +13,6 @@ const MUTE: IconInput = "M16.5 9.5l5 5M21.5 9.5l-5 5"
 const UNMUTE: IconInput = "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8"
 const MINI_UNMUTE: IconInput = "M16 9.2a4.2 4.2 0 0 1 0 5.6M18.8 6.5a8 8 0 0 1 0 11"
 const CLOSE: IconInput = "M6 6l12 12M18 6L6 18"
-const PLAYLIST: IconInput = [
-  ["path", { d: "M4 6.5h11M4 11.5h11M4 16.5h6", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" }],
-  ["path", { d: "M15.5 14.2v6l5-3z", fill: "currentColor" }]
-]
 const MIXER: IconInput = [
   ["path", { d: "M6 4v16M12 4v16M18 4v16", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round" }],
   ["path", { d: "M3.8 14h4.4v3H3.8zM9.8 7h4.4v3H9.8zM15.8 11h4.4v3h-4.4z", fill: "currentColor" }]
@@ -97,7 +93,6 @@ const syncMini = () => {
   })
 }
 
-const queueOpen = () => document.documentElement.classList.contains("queue-open")
 const mixerOpen = () => document.documentElement.classList.contains("mixer-open")
 
 const syncSheet = (sel: string, open: boolean, idle: IconInput, idleKey: string, strokeWidth: number) => {
@@ -112,7 +107,6 @@ const sync = () => {
   syncPlay()
   syncSound()
   syncMini()
-  syncSheet(".cd-queue", queueOpen(), PLAYLIST, "playlist", 1.8)
   syncSheet(".cd-mixer", mixerOpen(), MIXER, "mixer", 1.6)
 }
 
