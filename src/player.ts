@@ -28,6 +28,7 @@ import { convertDecodedPlanes } from "./pcm-convert.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
 import { mediaSessionMeta } from "./media-session-meta.ts"
 import { overlapEngineAndTrackFetch } from "./deck-fetch.ts"
+import { hotkeysBlocked, PITCH_BEND, resolveHotkey, type HotkeyAction } from "./serato-hotkeys.ts"
 import { scheduleIdle } from "./idle.ts"
 import { prefetchUrl } from "./prefetch.ts"
 import type { PackedOverview } from "./wave-overview.ts"
@@ -127,6 +128,9 @@ const cueHolds: Record<Deck, number> = { a: 0, b: 0 }
 const cueLatch: Record<Deck, boolean> = { a: false, b: false }
 const cuePointers = new Map<number, Deck>()
 let cueKey: Deck | null = null
+const cueHotkeys = new Map<string, Deck>()
+const bendHotkeys = new Map<string, Deck>()
+const bend: Record<Deck, number> = { a: 0, b: 0 }
 const CUE_EPS = 0.08 // seconds: still "on the cue" after a frame of rate slew
 // True once the playlist request finished (with or without tracks).
 let playlistSettled = false
@@ -487,7 +491,7 @@ let mode300DoublePending = false
 let miniTap = false
 export const getMode300 = () => mode300
 export const getLogoBrake = () => logoBrake
-export const deckCruise = (d: Deck) => 1 + pitch[d]
+export const deckCruise = (d: Deck) => 1 + pitch[d] + bend[d]
 export const setLogoBrake = (on: boolean) => {
   if (logoBrake === on) return
   logoBrake = on
@@ -675,6 +679,21 @@ export const deckGainDb = (d: Deck) => (decks[d].loadedId ? trackGainDb(decks[d]
 export const getPitch = (d: Deck) => pitch[d]
 export const setPitch = (d: Deck, v: number) => {
   pitch[d] = Math.max(-0.7, Math.min(0.7, v))
+  applyTransport()
+}
+
+const setPitchBend = (d: Deck, dir: -1 | 0 | 1) => {
+  const next = dir * PITCH_BEND
+  if (bend[d] === next) return
+  bend[d] = next
+  applyTransport()
+}
+
+const clearPitchBends = () => {
+  bendHotkeys.clear()
+  if (bend.a === 0 && bend.b === 0) return
+  bend.a = 0
+  bend.b = 0
   applyTransport()
 }
 
@@ -2524,8 +2543,8 @@ export const installPlayer = () => {
   })
 
   // C cues the last touched deck. Hold previews from the cue point, the same
-  // as holding the button. Free: Space plays, F toggles the effect, arrows
-  // belong to the faders and knobs.
+  // as holding the button. Free: Space plays, F toggles the effect, W/S and
+  // I/K play and cue each deck, arrows belong to the faders and knobs.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "c" && e.key !== "C") return
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
@@ -2541,6 +2560,106 @@ export const installPlayer = () => {
     const d = cueKey
     cueKey = null
     releaseHold(d)
+  })
+
+  // Serato deck keys: W/S play, I/K cue hold, E/R and D/H pitch bend.
+  // Mixer keys (pads, sync, doubles, record) go through dj.ts once it loads.
+  const cueHotkeyId = (e: KeyboardEvent) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    return k === "i" || k === "k" ? k : null
+  }
+  const bendHotkeyId = (e: KeyboardEvent) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    return k === "e" || k === "r" || k === "d" || k === "h" ? k : null
+  }
+  const runMixerHotkey = (action: HotkeyAction, phase: "down" | "up") => {
+    void import("./dj.ts").then((m) => {
+      m.installDj()
+      m.handleMixerHotkey(action, phase)
+    }).catch(() => {})
+  }
+  const deckHasTrack = (d: Deck) => !!decks[d].track
+  document.addEventListener("keydown", (e) => {
+    const action = resolveHotkey(e, "down")
+    if (!action) return
+    if (action.type === "cue") {
+      const id = cueHotkeyId(e)
+      if (!id || cueHotkeys.has(id)) return
+    }
+    if (action.type === "bend") {
+      const id = bendHotkeyId(e)
+      if (!id || bendHotkeys.has(id)) return
+    }
+    if (hotkeysBlocked({ target: e.target, active: document.activeElement, action })) return
+    if (action.type === "play") {
+      if (!deckHasTrack(action.deck)) return
+      e.preventDefault()
+      playDeck(action.deck)
+      return
+    }
+    if (action.type === "cue") {
+      if (!deckHasTrack(action.deck)) return
+      e.preventDefault()
+      if (!onCueDown(action.deck)) return
+      const id = cueHotkeyId(e)
+      if (id) cueHotkeys.set(id, action.deck)
+      return
+    }
+    if (action.type === "bend") {
+      if (!deckHasTrack(action.deck) || decks[action.deck].mode !== "playing") return
+      const id = bendHotkeyId(e)
+      if (id) bendHotkeys.set(id, action.deck)
+      setPitchBend(action.deck, action.dir)
+      e.preventDefault()
+      return
+    }
+    if (action.type === "censor") {
+      if (!deckHasTrack("a")) return
+      e.preventDefault()
+      startDeckACensor()
+      return
+    }
+    if (action.type === "keylock") {
+      if (!deckHasTrack(action.deck)) return
+      e.preventDefault()
+      setKeyLock(action.deck, !getKeyLock(action.deck))
+      return
+    }
+    if (
+      action.type === "pad" ||
+      action.type === "sync" ||
+      action.type === "pitch" ||
+      action.type === "double" ||
+      action.type === "record"
+    ) {
+      if (action.type !== "record" && action.type !== "sync" && action.type !== "double" && "deck" in action && !deckHasTrack(action.deck)) return
+      if (action.type === "double" && !deckHasTrack(action.from)) return
+      e.preventDefault()
+      runMixerHotkey(action, "down")
+    }
+  })
+  document.addEventListener("keyup", (e) => {
+    const cueId = cueHotkeyId(e)
+    if (cueId && cueHotkeys.has(cueId)) {
+      const d = cueHotkeys.get(cueId)!
+      cueHotkeys.delete(cueId)
+      releaseHold(d)
+    }
+    const bendId = bendHotkeyId(e)
+    if (bendId && bendHotkeys.has(bendId)) {
+      const d = bendHotkeys.get(bendId)!
+      bendHotkeys.delete(bendId)
+      const still = [...bendHotkeys.values()].includes(d)
+      if (!still) setPitchBend(d, 0)
+    }
+    const padKey = e.key
+    const padDeck = padKey === "1" || padKey === "2" || padKey === "3" || padKey === "4" || padKey === "5" ? "a"
+      : padKey === "6" || padKey === "7" || padKey === "8" || padKey === "9" || padKey === "0" ? "b"
+      : null
+    if (padDeck) {
+      const pad = padDeck === "a" ? ["1", "2", "3", "4", "5"].indexOf(padKey) : ["6", "7", "8", "9", "0"].indexOf(padKey)
+      runMixerHotkey({ type: "pad", deck: padDeck, pad, phase: "up" }, "up")
+    }
   })
 
   document.addEventListener("pointerdown", (e) => {
@@ -2566,7 +2685,9 @@ export const installPlayer = () => {
   document.addEventListener("pointercancel", endPointer)
   window.addEventListener("blur", () => {
     cueKey = null
+    cueHotkeys.clear()
     cuePointers.clear()
+    clearPitchBends()
     for (const d of DECKS) {
       if (cueHolds[d] > 0) {
         cueHolds[d] = 0
