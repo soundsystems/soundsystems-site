@@ -47,7 +47,7 @@ import {
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
-import { mapXyToFx } from "./xy-pad.ts"
+import { mapXyToFx, xyPadLiveWet } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
 
 // Stacked waveforms live with the tempo readout. On phones they take no space
@@ -259,12 +259,9 @@ const applyFx = () => {
   e.setMasterFilter(0, 0.5)
   const pad = padMap()
   const beats = pad && (fxType === "trans" || fxType === "roll") ? pad.beats : BEATS[fxBeat].v
-  // Roll engages from any pad touch. Y still reads as wet, but a drag along
-  // the bottom edge must not drop the loop and jump the pitched playhead.
-  const padWet = pad ? (fxType === "roll" ? 1 : pad.wet) : fxWet / 100
   e.setFx({
     type: fxType,
-    wet: fxOn ? padWet : 0,
+    wet: xyPadLiveWet(fxOn, pad ? pad.wet : null, fxWet / 100),
     seconds: pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds()),
     depth: pad ? pad.depth : fxDepth,
     // trans and roll run in each deck, on that deck's own beat grid (track time)
@@ -1823,10 +1820,10 @@ export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?
 
 export const fxState = () => {
   const pad = padMap()
-  const mix = fxOn ? (pad ? (fxType === "roll" ? 1 : pad.wet) : fxWet / 100) : 0
+  const mix = xyPadLiveWet(fxOn, pad ? pad.wet : null, fxWet / 100)
   const seconds = pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds())
   return {
-    type: mix > 0 && fxOn ? fxType : 'off',
+    type: mix > 0 ? fxType : 'off',
     mix,
     seconds: Math.round(seconds * 1000) / 1000,
     amount: pad ? pad.depth : fxDepth,

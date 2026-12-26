@@ -480,8 +480,8 @@ const latchStroke = (h: H, d: string, cls: string) =>
 
 const latchLockIcon = (h: H) =>
   h.span.class("dj-xy-lock").children(
-    latchStroke(h, "M8 11V8a4 4 0 0 1 7.5-1.9M6 11h12v9H6z", "dj-xy-lock-open"),
-    latchStroke(h, "M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z", "dj-xy-lock-shut")
+    latchStroke(h, "M8 11V8a4 4 0 0 1 7.5-1.9M6 11h11v8H6z", "dj-xy-lock-open"),
+    latchStroke(h, "M8 11V8a4 4 0 0 1 8 0v3M6 11h11v8H6z", "dj-xy-lock-shut")
   )
 
 const PitchFader = (h: H, deck: "a" | "b") =>

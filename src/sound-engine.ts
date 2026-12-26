@@ -243,7 +243,13 @@ class Deck extends AudioWorkletProcessor {
   }
   at(v, i) {
     const n = v.len
-    if (v.loop) {
+    if (v.rolling) {
+      const { ll, le } = this.rollWindow(v)
+      if (i >= le || i < v.ls) {
+        const rel = i - v.ls
+        i = v.ls + ((rel % ll) + ll) % ll
+      }
+    } else if (v.loop) {
       i = ((i % n) + n) % n
     } else if (i < 0 || i >= n) {
       return 0
@@ -262,6 +268,19 @@ class Deck extends AudioWorkletProcessor {
     const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3
     const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
     return ((c3 * f + c2) * f + c1) * f + y1
+  }
+  rollWindow(v) {
+    const pad = v.pr && !v.loop
+    const rollLen = pad ? v.pl : v.fl
+    const ll = Math.max(32, Math.floor(Math.min(rollLen * v.sr, v.len - 2 - v.ls)))
+    return { ll, le: v.ls + ll }
+  }
+  wrapRoll(v, p) {
+    if (!v.rolling) return p
+    const { ll, le } = this.rollWindow(v)
+    if (p >= le) return v.ls + ((p - le) % ll)
+    if (p < v.ls) return le - ((v.ls - p) % ll)
+    return p
   }
   // Key lock (master tempo): WSOLA time stretch straight from the buffer. Two
   // Hann grains, 120 ms long, overlap by half; each reads at the track's own
@@ -335,7 +354,7 @@ class Deck extends AudioWorkletProcessor {
     if (v.ga[g] >= H) {
       const o = 1 - g
       const lead = v.ga[g] - H
-      const cand = p + (r - 1) * H
+      const cand = this.wrapRoll(v, p + (r - 1) * H)
       // Near 1x (the fader back at 0, or crossing it) grains start right on
       // the playhead, no search: two hops later the stretch is sample for
       // sample the plain signal, so handing back to it has nothing to cancel.
@@ -343,7 +362,7 @@ class Deck extends AudioWorkletProcessor {
         v.gp[o] = cand
         v.ka++
       } else {
-        v.gp[o] = this.klSeek(v, cand, v.gp[g]) + lead
+        v.gp[o] = this.wrapRoll(v, this.klSeek(v, cand, v.gp[g]) + lead)
         v.ka = 0
       }
       v.ga[o] = lead
@@ -353,8 +372,10 @@ class Deck extends AudioWorkletProcessor {
     for (let k = 0; k < 2; k++) {
       const a = v.ga[k]
       if (a >= N) continue
-      out += (0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)) * this.cubic(v, v.gp[k])
-      v.gp[k] += step
+      out += (0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)) * this.cubic(v, this.wrapRoll(v, v.gp[k]))
+      const nextGp = v.gp[k] + step
+      v.gp[k] = this.wrapRoll(v, nextGp)
+      if (v.rolling && Math.abs(v.gp[k] - nextGp) > 1) v.tn = Math.max(v.tn, Math.max(16, Math.round(sampleRate * 0.003)))
       v.ga[k] = a + step
     }
     return out
@@ -408,6 +429,18 @@ class Deck extends AudioWorkletProcessor {
       v.rs = false
     }
     const rollLen = pad ? v.pl : v.fl
+    if (v.rolling) {
+      const { le } = this.rollWindow(v)
+      if (v.pos >= le || v.pos < v.ls) {
+        v.tp = v.pos
+        v.tn = fade
+        const wrapped = this.wrapRoll(v, v.pos)
+        const delta = wrapped - v.pos
+        v.pos = wrapped
+        v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
+        v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
+      }
+    }
     const sliceLen = Math.max(32, v.sb * 0.5 * v.sr)
     const gating = v.fk === 1 && v.fon
     const gdepth = v.fd
@@ -437,15 +470,19 @@ class Deck extends AudioWorkletProcessor {
         if (p >= le) {
           v.tp = p
           v.tn = fade
-          p = v.ls + ((p - le) % ll)
-          v.gon = false
-          v.ka = 0
+          const wrapped = v.ls + ((p - le) % ll)
+          const delta = wrapped - p
+          p = wrapped
+          v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
+          v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
         } else if (p < v.ls) {
           v.tp = p
           v.tn = fade
-          p = le - ((v.ls - p) % ll)
-          v.gon = false
-          v.ka = 0
+          const wrapped = le - ((v.ls - p) % ll)
+          const delta = wrapped - p
+          p = wrapped
+          v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
+          v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
         }
       } else if (v.bl) {
         const le = v.bls + v.bll
@@ -745,6 +782,10 @@ const FX_LFO_MIN_PERIOD = 1 / 16
 const FX_LFO_MAX_PERIOD = 64
 const FX_REVERB_MIN_RT60 = 0.12
 const FX_REVERB_MAX_RT60 = 32
+
+/** Skip tiny RT60 nudges so XY drags do not rebuild the convolver every frame. */
+export const reverbRebuildNeeded = (prev: number, next: number) =>
+  !prev || Math.abs(next - prev) >= Math.max(0.05, prev * 0.08)
 
 // Reverb impulse: stereo noise with an exponential decay that falls 60 dB over
 // rt60 seconds, darkening as it decays, with a short fade-in. Made in code.
@@ -1130,7 +1171,7 @@ export const createEngine = async (
     }
   }
   const setReverbTime = (rt: number) => {
-    if (revRt && Math.abs(rt - revRt) / revRt < 0.03) return
+    if (!reverbRebuildNeeded(revRt, rt)) return
     revRt = rt
     const t = ctx.currentTime
     const next = 1 - convIdx
