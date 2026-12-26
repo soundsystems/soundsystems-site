@@ -396,12 +396,12 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),
                 h.span.attrs({ class: "dj-bpm", "data-deck": d }).children("--.-"),
+                h.span.class("dj-bpm-unit").attr("aria-hidden", "true").children("bpm"),
                 h.span.attrs({ class: "dj-key", "data-deck": d }).children("--"),
                 h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
               )
             ),
-            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" }),
-            h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
+            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" })
           ),
           h.button
             .attrs({
