@@ -441,6 +441,30 @@ const strokeIcon = (h: H, d: string) =>
       })
     )
 
+// Record mark: a filled dot inside a crisp ring. viewBox 22 keeps the centre
+// on 11 so the drawing stays even without a 24-unit midpoint.
+const recIcon = (h: H) =>
+  h.svg
+    .attrs({ viewBox: "0 0 22 22", class: "dj-icon dj-rec-icon", "aria-hidden": "true" })
+    .children(
+      h.circle.attrs({
+        class: "dj-rec-ring",
+        cx: "11",
+        cy: "11",
+        r: "7.25",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "1.6"
+      }),
+      h.circle.attrs({
+        class: "dj-rec-dot",
+        cx: "11",
+        cy: "11",
+        r: "3.15",
+        fill: "currentColor"
+      })
+    )
+
 // Unlocked / locked shackles for the XY pad latch. Same stroke as the mixer icons.
 const latchStroke = (h: H, d: string, cls: string) =>
   h.svg
@@ -756,64 +780,64 @@ const MixerDrawer = (h: H) =>
         MixerChannel(h, "b")
       ),
       h.div.class("mixer-tools").children(
-        h.div.class("dj-rec-wrap").children(
+        h.div.class("mixer-tools-row").children(
           h.button
             .attrs({
               type: "button",
-              class: "dj-slip dj-rec font-mono",
+              class: "dj-tool dj-rec",
               "aria-pressed": "false",
               "aria-label": "Record the mix",
               title: "rec"
             })
-            .children("rec"),
-          h.span.attrs({ class: "dj-rec-slot" }).children(
-            h.span.attrs({ class: "dj-rec-time font-mono", "aria-hidden": "true", hidden: "" }).children("0:00"),
-            h.span.attrs({ class: "dj-rec-pick font-mono", role: "group", "aria-label": "Save recording", hidden: "" }).children(
-              h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "wav", "aria-label": "Download wav, full quality", title: "wav" }).children("wav"),
-              h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "small", "aria-label": "Download small, compressed", title: "small" }).children("small")
+            .children(recIcon(h)),
+          h.button
+            .attrs({
+              type: "button",
+              class: "dj-tool dj-link",
+              "aria-pressed": "false",
+              "aria-label": "Pitch link: moving one pitch fader moves the other",
+              title: "pitch unlinked (tap to link)"
+            })
+            .children(
+              strokeIcon(
+                h,
+                "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+              )
+            ),
+          h.button
+            .attrs({ type: "button", class: "dj-tool dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
+            .children(
+              icon(h, [
+                ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+                ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+              ])
+            ),
+          h.button
+            .attrs({
+              type: "button",
+              class: "dj-tool dj-range font-mono",
+              "aria-pressed": "false",
+              "data-deck": "a",
+              "aria-label": "Deck A pitch range \u00b133%. Tap for \u00b166%",
+              title: "deck a pitch range"
+            })
+            .children("33"),
+          h.button
+            .attrs({ type: "button", class: "dj-tool dj-resync", "aria-label": "Sync deck B to deck A", title: "sync b to a", disabled: "" })
+            .children(
+              strokeIcon(
+                h,
+                "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.8 3.4v3.7h-3.7M6.2 20.6v-3.7h3.7"
+              )
             )
-          ),
         ),
-        h.button
-          .attrs({
-            type: "button",
-            class: "dj-tool dj-link",
-            "aria-pressed": "false",
-            "aria-label": "Pitch link: moving one pitch fader moves the other",
-            title: "pitch unlinked (tap to link)"
-          })
-          .children(
-            strokeIcon(
-              h,
-              "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
-            )
-          ),
-        h.button
-          .attrs({ type: "button", class: "dj-tool dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
-          .children(
-            icon(h, [
-              ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
-              ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
-            ])
-          ),
-        h.button
-          .attrs({
-            type: "button",
-            class: "dj-tool dj-range font-mono",
-            "aria-pressed": "false",
-            "data-deck": "a",
-            "aria-label": "Deck A pitch range \u00b133%. Tap for \u00b166%",
-            title: "deck a pitch range"
-          })
-          .children("33"),
-        h.button
-          .attrs({ type: "button", class: "dj-tool dj-resync", "aria-label": "Sync deck B to deck A", title: "sync b to a", disabled: "" })
-          .children(
-            strokeIcon(
-              h,
-              "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.8 3.4v3.7h-3.7M6.2 20.6v-3.7h3.7"
-            )
+        h.div.attrs({ class: "dj-rec-meta font-mono", hidden: "" }).children(
+          h.span.attrs({ class: "dj-rec-time", "aria-hidden": "true", hidden: "" }).children("0:00"),
+          h.span.attrs({ class: "dj-rec-pick", role: "group", "aria-label": "Save recording", hidden: "" }).children(
+            h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "wav", "aria-label": "Download wav, full quality", title: "wav" }).children("wav"),
+            h.button.attrs({ type: "button", class: "dj-rec-save", "data-format": "small", "aria-label": "Download small, compressed", title: "small" }).children("small")
           )
+        )
       ),
       h.div.class("dj-xfade-row dj-xfade-desk font-mono").children(
         h.span.attr("aria-hidden", "true").children("a"),
