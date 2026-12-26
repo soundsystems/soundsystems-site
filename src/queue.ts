@@ -1,4 +1,4 @@
-// Playlist dialog (lazy, opened from the playlist button by player.ts).
+// Playlist dialog (lazy, opened from a deck's now-playing pill by player.ts).
 // It shows what is on deck A and deck B, then "up next": the shuffled queue
 // for this session. Drag a row by its grip (mouse, pen or touch) or focus the
 // grip and press the arrow keys to change what plays next, and load any row

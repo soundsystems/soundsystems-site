@@ -234,7 +234,8 @@ const icon = (h: Parameters<Parameters<typeof AppDef.fragment>[0]>[0], paths: Re
     .children(...paths.map(([cls, d]) => h.path.attrs({ class: cls, d, fill: "currentColor" })))
 
 // Player controls (home disc only). Hidden until /api/playlist returns tracks;
-// state and labels are owned by src/player.ts.
+// state and labels are owned by src/player.ts. The now-playing pill opens the
+// playlist (src/queue.ts), so this row is prev, cue, play, next.
 const Player = AppDef.fragment((h) =>
   h.div
     // Not hidden while the playlist loads: the row keeps its space
@@ -242,29 +243,6 @@ const Player = AppDef.fragment((h) =>
     // edge. src/player.ts marks it is-waiting until the playlist answers.
     .attrs({ class: "cd-player is-waiting", role: "group", "aria-label": "Deck A player" })
     .children(
-      // Playlist: opens the queue dialog (src/queue.ts, loaded on first use).
-      h.button
-        .attrs({
-          type: "button",
-          class: "cd-btn cd-queue",
-          "aria-haspopup": "dialog",
-          "aria-label": "Playlist",
-          title: "playlist"
-        })
-        .children(
-          h.svg
-            .attrs({ viewBox: "0 0 24 24", class: "cd-btn-icon", "aria-hidden": "true" })
-            .children(
-              h.path.attrs({
-                d: "M4 6.5h11M4 11.5h11M4 16.5h6",
-                fill: "none",
-                stroke: "currentColor",
-                "stroke-width": "1.8",
-                "stroke-linecap": "round"
-              }),
-              h.path.attrs({ d: "M15.5 14.2v6l5-3z", fill: "currentColor" })
-            )
-        ),
       h.button
         .attrs({ type: "button", class: "cd-btn cd-prev", "data-deck": "a", "aria-label": "Previous track on deck A" })
         .children(icon(h, [["", "M6 6h2v12H6zM19 6v12l-9.5-6z"]])),
@@ -307,7 +285,7 @@ const Player = AppDef.fragment((h) =>
 )
 
 // The now-playing line is a button: tapping the art or the song name opens the
-// playlist, exactly like the playlist button (same handler in src/player.ts).
+// playlist (same handler in src/player.ts).
 const TrackLine = AppDef.fragment((h) =>
   h.button
     .attrs({
@@ -866,6 +844,9 @@ const DjPanel = AppDef.fragment((h) =>
           DiscGlint(h)
         ),
       h.div.class("dj-deck-ctl").children(
+        h.button
+          .attrs({ type: "button", class: "cd-btn cd-btn-sm cd-prev", "data-deck": "b", "aria-label": "Previous track on deck B" })
+          .children(icon(h, [["", "M6 6h2v12H6zM19 6v12l-9.5-6z"]])),
         cueButton(h, "b"),
         h.button
           .attrs({ type: "button", class: "cd-btn cd-btn-sm deck-play", "data-deck": "b", "aria-label": "Play deck B" })

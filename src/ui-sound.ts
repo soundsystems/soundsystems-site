@@ -14,7 +14,7 @@ const TAP =
   ".cd-play,.deck-play,.dj-play,.cd-next,.deck-next,.cd-prev,.mini-sound,.dj-skip-back,.dj-skip-fwd,.dj-double,.dj-resync,.dj-interval,.dj-aim,.cd-track-btn,.dj-track-btn,.queue-load"
 const CUE = ".cd-cue"
 const TOGGLE = ".dj-slip,.dj-link,.dj-range,.dj-fx-on,.dj-stem,.dj-chip"
-const OPENERS = ".cd-mixer,.cd-queue,.cd-track-btn,.dj-track-btn"
+const OPENERS = ".cd-mixer,.cd-track-btn,.dj-track-btn"
 const CLOSERS = ".queue-close,.mixer-backdrop"
 
 const DECK_PAN: Record<"a" | "b", Pan> = {
@@ -116,7 +116,7 @@ const onPress = (el: HTMLElement, event: Event) => {
     play(mixerSheetOpen() ? "close" : "open", el, event)
     return
   }
-  if (el.matches(".cd-queue,.cd-track-btn,.dj-track-btn")) {
+  if (el.matches(".cd-track-btn,.dj-track-btn")) {
     play("open", el, event)
     return
   }
@@ -149,7 +149,7 @@ export const installUiSounds = () => {
   })
 
   const fromEvent = (e: Event) => (e.target as Element | null)?.closest?.<HTMLElement>(
-    `${TAP},${CUE},${TOGGLE},.cd-mixer,.cd-queue,.queue-close,${CLOSERS}`
+    `${TAP},${CUE},${TOGGLE},.cd-mixer,.queue-close,${CLOSERS}`
   ) ?? null
 
   const handle = (e: Event) => {
