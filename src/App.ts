@@ -506,6 +506,28 @@ const RangeButton = (h: H, deck: "a" | "b") =>
     })
     .children("33")
 
+// Desktop-only pitch sync under 33/66. Hidden with the outer stack below 64rem,
+// where the shared mixer-tools link still locks both pitch faders.
+const PitchSyncButton = (h: H, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "dj-tool dj-sync-deck",
+      "data-deck": deck,
+      "aria-pressed": "false",
+      "aria-label": `Sync deck ${deck.toUpperCase()} pitch`,
+      title: `sync ${deck}`
+    })
+    .children(
+      strokeIcon(
+        h,
+        "M8 7h8M16 7l-2.2-2.2M16 7l-2.2 2.2M16 17H8M8 17l2.2-2.2M8 17l2.2 2.2"
+      )
+    )
+
+const OuterTools = (h: H, deck: "a" | "b") =>
+  h.div.class("mixer-outer-tools").children(RangeButton(h, deck), PitchSyncButton(h, deck))
+
 const PitchFader = (h: H, deck: "a" | "b") =>
   h.div.class("dj-fader").children(
     h.span.class("dj-fader-end").attr("aria-hidden", "true").children("\u2212"),
@@ -670,36 +692,38 @@ const StemButtons = (h: H, deck: "a" | "b", main = false) =>
 
 const MixerChannel = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "mixer-chan", role: "group", "data-deck": deck, "aria-label": `Channel ${deck.toUpperCase()}` }).children(
-    h.button
-      .attrs({
-        type: "button",
-        class: "dj-chip",
-        "data-deck": deck,
-        "aria-pressed": deck === "a" ? "true" : "false",
-        "aria-label": `Select deck ${deck.toUpperCase()}`,
-        title: `select ${deck}`
-      })
-      .children(
-        h.span.class("dj-chip-id").attr("aria-hidden", "true").children(deck),
-        h.svg
-          .attrs({ viewBox: "0 0 24 24", class: "dj-chip-mute", "aria-hidden": "true" })
-          .children(
-            h.path.attrs({
-              d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
-              fill: "none",
-              stroke: "currentColor",
-              "stroke-width": "1.7",
-              "stroke-linecap": "round"
-            })
-          )
-      ),
-    h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" }),
+    h.div.class("mixer-chan-head").children(
+      h.button
+        .attrs({
+          type: "button",
+          class: "dj-chip",
+          "data-deck": deck,
+          "aria-pressed": deck === "a" ? "true" : "false",
+          "aria-label": `Select deck ${deck.toUpperCase()}`,
+          title: `select ${deck}`
+        })
+        .children(
+          h.span.class("dj-chip-id").attr("aria-hidden", "true").children(deck),
+          h.svg
+            .attrs({ viewBox: "0 0 24 24", class: "dj-chip-mute", "aria-hidden": "true" })
+            .children(
+              h.path.attrs({
+                d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": "1.7",
+                "stroke-linecap": "round"
+              })
+            )
+        ),
+      h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" })
+    ),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
-    // On desktop the 33/66 sits further out, left of A and right of B.
+    // On desktop 33/66 and pitch sync sit further out, left of A and right of B.
     deck === "a"
-      ? h.div.class("mixer-faders").children(RangeButton(h, deck), PitchFader(h, deck), VolumeFader(h, deck))
-      : h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck), RangeButton(h, deck)),
+      ? h.div.class("mixer-faders").children(OuterTools(h, deck), PitchFader(h, deck), VolumeFader(h, deck))
+      : h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck), OuterTools(h, deck)),
     deck === "a"
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
@@ -756,7 +780,8 @@ const FX_TYPES = [
 // down on the grab handle, Esc or the mixer button. The crossfader sits on the page
 // under the beat tools. On wide screens (>= 64rem) it is shown inline below
 // both decks instead of as a sheet. Desktop channels carry their own 33/66
-// beside the pitch fader; the shared mixer-tools 33/66 stays for smaller screens.
+// beside the pitch fader with pitch sync under it; the shared mixer-tools 33/66
+// and pitch link stay for smaller screens.
 // Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
@@ -943,6 +968,14 @@ const MixerDrawer = (h: H) =>
             })
             .children(recIcon(h)),
           h.button
+            .attrs({ type: "button", class: "dj-tool dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
+            .children(
+              icon(h, [
+                ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
+                ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
+              ])
+            ),
+          h.button
             .attrs({
               type: "button",
               class: "dj-tool dj-link",
@@ -955,14 +988,6 @@ const MixerDrawer = (h: H) =>
                 h,
                 "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
               )
-            ),
-          h.button
-            .attrs({ type: "button", class: "dj-tool dj-play", "aria-label": "Play deck A", title: "play a", disabled: "" })
-            .children(
-              icon(h, [
-                ["ic-play", "M8.5 5.5v13l10.5-6.5z"],
-                ["ic-pause", "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z"]
-              ])
             ),
           h.button
             .attrs({
