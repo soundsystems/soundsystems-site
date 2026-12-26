@@ -3384,6 +3384,8 @@ button:focus:not(:focus-visible),
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
+  /* Room for the slice readout under the dial, reserved in every pad mode. */
+  padding-bottom: 0.6rem;
 }
 
 .mixer-foot .dj-fx-on,
@@ -3391,6 +3393,7 @@ button:focus:not(:focus-visible),
 .mixer-foot .dj-pitch-range {
   grid-area: 1 / 1;
   justify-self: center;
+  align-self: center;
 }
 
 .mixer-foot .dj-mode {
@@ -3438,7 +3441,9 @@ button:focus:not(:focus-visible),
 }
 
 .dj-slice-domain {
+  position: relative;
   width: 44px;
+  height: 44px;
 }
 
 .dj-slice-dial {
@@ -3473,7 +3478,11 @@ button:focus:not(:focus-visible),
 }
 
 .dj-slice-domain .dj-knob-val {
-  margin-top: -1px;
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  margin-top: 0;
+  transform: translateX(-50%);
 }
 
 /* Play/pause for the selected deck: a tool in the mixer's bottom row. */
@@ -3571,7 +3580,7 @@ button:focus:not(:focus-visible),
 /* FX on/off: a small pill, lit while the effect is on (aria-pressed). */
 .dj-fx-on {
   position: relative;
-  align-self: start;
+  align-self: center;
   justify-self: center;
   width: 44px;
   height: 44px;
