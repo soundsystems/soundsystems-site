@@ -630,8 +630,8 @@ const FX_TYPES = [
 // mixer button). Two channels (up-fader, pitch, filter, brake), one shared FX
 // block, pitch link / range / sync. No close button: it closes on a tap outside, a drag
 // down on the grab handle, Esc or the mixer button. The crossfader sits on the page
-// under the beat tools. On wide screens (>= 64rem) it is shown inline between
-// the decks instead of as a sheet. Behaviour lives in src/dj.ts.
+// under the beat tools. On wide screens (>= 64rem) it is shown inline below
+// both decks instead of as a sheet. Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
     h.div.attrs({ class: "mixer", tabindex: "-1" }).children(

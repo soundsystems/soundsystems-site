@@ -3197,7 +3197,9 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Play/pause for the selected deck: a tool in the mixer's bottom row. */
+/* Play/pause for the selected deck: a tool in the mixer's bottom row.
+   Kept for the phone/tablet sheet, where the sheet covers the deck transports.
+   Hidden from 64rem up, where both deck play buttons are already on the page. */
 .dj-play {
   color: #d6d6d6;
 }
@@ -3217,7 +3219,7 @@ button:focus:not(:focus-visible),
 
 /* The empty middle of the sheet (under the on / fx row): the page's tempo
    readout glides in here on phones. Hidden on wide screens, where the readout
-   stays on the page right above the inline mixer. */
+   stays on the page above deck B and the inline mixer. */
 .dj-tempo-slot {
   flex: 1;
   width: 100%;
@@ -3554,7 +3556,8 @@ button:focus:not(:focus-visible),
   pointer-events: none;
 }
 
-/* Wide screens: the mixer is inline between the decks, always visible, and
+/* Wide screens: both decks and the mixer stack on the page. Deck B mirrors
+   deck A around the waveforms, then the mixer sits below. Always visible;
    there is no mixer button or sheet. */
 @media (min-width: 64rem) {
   .cd-section {
@@ -3583,8 +3586,21 @@ button:focus:not(:focus-visible),
     grid-row: 4;
   }
 
-  .mixer-dialog {
+  /* Deck B above the mixer: controls first, then the platter, so the two
+     decks mirror around the stacked waveforms. */
+  .dj-disc-col {
     grid-row: 5;
+    flex-direction: column-reverse;
+    margin-top: 0.75rem;
+  }
+
+  .dj-deck-ctl {
+    margin-top: 0;
+    margin-bottom: -0.25rem;
+  }
+
+  .mixer-dialog {
+    grid-row: 6;
     /* Wide screens show the mixer inline. Render it before its show() (which
        waits for the lazy dj module) so the page below doesn't jump when it
        opens. */
@@ -3594,21 +3610,22 @@ button:focus:not(:focus-visible),
     translate: none;
     width: min(100%, 26rem);
     max-height: none;
-    margin: 1.5rem 0 0.5rem;
+    margin: 1.25rem 0 0.5rem;
     border: 1px solid #232323;
     border-radius: 1rem;
     box-shadow: none;
     animation: none;
   }
 
-  .dj-disc-col {
-    grid-row: 6;
-    margin-top: 0.5rem;
-  }
-
   .dj-tools {
     grid-row: 7;
     margin-top: 0.75rem;
+  }
+
+  /* Both deck transports stay on screen, so the mixer play button is redundant.
+     display:none lets the remaining tools stay centered with the same gap. */
+  .mixer-tools .dj-play {
+    display: none;
   }
 
   .dj-xfade-main {

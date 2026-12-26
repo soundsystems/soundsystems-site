@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.76 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->
+
+- From 64rem, the home `.cd-section` grid places `.dj-disc-col` on row 5 and the inline mixer on row 6, so the stacked order is deck A, waveforms and BPM, deck B, then the mixer. `.dj-disc-col` uses `flex-direction: column-reverse` at that breakpoint so deck B's cue, play and next sit above the platter and mirror deck A. Below 64rem the phone and tablet sheet layout is unchanged, including deck B platter then controls and the docked speaker.
+- Hide `.mixer-tools .dj-play` from 64rem up with `display: none`. Rec, link, range and sync keep the existing flex gap and stay centered. The mixer sheet still shows the play button below 64rem, where it covers the deck transports. Morphicons still bind the hidden button; it stays available in the sheet.
+
 ## 0.15.75 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 

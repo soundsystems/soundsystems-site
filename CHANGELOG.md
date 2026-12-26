@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.76 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->
+
+### player and mixer
+
+- on wide screens, **deck B** mirrors **deck A** around the waveforms and sits above the mixer, and the extra mixer play button is hidden.
+
 ## 0.15.75 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 
