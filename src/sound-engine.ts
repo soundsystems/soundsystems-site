@@ -853,6 +853,9 @@ export type Engine = {
   /** Per-deck scope tap: the deck's signal after its filter, up-fader and
    * crossfader gain, before the shared master FX. Null until created once. */
   scopeAnalyser(deck: DeckId): AnalyserNode
+  /** Channel meter tap after the up-fader and before the crossfader, so a
+   * cut deck still shows its own level. Listen-only. */
+  channelAnalyser(deck: DeckId): AnalyserNode
   /** Master tap after the limiter. Listen-only: nothing downstream reads it,
    * so playback, recording and the iOS background route stay untouched. */
   masterAnalyser(): AnalyserNode
@@ -925,6 +928,14 @@ export const createEngine = async (
   }
   gainA.connect(scope.a)
   gainB.connect(scope.b)
+  // Channel meters read the strip after the up-fader, before the crossfader.
+  const channel = { a: ctx.createAnalyser(), b: ctx.createAnalyser() }
+  for (const d of ["a", "b"] as const) {
+    channel[d].fftSize = 1024
+    channel[d].smoothingTimeConstant = 0
+  }
+  stripA.vol.connect(channel.a)
+  stripB.vol.connect(channel.b)
   // Master meter tap: after the limiter, with no downstream connection, so
   // the speakers, recorder and iOS background element still hear the same bus.
   const masterScope = ctx.createAnalyser()
@@ -1374,6 +1385,7 @@ export const createEngine = async (
     },
     visualMixer: () => ({ position: xf, channels: { a: level("a"), b: level("b") } }),
     scopeAnalyser: (deck) => scope[deck],
+    channelAnalyser: (deck) => channel[deck],
     masterAnalyser: () => masterScope,
     setMasterFilter(x, y) {
       mfX = Math.max(-1, Math.min(1, x))

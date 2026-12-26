@@ -414,7 +414,6 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             )
           ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
-            h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),
@@ -573,6 +572,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
         title: `select ${deck}`
       })
       .children(deck),
+    h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" }),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
     deck === "a"

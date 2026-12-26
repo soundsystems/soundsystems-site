@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { BANDS, CLIP, N, TAU, bandLevel, beatPhase, clipHot, decay, lvlColumn, meterLevel, phaseDelta, rowLit } from "../src/phosphor-levels.ts"
+import { BANDS, CLIP, N, TAU, bandLevel, beatPhase, clipHot, dbLevel, decay, meterZone, phaseDelta, rowLit } from "../src/phosphor-levels.ts"
 
 test("seven log bands run from sub to air", () => {
   assert.equal(BANDS.length, N)
@@ -45,11 +45,15 @@ test("beat phase wraps and lock delta stays signed", () => {
   assert.ok(phaseDelta(0.1, 0.1) === 0)
 })
 
-test("level columns split A, master and B, and clip sits above -1 dBFS", () => {
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(lvlColumn), ["a", "a", "m", "m", "m", "b", "b"])
+test("channel meters use a -36 dB to 0 dB scale and clip above -1 dBFS", () => {
+  assert.equal(dbLevel(0), 0)
+  assert.equal(dbLevel(10 ** (-36 / 20)), 0)
+  assert.ok(Math.abs(dbLevel(10 ** (-18 / 20)) - 0.5) < 1e-9)
+  assert.equal(dbLevel(1), 1)
+  assert.equal(meterZone(0), "g")
+  assert.equal(meterZone(6), "y")
+  assert.equal(meterZone(8), "r")
   assert.ok(CLIP > 0.89 && CLIP < 0.90)
   assert.equal(clipHot(0.5), false)
   assert.equal(clipHot(0.95), true)
-  assert.ok(meterLevel(0.06) > 0.3)
-  assert.equal(meterLevel(1), 1)
 })

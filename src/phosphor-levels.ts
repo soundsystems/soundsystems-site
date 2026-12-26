@@ -47,8 +47,26 @@ export const CLIP = 10 ** (-1 / 20)
 
 export const clipHot = (peak: number) => peak > CLIP
 
-/** Map a linear peak onto the 7-row meter. Quiet program still lights a few rows. */
-export const meterLevel = (peak: number) => Math.min(1, Math.max(0, peak) * 6.5)
+export const METER_FLOOR_DB = -36
+export const METER_ROWS = 9
+export const METER_COLS = 3
+
+/** Peak to 0..1 on a -36 dB .. 0 dB meter. */
+export const dbLevel = (peak: number) => {
+  if (!(peak > 0)) return 0
+  const db = 20 * Math.log10(peak)
+  if (db <= METER_FLOOR_DB) return 0
+  if (db >= 0) return 1
+  return (db - METER_FLOOR_DB) / -METER_FLOOR_DB
+}
+
+/** LED zone for a row counted from the bottom: green, amber, red. */
+export const meterZone = (rowFromBottom: number, rows = METER_ROWS): "g" | "y" | "r" => {
+  const t = (rowFromBottom + 1) / rows
+  if (t > 0.88) return "r"
+  if (t > 0.66) return "y"
+  return "g"
+}
 
 /** Beat phase 0..1 from track time, BPM and first-downbeat offset. */
 export const beatPhase = (time: number, bpm: number, offset: number) => {
@@ -66,6 +84,3 @@ export const phaseDelta = (a: number, b: number) => {
 }
 
 export const PHASE_LOCK = 0.045
-
-/** LVL columns: 0-1 deck A, 2-4 master, 5-6 deck B. */
-export const lvlColumn = (col: number): "a" | "m" | "b" => (col < 2 ? "a" : col < 5 ? "m" : "b")

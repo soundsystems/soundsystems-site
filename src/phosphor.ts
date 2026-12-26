@@ -1,8 +1,7 @@
-// Two Phosphor surfaces. The 35x35 grid beside the BPM readout is an
-// A / master / B peak-hold meter. The mixer center holds a dedicated XY
-// master-filter pad. A single phase canvas in the BPM strip shows deck lock.
-// The loop stops once audio is silent, trails have faded, and the filter
-// is bypassed.
+// Channel peak meters sit above each mixer strip. The mixer center holds
+// the XY master-filter pad. A single phase canvas in the BPM strip shows
+// deck lock. The loop stops once audio is silent, trails have faded, and
+// the filter is bypassed.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -14,25 +13,26 @@ import {
 import {
   beatPhase,
   clipHot,
+  dbLevel,
   decay,
-  lvlColumn,
-  meterLevel,
+  METER_COLS,
+  METER_ROWS,
+  meterZone,
   N,
   peakAbs,
   PHASE_LOCK,
-  phaseDelta,
-  rowLit,
-  TAU
+  phaseDelta
 } from "./phosphor-levels.ts"
 import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
 
-const METER = 35
-const IDLE = 0.14
-const LIT = 0.92
-const SILENT = 0.012
+const IDLE = 0.16
+const LIT = 0.95
+const SILENT = 0.008
 const DECAY_EPS = 0.02
 const REDUCED_MS = 480
 const DEAD = 0.08
+const HOLD_FALL = 0.55
+const CLIP_HOLD = 0.7
 const SPLASH: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, 1],
   [1, 0, 0.4],
@@ -40,12 +40,20 @@ const SPLASH: ReadonlyArray<readonly [number, number, number]> = [
   [0, 1, 0.4],
   [0, -1, 0.4]
 ]
+const ZONE = {
+  g: [62, 196, 92],
+  y: [232, 188, 64],
+  r: [232, 72, 64]
+} as const
+
+type Deck = "a" | "b"
 
 let installed = false
 let raf = 0
 let timer = 0
 let meterOn = false
 let padOn = false
+let phaseOn = false
 let held = false
 let last = 0
 let latched = false
@@ -54,20 +62,21 @@ let padX = 0
 let padY = 0.5
 let snapX = 0
 let snapY = 0.5
-let timeM: Float32Array<ArrayBuffer> | null = null
 let timeA: Float32Array<ArrayBuffer> | null = null
 let timeB: Float32Array<ArrayBuffer> | null = null
 let meterIo: IntersectionObserver | null = null
 let padIo: IntersectionObserver | null = null
+let phaseIo: IntersectionObserver | null = null
 let meterWatched: Element | null = null
 let padWatched: Element | null = null
-const meterGlow = new Float32Array(N * N)
+let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
-const hold = new Float32Array(N)
-const peaks = { a: 0, m: 0, b: 0 }
+const level: Record<Deck, number> = { a: 0, b: 0 }
+const peakHold: Record<Deck, number> = { a: 0, b: 0 }
+const clipUntil: Record<Deck, number> = { a: 0, b: 0 }
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
 
-const meterOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phosphor")
+const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
 const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
 const phaseOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phase")
 
@@ -82,22 +91,14 @@ const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
   return dpr
 }
 
-const cssBox = (c: HTMLCanvasElement, fallback: number) => {
-  const w = c.clientWidth || fallback
-  const h = c.clientHeight || fallback
-  return { w, h }
-}
-
-const drawDots = (
-  c: HTMLCanvasElement,
-  glow: Float32Array,
-  css: number,
-  clip: boolean
-) => {
+const drawXy = () => {
+  const c = padOf()
+  if (!c) return
   const ctx = c.getContext("2d")
   if (!ctx) return
-  const box = cssBox(c, css)
-  const dpr = fit(c, box.w, box.h)
+  const cssW = c.clientWidth || 120
+  const cssH = c.clientHeight || 120
+  const dpr = fit(c, cssW, cssH)
   const w = c.width
   const h = c.height
   ctx.clearRect(0, 0, w, h)
@@ -106,52 +107,62 @@ const drawDots = (
   const r = Math.max(1, Math.min(pitchX, pitchY) * 0.22)
   for (let row = 0; row < N; row++) {
     for (let col = 0; col < N; col++) {
-      const v = glow[row * N + col]!
-      const a = IDLE + (LIT - IDLE) * (v < 0 ? 0 : v > 1 ? 1 : v)
-      if (clip && row === 0 && v > 0.4) ctx.fillStyle = `rgba(232,92,64,${Math.min(1, a + 0.08).toFixed(3)})`
-      else ctx.fillStyle = `rgba(237,237,237,${a.toFixed(3)})`
+      const v = padGlow[row * N + col]!
+      const a = 0.14 + 0.78 * (v < 0 ? 0 : v > 1 ? 1 : v)
+      ctx.fillStyle = `rgba(237,237,237,${a.toFixed(3)})`
       ctx.beginPath()
       ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
       ctx.fill()
     }
   }
-  return { ctx, dpr, w, h, pitchX, pitchY }
-}
-
-const drawMeter = () => {
-  const c = meterOf()
-  if (!c) return
-  const drawn = drawDots(c, meterGlow, METER, clipHot(peaks.a) || clipHot(peaks.m) || clipHot(peaks.b))
-  if (!drawn) return
-  drawn.ctx.fillStyle = "rgba(237,237,237,0.88)"
-  for (let col = 0; col < N; col++) {
-    const v = hold[col]!
-    if (v < 0.04) continue
-    const row = Math.max(0, Math.min(N - 1, Math.round((1 - v) * (N - 1))))
-    drawn.ctx.fillRect((col + 0.18) * drawn.pitchX, (row + 0.42) * drawn.pitchY, drawn.pitchX * 0.64, Math.max(1, drawn.dpr))
+  if (dragging || latched || Math.abs(padX) > DEAD) {
+    const cx = ((padX + 1) / 2) * w
+    const cy = (1 - padY) * h
+    ctx.strokeStyle = "rgba(237,237,237,0.55)"
+    ctx.lineWidth = Math.max(1, dpr * 0.7)
+    ctx.beginPath()
+    ctx.moveTo(cx, 0)
+    ctx.lineTo(cx, h)
+    ctx.moveTo(0, cy)
+    ctx.lineTo(w, cy)
+    ctx.stroke()
+    ctx.fillStyle = "rgba(255,255,255,0.95)"
+    ctx.beginPath()
+    ctx.arc(cx, cy, Math.max(1.6, 1.8 * dpr), 0, Math.PI * 2)
+    ctx.fill()
   }
 }
 
-const drawXy = () => {
-  const c = padOf()
-  if (!c) return
-  const drawn = drawDots(c, padGlow, 120, false)
-  if (!drawn) return
-  if (dragging || latched || Math.abs(padX) > DEAD) {
-    const cx = ((padX + 1) / 2) * drawn.w
-    const cy = (1 - padY) * drawn.h
-    drawn.ctx.strokeStyle = "rgba(237,237,237,0.55)"
-    drawn.ctx.lineWidth = Math.max(1, drawn.dpr * 0.7)
-    drawn.ctx.beginPath()
-    drawn.ctx.moveTo(cx, 0)
-    drawn.ctx.lineTo(cx, drawn.h)
-    drawn.ctx.moveTo(0, cy)
-    drawn.ctx.lineTo(drawn.w, cy)
-    drawn.ctx.stroke()
-    drawn.ctx.fillStyle = "rgba(255,255,255,0.95)"
-    drawn.ctx.beginPath()
-    drawn.ctx.arc(cx, cy, Math.max(1.6, 1.8 * drawn.dpr), 0, Math.PI * 2)
-    drawn.ctx.fill()
+const drawMeter = (c: HTMLCanvasElement, deck: Deck, now: number) => {
+  const ctx = c.getContext("2d")
+  if (!ctx) return
+  const dpr = fit(c, 15, 36)
+  const w = c.width
+  const h = c.height
+  ctx.clearRect(0, 0, w, h)
+  const pitchX = w / METER_COLS
+  const pitchY = h / METER_ROWS
+  const r = Math.max(1, Math.min(pitchX, pitchY) * 0.28)
+  const litRows = Math.round(level[deck] * METER_ROWS)
+  const holdRow = Math.max(0, Math.min(METER_ROWS - 1, Math.round(peakHold[deck] * (METER_ROWS - 1))))
+  const clipped = now < clipUntil[deck]
+  for (let row = 0; row < METER_ROWS; row++) {
+    const fromBottom = METER_ROWS - 1 - row
+    const on = fromBottom < litRows
+    const zone = meterZone(fromBottom)
+    const rgb = ZONE[clipped && fromBottom === METER_ROWS - 1 ? "r" : zone]
+    const a = on || (clipped && fromBottom === METER_ROWS - 1) ? LIT : IDLE
+    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`
+    for (let col = 0; col < METER_COLS; col++) {
+      ctx.beginPath()
+      ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  if (peakHold[deck] > 0.02) {
+    const y = (METER_ROWS - 1 - holdRow + 0.5) * pitchY
+    ctx.fillStyle = "rgba(255,255,255,0.92)"
+    ctx.fillRect(pitchX * 0.15, y - Math.max(1, dpr) / 2, w - pitchX * 0.3, Math.max(1, dpr))
   }
 }
 
@@ -184,24 +195,17 @@ const drawPhase = () => {
   ctx.fillRect(mid - d * span - tw / 2, 0, tw, h)
 }
 
-const maxGlow = () => {
-  let m = 0
-  for (let i = 0; i < meterGlow.length; i++) if (meterGlow[i]! > m) m = meterGlow[i]!
-  for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > m) m = padGlow[i]!
-  for (let i = 0; i < hold.length; i++) if (hold[i]! > m) m = hold[i]!
-  return m
-}
-
-const restMeter = () => {
-  meterGlow.fill(0)
-  hold.fill(0)
-  peaks.a = peaks.m = peaks.b = 0
+const restMeters = () => {
+  level.a = level.b = 0
+  peakHold.a = peakHold.b = 0
+  clipUntil.a = clipUntil.b = 0
 }
 
 const paintIdle = () => {
-  restMeter()
+  restMeters()
   padGlow.fill(0)
-  drawMeter()
+  const now = performance.now() / 1000
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
   drawXy()
   drawPhase()
 }
@@ -224,44 +228,28 @@ const applyFilter = (x: number, y: number) => {
   getEngine()?.setMasterFilter(x, y)
 }
 
-const readPeak = (an: AnalyserNode | undefined, slot: "a" | "b" | "m") => {
+const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
   if (!an) return 0
-  let buf = slot === "a" ? timeA : slot === "b" ? timeB : timeM
+  let buf = slot === "a" ? timeA : timeB
   if (!buf || buf.length !== an.fftSize) {
     buf = new Float32Array(an.fftSize)
     if (slot === "a") timeA = buf
-    else if (slot === "b") timeB = buf
-    else timeM = buf
+    else timeB = buf
   }
   an.getFloatTimeDomainData(buf)
   return peakAbs(buf)
 }
 
-const exciteLvl = (snap: boolean) => {
-  const cols = { a: peaks.a, m: peaks.m, b: peaks.b }
-  for (let col = 0; col < N; col++) {
-    const peak = cols[lvlColumn(col)]
-    const level = meterLevel(peak)
-    hold[col] = snap ? level : Math.max(level, hold[col]!)
-    for (let row = 0; row < N; row++) {
-      const i = (N - 1 - row) * N + col
-      const on = rowLit(level, row) || (row === N - 1 && clipHot(peak)) ? 1 : 0
-      meterGlow[i] = snap ? on : Math.max(on, meterGlow[i]!)
-    }
-  }
-}
-
 const filterBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
 
-const tick = (now: number, snap: boolean) => {
+const tick = (nowMs: number, snap: boolean) => {
   const engine = getEngine()
-  const dt = last ? Math.min(0.08, (now - last) / 1000) : 1 / 60
-  last = now
+  const dt = last ? Math.min(0.08, (nowMs - last) / 1000) : 1 / 60
+  last = nowMs
+  const now = nowMs / 1000
 
   if (!snap) {
-    for (let i = 0; i < meterGlow.length; i++) meterGlow[i] = decay(meterGlow[i]!, dt)
     for (let i = 0; i < padGlow.length; i++) padGlow[i] = decay(padGlow[i]!, dt)
-    for (let i = 0; i < hold.length; i++) hold[i] = decay(hold[i]!, dt, TAU * 1.35)
   }
 
   if (!dragging && !latched && (Math.abs(snapX) > 0.001 || Math.abs(snapY - 0.5) > 0.001)) {
@@ -273,22 +261,30 @@ const tick = (now: number, snap: boolean) => {
     applyFilter(snapX, snapY)
   }
 
-  peaks.a = readPeak(engine?.scopeAnalyser("a"), "a")
-  peaks.b = readPeak(engine?.scopeAnalyser("b"), "b")
-  peaks.m = readPeak(engine?.masterAnalyser(), "m")
-  const live = peaks.m > SILENT || peaks.a > SILENT || peaks.b > SILENT
-  const both = isPlaying("a") && isPlaying("b")
-
-  if (live) exciteLvl(snap)
-  else if (snap) restMeter()
+  const muted = !isSoundOn()
+  let live = false
+  for (const d of ["a", "b"] as const) {
+    const peak = muted ? 0 : readPeak(engine?.channelAnalyser(d), d)
+    const next = dbLevel(peak)
+    if (snap) level[d] = next
+    else if (next >= level[d]) level[d] = next
+    else level[d] = Math.max(next, level[d] - dt * 2.4)
+    if (next >= peakHold[d]) peakHold[d] = next
+    else peakHold[d] = Math.max(next, peakHold[d] - dt * HOLD_FALL)
+    if (clipHot(peak) || peak >= 1) clipUntil[d] = now + CLIP_HOLD
+    if (peak > SILENT || level[d] > DECAY_EPS || peakHold[d] > DECAY_EPS || now < clipUntil[d]) live = true
+  }
 
   if (dragging) paintTrail(padX, padY, 1)
   else if (snap && !filterBusy()) padGlow.fill(0)
 
-  drawMeter()
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
   drawXy()
   drawPhase()
-  return live || both || filterBusy() || (!snap && maxGlow() > DECAY_EPS)
+  const both = isPlaying("a") && isPlaying("b")
+  let padLive = false
+  for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > DECAY_EPS) padLive = true
+  return live || both || filterBusy() || padLive
 }
 
 const stop = () => {
@@ -298,7 +294,7 @@ const stop = () => {
   timer = 0
 }
 
-const visible = () => (meterOn || padOn || held) && !document.hidden && (!!meterOf() || !!padOf())
+const visible = () => (meterOn || padOn || phaseOn || held) && !document.hidden && (!!meters().length || !!padOf() || !!phaseOf())
 
 const loop = (now: number) => {
   raf = 0
@@ -320,7 +316,7 @@ const loop = (now: number) => {
 
 const kick = () => {
   if (!installed || raf || timer) return
-  if (!meterOf() && !padOf()) return
+  if (!meters().length && !padOf() && !phaseOf()) return
   raf = requestAnimationFrame(loop)
 }
 
@@ -353,8 +349,9 @@ const observe = (
 }
 
 const watch = () => {
-  meterIo = observe(meterOf(), meterWatched, meterIo, (v) => { meterIo = v }, (v) => { meterWatched = v }, (v) => { meterOn = v })
+  meterIo = observe(meters()[0] ?? null, meterWatched, meterIo, (v) => { meterIo = v }, (v) => { meterWatched = v }, (v) => { meterOn = v })
   padIo = observe(padOf(), padWatched, padIo, (v) => { padIo = v }, (v) => { padWatched = v }, (v) => { padOn = v })
+  phaseIo = observe(phaseOf(), phaseWatched, phaseIo, (v) => { phaseIo = v }, (v) => { phaseWatched = v }, (v) => { phaseOn = v })
 }
 
 const syncLatch = () => {
