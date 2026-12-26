@@ -342,9 +342,9 @@ const MiniPlayer = AppDef.fragment((h) =>
             )
         ),
       h.a
-        .attrs({ href: AppRoute.Home.href(), class: "mini-home", "aria-label": "Back to the player" })
+        .attrs({ href: AppRoute.Home.href(), class: "mini-home", "aria-label": "Back to the player", draggable: "false" })
         .children(
-          h.span.class("mini-disc").children(h.img.attrs({ class: "mini-art", alt: "", hidden: "", width: "24", height: "24" })),
+          h.span.class("mini-disc").children(h.img.attrs({ class: "mini-art", alt: "", hidden: "", width: "24", height: "24", draggable: "false" })),
           h.span.class("mini-title")
         )
     )

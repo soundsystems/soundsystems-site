@@ -17,6 +17,7 @@ import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
+import { installMiniSwipe } from "./mini-swipe.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
@@ -2384,6 +2385,11 @@ export const installPlayer = () => {
     startDeckACensor()
   })
 
+  installMiniSwipe((dir) => {
+    const d = miniPick()
+    miniDeck = d
+    onStep(d, dir)
+  })
   document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
