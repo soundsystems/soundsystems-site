@@ -409,7 +409,12 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
                   "aria-valuemax": "0",
                   "aria-valuenow": "0",
                   tabindex: "-1"
-                })
+                }).children(
+                  h.span.attrs({ class: "dj-wave-beam", "data-wave-deck": deck, "aria-hidden": "true" }).children(
+                    h.span.class("dj-wave-beam-glow"),
+                    h.span.class("dj-wave-beam-core")
+                  )
+                )
               )
             )
           ),
