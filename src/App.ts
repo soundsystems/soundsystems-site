@@ -938,7 +938,7 @@ const DjPanel = AppDef.fragment((h) =>
             "aria-label": "Slip mode on deck A",
             title: "slip a"
           })
-          .children("slip"),
+          .children("slip a"),
         StemButtons(h, "a", true)
       ),
       h.div.class("dj-slip-side").children(
@@ -952,7 +952,7 @@ const DjPanel = AppDef.fragment((h) =>
             "aria-label": "Slip mode on deck B",
             title: "slip b"
           })
-          .children("slip")
+          .children("slip b")
       )
     ),
     h.div.attrs({ class: "mixer-backdrop", "aria-hidden": "true" }),
