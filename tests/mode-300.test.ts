@@ -9,6 +9,18 @@ type DeckId = "a" | "b"
 
 const loaded = { a: false, b: false }
 const doubled: Array<[DeckId, DeckId]> = []
+let holdTrackFetch: Promise<void> | null = null
+let releaseTrackFetch: (() => void) | null = null
+const armTrackFetchHold = () => {
+  holdTrackFetch = new Promise((resolve) => {
+    releaseTrackFetch = resolve
+  })
+}
+const releaseHeldTrackFetch = () => {
+  releaseTrackFetch?.()
+  holdTrackFetch = null
+  releaseTrackFetch = null
+}
 const engineBase = {
   hasTrack: (d?: DeckId) => (d ? loaded[d] : loaded.a || loaded.b),
   double(from: DeckId, to: DeckId) {
@@ -197,6 +209,26 @@ const installDom = () => {
     disconnect() {}
   }
   g.navigator = { userAgent: "Mozilla/5.0", platform: "Linux", maxTouchPoints: 0 }
+  g.AudioContext = class {
+    state = "running"
+    currentTime = 0
+    sampleRate = 44100
+    destination = {}
+    audioWorklet = {}
+    resume() {
+      return Promise.resolve()
+    }
+    suspend() {
+      return Promise.resolve()
+    }
+    createBuffer() {
+      return {}
+    }
+    createBufferSource() {
+      return { buffer: null, connect() {}, start() {} }
+    }
+  }
+  ;(g.AudioContext as unknown as { prototype: { audioWorklet: object } }).prototype.audioWorklet = {}
   g.HTMLElement = class {}
   g.HTMLInputElement = class {}
   g.HTMLButtonElement = class {}
@@ -228,6 +260,7 @@ const installDom = () => {
         })
       }
     }
+    if (holdTrackFetch) await holdTrackFetch
     return {
       ok: true,
       status: 200,
@@ -258,10 +291,29 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  releaseHeldTrackFetch()
   if (player?.getMode300()) player.setMode300(false)
   const sound = await import("../src/sound.ts")
   sound.setEngineForTest(undefined)
 })
+
+const waitFor = async (ok: () => boolean, ms = 1500) => {
+  const started = Date.now()
+  while (!ok() && Date.now() - started < ms) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+}
+
+const pauseDecks = () => {
+  if (player.isPlaying("a")) player.playDeck("a")
+  if (player.isPlaying("b")) player.playDeck("b")
+}
+
+const ensurePlaylist = async () => {
+  player.installPlayer()
+  await waitFor(() => player.playlistReady(), 1000)
+  assert.equal(player.playlistReady(), true)
+}
 
 test("300 mode writes -22% onto both decks at 0.78x without double-screwing", () => {
   player.setPitch("a", 0.08)
@@ -355,5 +407,89 @@ test("pitch sliders follow 300 mode on both decks", async () => {
   const pos = -Math.sqrt(Math.abs(MODE300_PITCH * 100) / 33)
   assert.equal(Number(pitchInputs.a.value).toFixed(3), pos.toFixed(3))
   assert.equal(Number(pitchInputs.b.value).toFixed(3), pos.toFixed(3))
+  player.setMode300(false)
+})
+
+test("cold 300 mode starts deck A and doubles onto B once A is ready", async () => {
+  const sound = await import("../src/sound.ts")
+  await ensurePlaylist()
+  pauseDecks()
+  player.setMode300(false)
+  loaded.a = false
+  loaded.b = false
+  doubled.length = 0
+  sound.setSound(false)
+  assert.equal(player.isPlaying(), false)
+  assert.equal(player.trackReady("a"), false)
+  assert.equal(sound.isSoundOn(), false)
+
+  player.setMode300(true)
+  assert.equal(player.getMode300(), true)
+  assert.equal(sound.isSoundOn(), true)
+  assert.equal(player.getPitch("a"), MODE300_PITCH)
+  assert.equal(player.getPitch("b"), MODE300_PITCH)
+  assert.equal(readDblcupUnlock(), true)
+  assert.equal(localStorage.getItem(DBLCUP_STORE), "1")
+  assert.equal(localStorage.getItem("sndsys:palette"), DBLCUP_PALETTE)
+  assert.equal(paletteBtn.dataset.name, DBLCUP_PALETTE)
+
+  await waitFor(() => player.trackReady("a") && player.isPlaying("a") && doubled.length > 0)
+  assert.equal(player.trackReady("a"), true)
+  assert.equal(player.isPlaying("a"), true)
+  assert.equal(player.isPlaying("b"), true)
+  assert.deepEqual(doubled.at(-1), ["a", "b"])
+  assert.equal(player.currentTrack("b")?.id, player.currentTrack("a")?.id)
+  assert.equal(player.getPitch("a"), MODE300_PITCH)
+  assert.equal(player.getPitch("b"), MODE300_PITCH)
+  assert.equal(player.getKeyLock("a"), false)
+  assert.equal(player.getKeyLock("b"), false)
+  player.setMode300(false)
+})
+
+test("turning 300 mode off before deck A loads cancels the pending double", async () => {
+  await ensurePlaylist()
+  pauseDecks()
+  player.setMode300(false)
+  loaded.a = false
+  loaded.b = false
+  doubled.length = 0
+  const otherId = player.currentTrack("a")?.id === "sip-a" ? "sip-b" : "sip-a"
+  await player.loadTrackOnDeck(otherId, "b")
+  loaded.b = false
+  armTrackFetchHold()
+  const deckBTrack = player.currentTrack("b")?.id
+  try {
+    assert.equal(player.isPlaying(), false)
+    player.setMode300(true)
+    assert.equal(player.getMode300(), true)
+    assert.equal(player.trackReady("a"), false)
+    assert.equal(doubled.length, 0)
+    player.setMode300(false)
+    assert.equal(player.getMode300(), false)
+    releaseHeldTrackFetch()
+    await waitFor(() => player.trackReady("a") || player.isPlaying("a"), 1000)
+    await new Promise((r) => setTimeout(r, 40))
+    assert.equal(doubled.length, 0)
+    assert.equal(player.currentTrack("b")?.id, deckBTrack)
+  } finally {
+    releaseHeldTrackFetch()
+    if (player.getMode300()) player.setMode300(false)
+  }
+})
+
+test("300 mode on while deck A is playing does not pause deck A", async () => {
+  await ensurePlaylist()
+  pauseDecks()
+  player.setMode300(false)
+  player.playDeck("a")
+  await waitFor(() => player.trackReady("a") && player.isPlaying("a"))
+  assert.equal(player.isPlaying("a"), true)
+  doubled.length = 0
+  player.setMode300(true)
+  assert.equal(player.isPlaying("a"), true)
+  assert.equal(player.getMode300(), true)
+  assert.deepEqual(doubled.at(-1), ["a", "b"])
+  assert.equal(player.getPitch("a"), MODE300_PITCH)
+  assert.equal(player.getPitch("b"), MODE300_PITCH)
   player.setMode300(false)
 })

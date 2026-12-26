@@ -427,12 +427,48 @@ let mode300 = false
 let logoBrake = false
 let savedPitch: Record<Deck, number> | null = null
 let savedKeyLock: Record<Deck, boolean> | null = null
+// Cold-start 300 mode: play A from the triple-click gesture, then double A
+// onto B once A is decoded. Turning 300 off cancels both.
+let mode300PlayPending = false
+let mode300DoublePending = false
 export const getMode300 = () => mode300
 export const deckCruise = (d: Deck) => 1 + pitch[d]
 export const setLogoBrake = (on: boolean) => {
   if (logoBrake === on) return
   logoBrake = on
   applyTransport()
+}
+const cancelMode300Pending = () => {
+  mode300PlayPending = false
+  mode300DoublePending = false
+}
+const doubleMode300 = () => {
+  try {
+    doubleDeck("a", "b")
+  } catch {}
+}
+/** After a cold 300-mode start, play A if needed and double once A is ready. */
+const finishMode300Pending = () => {
+  if (!mode300) {
+    cancelMode300Pending()
+    return
+  }
+  if (mode300PlayPending && decks.a.track && !decks.a.loading) {
+    mode300PlayPending = false
+    if (!isPlaying("a")) playDeck("a")
+  }
+  if (!mode300DoublePending) return
+  if (!trackReady("a") || !isPlaying("a")) return
+  mode300DoublePending = false
+  doubleMode300()
+}
+/** Unlock audio in the triple-click, start deck A, and double when A is ready. */
+const startMode300ColdPlay = () => {
+  gesture()
+  mode300DoublePending = true
+  if (!decks.a.track || decks.a.loading) mode300PlayPending = true
+  else playDeck("a")
+  finishMode300Pending()
 }
 export const setMode300 = (on: boolean) => {
   if (on === getMode300()) return
@@ -446,10 +482,10 @@ export const setMode300 = (on: boolean) => {
     pitch.b = MODE300_PITCH
     mode300 = true
     persistDblcupUnlock()
-    try {
-      doubleDeck("a", "b")
-    } catch {}
+    if (!isPlaying()) startMode300ColdPlay()
+    else doubleMode300()
   } else {
+    cancelMode300Pending()
     mode300 = false
     if (savedPitch) {
       pitch.a = savedPitch.a
@@ -826,6 +862,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   } finally {
     if (seq === st.seq) st.loading = false
     syncUi()
+    if (d === "a") finishMode300Pending()
   }
 }
 
@@ -1322,11 +1359,13 @@ export const playDeck = (d: Deck) => {
     applyTransport()
     syncUi()
     prefetchNext()
+    if (d === "a") finishMode300Pending()
   }
   if (getEngine()?.hasTrack(d) && st.loadedId === st.track.id) {
     st.mode = "playing"
     applyTransport()
     syncUi()
+    if (d === "a") finishMode300Pending()
     const o = other(d)
     if (decks[o].track && decks[o].loadedId !== decks[o].track.id && !decks[o].loading) void loadDeck(o)
     return
@@ -1765,6 +1804,7 @@ const loadPlaylist = async () => {
   } catch {}
   playlistSettled = true
   syncUi()
+  finishMode300Pending()
 }
 
 // ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)
