@@ -1,6 +1,9 @@
 # Developer Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:18:06+00:00" -->
+
+- Keep the home wordmark at its resting size and zoom it with a composite `transform` on `.cc-word-text` while a deck is playing. The zoom follows the stronger deck's motor envelope, so pressing play reaches the full size even with the crossfader centred: rest stays 1, cruise reaches 1.66 below 48rem and 3.33 from 48rem, then clamps and shifts so the scaled mark stays inside the padded viewport. `prefers-reduced-motion` keeps the zoom at rest. The h1 and its letters use `user-select: none` and a default cursor, with pointer only while the palette tap target is active.
 
 ## 0.15.74 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->

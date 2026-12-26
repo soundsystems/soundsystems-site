@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { crossfadeWordmark, deckMotion, stretchWordmark } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, playScaleShiftX, playScaleWordmark, stretchWordmark } from "../src/color-cycle-motion.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -38,4 +38,31 @@ test("responsive stretch follows the mixed motor envelope; reduced motion stays 
     assert.equal(stretchWordmark(1, 0, 1, false, max), 1)
     assert.equal(stretchWordmark(1, 1, .5, true, max), 1)
   }
+})
+
+test("play zoom follows the stronger deck motor; reduced motion stays at rest", () => {
+  for (const max of [1.66, 3.33]) {
+    assert.equal(playScaleWordmark(0, 0, false, max), 1)
+    assert.equal(playScaleWordmark(1, 0, false, max), max)
+    assert.equal(playScaleWordmark(0, 1, false, max), max)
+    assert.equal(playScaleWordmark(0.5, 0, false, max), 1 + (max - 1) / 2)
+    assert.equal(playScaleWordmark(1, 1, true, max), 1)
+  }
+})
+
+test("play zoom clamps to the padded viewport and shifts back on screen", () => {
+  assert.equal(clampPlayScale(3.33, 405.875, 1440), 3.33)
+  assert.equal(clampPlayScale(1.66, 182.64, 390), 1.66)
+  assert.ok(clampPlayScale(3.33, 500, 390) < 3.33)
+  assert.equal(clampPlayScale(1, 405.875, 1440), 1)
+  const desktopShift = playScaleShiftX(352.5, 405.875, 3.33, 1440)
+  const desktopLeft = 352.5 + 405.875 / 2 - (405.875 * 3.33) / 2 + desktopShift
+  const desktopRight = desktopLeft + 405.875 * 3.33
+  assert.ok(desktopLeft >= 24 - 1e-6)
+  assert.ok(desktopRight <= 1440 - 24 + 1e-6)
+  const mobileShift = playScaleShiftX(24, 182.64, 1.66, 390)
+  const mobileLeft = 24 + 182.64 / 2 - (182.64 * 1.66) / 2 + mobileShift
+  const mobileRight = mobileLeft + 182.64 * 1.66
+  assert.ok(mobileLeft >= 24 - 1e-6)
+  assert.ok(mobileRight <= 390 - 24 + 1e-6)
 })
