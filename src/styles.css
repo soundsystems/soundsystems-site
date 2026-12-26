@@ -4460,9 +4460,10 @@ button.dj-track-btn::before {
 }
 
 /* Mini player: a small floating pill in the layout (MiniPlayer in App.ts, state
-   in src/player.ts). data-mini="off" is hidden, "fold" is the round sound
+   in src/player.ts). data-mini="off" is hidden, "fold" is the round play/pause
    button, "full" unfolds to the button, a spinning disc and the song name.
-   It grows to the left from the bottom right corner. */
+   On home it stays folded while the decks are in view. It grows to the left
+   from the bottom right corner. */
 .mini {
   position: fixed;
   z-index: 40;
@@ -4656,24 +4657,15 @@ button.dj-track-btn::before {
   height: 22px;
 }
 
-.mini-off,
-.mini-on {
-  transition:
-    opacity 0.25s ease,
-    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-box: fill-box;
-  transform-origin: 0% 50%;
+/* Play/pause fallback until morphicons binds. Both paths share the same
+   22px box so folded/full and playing/paused never shift layout. */
+.mini-sound .mini-pause,
+.mini-sound.is-on .mini-play {
+  display: none;
 }
 
-.mini-on,
-.mini-sound.is-on .mini-off {
-  opacity: 0;
-  transform: scale(0.6);
-}
-
-.mini-sound.is-on .mini-on {
-  opacity: 1;
-  transform: none;
+.mini-sound.is-on .mini-pause {
+  display: inline;
 }
 
 .mini-home {
@@ -4798,12 +4790,34 @@ html.has-mini footer {
   padding-bottom: calc(2rem + 4rem + env(safe-area-inset-bottom));
 }
 
+/* Phones and tablets: the mixer is a bottom sheet. Hide the pill (and its
+   peek) so they never sit on the sheet. Wide desktop keeps the inline mixer
+   and the pill's normal folded/full behavior. */
+@media (max-width: 63.999rem) {
+  html.mixer-open .mini,
+  html.mixer-open .mini:not([data-mini="off"]) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(0.75rem) scale(0.88);
+    transition:
+      opacity 0.3s ease,
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.45s;
+  }
+
+  html.mixer-open .mini-peek,
+  html.mixer-open .mini-peek.is-on {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mini-peek,
   .mini,
   .mini-home,
-  .mini-off,
-  .mini-on,
   .mini-sound {
     transition: none !important;
   }

@@ -13,7 +13,6 @@ const MUTE: IconInput = "M16.5 9.5l5 5M21.5 9.5l-5 5"
 const UNMUTE: IconInput = "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8"
 const CHIP_MUTE: IconInput = "M7.5 7.5l9 9M16.5 7.5l-9 9"
 const CHIP_LIVE: IconInput = "M8.5 9.4a3.6 3.6 0 0 1 0 5.2M11.2 7.2a6.6 6.6 0 0 1 0 9.6"
-const MINI_UNMUTE: IconInput = "M16 9.2a4.2 4.2 0 0 1 0 5.6M18.8 6.5a8 8 0 0 1 0 11"
 const CLOSE: IconInput = "M6 6l12 12M18 6L6 18"
 const MIXER: IconInput = [
   ["path", { d: "M6 4v16M12 4v16M18 4v16", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round" }],
@@ -89,9 +88,9 @@ const syncMini = () => {
   document.querySelectorAll<HTMLButtonElement>(".mini-sound").forEach((btn) => {
     const svg = btn.querySelector<SVGSVGElement>("svg.mini-icon")
     if (!svg) return
-    const on = btn.classList.contains("is-on")
-    const keep = svg.querySelector<SVGPathElement>("path:first-child")
-    ensure(btn, svg, on ? MINI_UNMUTE : MUTE, on ? "on" : "off", 1.7, "1.7", keep)
+    // Always play/pause: folded or full, home or away. is-on means playing.
+    const playing = btn.classList.contains("is-on")
+    ensure(btn, svg, playing ? PAUSE : PLAY, playing ? "pause" : "play", 2)
   })
 }
 
@@ -140,7 +139,7 @@ export const installMorphIcons = () => {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "aria-pressed"]
+      attributeFilter: ["class", "aria-pressed", "data-mini"]
     })
   }
   new MutationObserver(kick).observe(document.documentElement, {

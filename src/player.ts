@@ -18,6 +18,7 @@ import { deckMoved } from "./deck-moves.ts"
 import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
 import { installMiniSwipe } from "./mini-swipe.ts"
+import { miniPlayerMode } from "./mini-state.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
@@ -1865,13 +1866,13 @@ const loadPlaylist = async () => {
 }
 
 // ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)
-// Away from home it shows whenever there is music; on home it shows whenever
-// the transport row (the original play button) is out of view, above or below
-// (an IntersectionObserver on it: no scroll listeners), and hides once it is
-// back in view. Folded into a round sound
-// button while nothing plays, unfolded (disc + song name) while it does.
-// It sits in the layout, so route changes never remount it: one element, one
-// observer, listeners on document installed once.
+// Away from home it shows whenever there is music. On home it stays folded
+// into a round play/pause button while the transport row (the decks) is in
+// view, and unfolds to the track pill once that row is out of view
+// (an IntersectionObserver on it: no scroll listeners). Folded while nothing
+// plays, unfolded (disc + song name) while it does. .mini-sound is always
+// vinyl-brake play/pause. It sits in the layout, so route changes never
+// remount it: one element, one observer, listeners on document installed once.
 const isHome = () => location.pathname.replace(/\/+$/, "") === ""
 // The main transport row on home (the original play button lives in it).
 const MINI_WATCH = ".cd-controls"
@@ -2252,8 +2253,14 @@ const syncMini = () => {
   const d = miniPick()
   miniDeck = d
   if (playing || !decks[d].loading) miniTap = false
-  const shown = has && (!home || miniRowOut)
-  const state = !shown ? "off" : playing || (miniTap && decks[d].loading) ? "full" : "fold"
+  const loadingTap = miniTap && decks[d].loading
+  const state = miniPlayerMode({
+    hasTrack: has,
+    home,
+    decksInView: home && !miniRowOut,
+    playing,
+    loadingTap
+  })
   const wasFull = mini.dataset.mini === "full"
   if (mini.dataset.mini !== state) mini.dataset.mini = state
   if (state !== "full") syncCoverTint(mini, "")
