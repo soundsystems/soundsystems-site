@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.80 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
+
+### wordmark
+
+- while music plays, the **sound systems** wordmark lights from the bottom with the mix, rising as the track gets louder.
+
 ## 0.15.79 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:12:55+00:00" -->
 
