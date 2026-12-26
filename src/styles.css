@@ -3197,9 +3197,7 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Play/pause for the selected deck: a tool in the mixer's bottom row.
-   Kept for the phone/tablet sheet, where the sheet covers the deck transports.
-   Hidden from 64rem up, where both deck play buttons are already on the page. */
+/* Play/pause for the selected deck: a tool in the mixer's bottom row. */
 .dj-play {
   color: #d6d6d6;
 }
@@ -3626,12 +3624,6 @@ button:focus:not(:focus-visible),
   .dj-tools {
     grid-row: 7;
     margin-top: 0.75rem;
-  }
-
-  /* Both deck transports stay on screen, so the mixer play button is redundant.
-     display:none lets the remaining tools stay centered with the same gap. */
-  .mixer-tools .dj-play {
-    display: none;
   }
 
   .dj-xfade-main {
