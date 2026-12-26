@@ -97,8 +97,9 @@ type DeckState = {
   probe: StemProbe | null
 }
 
-// Decode profile is picked once per session: desktop stereo 44.1 kHz, or the
-// compact mobile mono 22.05 kHz path that keeps peak RAM safe on phones.
+// Decode profile is picked once per session: desktop native stereo 44.1 kHz,
+// or the mobile streamed WASM path that keeps the same rate without a
+// full-track Float32 AudioBuffer.
 
 const DECKS = ["a", "b"] as const
 const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
@@ -258,6 +259,22 @@ const applyStems = (d: Deck) => {
   waveApi?.setWaveStemGains(d, g)
 }
 const yieldMain = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+const resample = async (a: Int16Array, from: number, to: number) => {
+  if (from === to) return a
+  const n = Math.round((a.length * to) / from)
+  const out = new Int16Array(n)
+  const k = from / to
+  const last = a.length - 1
+  for (let i = 0; i < n; i++) {
+    const x = i * k
+    const j = Math.floor(x)
+    const f = x - j
+    const y0 = a[Math.min(j, last)]!
+    out[i] = y0 + (a[Math.min(j + 1, last)]! - y0) * f
+    if (i > 0 && (i & 65535) === 0) await yieldMain()
+  }
+  return out
+}
 // iOS WebKit can Jetsam if the next decodeAudioData starts before the previous
 // AudioBuffer has been released. A short gap lets native decode memory drop.
 const DECODE_GAP_MS = 100
@@ -288,7 +305,7 @@ const decodeStemFile = async (
       if (staleStem(d, s, seq, ac)) return null
       const data = await fetchStem(url, ac.signal)
       if (staleStem(d, s, seq, ac)) return null
-      const out = await decode(data, ctx, sr)
+      const out = await decode(data, ctx, sr, "stem")
       return out
     } catch (e) {
       if (staleStem(d, s, seq, ac)) return null
@@ -605,7 +622,9 @@ const analyse = async (t: Track, pcm: Int16Array, sr: number, pcmR: Int16Array |
   } catch {}
 }
 
-// Decode to 16-bit PCM at the session profile so only the compact planes stay resident.
+// Decode to 16-bit PCM at 44.1 kHz. Desktop uses native decodeAudioData.
+// Mobile streams MP3 through a WASM worker into Int16 so iOS never holds a
+// full-track Float32 buffer. Stems stay mono (one plane).
 const withTimeout = <T>(p: Promise<T>, ms: number) =>
   new Promise<T>((resolve, reject) => {
     const id = window.setTimeout(() => reject(new Error("timeout")), ms)
@@ -649,28 +668,28 @@ const decodeAudioData = (audioCtx: BaseAudioContext, data: ArrayBuffer) =>
     }),
     45000
   )
-const convertAudio = (audio: AudioBuffer, targetSr: number) => {
+const convertAudio = (audio: AudioBuffer, targetSr: number, stereo: boolean) => {
   const chans = audio.numberOfChannels
   const planes: Float32Array[] = []
   for (let c = 0; c < chans; c++) planes.push(audio.getChannelData(c))
-  const stereo = currentDecodeProfile().stereo
   const out = convertDecodedPlanes(planes, audio.length, audio.sampleRate, targetSr, stereo)
   planes.length = 0
   return out
 }
-const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number) => {
+const resamplePlane = async (pcm: Int16Array, from: number, to: number) => resample(pcm, from, to)
+const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, stereo: boolean) => {
   const profile = currentDecodeProfile()
   const rate = targetSr > 0 ? targetSr : profile.sampleRate
   let audio: AudioBuffer | undefined
   try {
     // Fresh context every time: a cached OfflineAudioContext is invalid after
     // the first decode and has crashed iOS WebKit while a live context plays.
-    audio = await decodeAudioData(new OfflineAudioContext(profile.channels, 1, profile.sampleRate), data)
+    audio = await decodeAudioData(new OfflineAudioContext(stereo ? 2 : 1, 1, profile.sampleRate), data)
   } catch {
     // Safari may detach the buffer on a failed decode; the caller retries fetch.
     if (!data.byteLength) throw new Error("decode")
     try {
-      audio = await decodeAudioData(new OfflineAudioContext(profile.channels, 1, profile.sampleRate), data)
+      audio = await decodeAudioData(new OfflineAudioContext(stereo ? 2 : 1, 1, profile.sampleRate), data)
     } catch {
       // Last resort. Decoding on the live context can glitch playback on iOS,
       // so this only runs after two offline attempts failed.
@@ -678,13 +697,41 @@ const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: num
       audio = await decodeAudioData(ctx, data)
     }
   }
-  const converted = convertAudio(audio, rate)
+  const converted = convertAudio(audio, rate, stereo)
   audio = undefined
   await decodeGap()
   return { pcm: converted.l, pcmR: converted.r, sr: rate }
 }
-const decode = (data: ArrayBuffer, ctx: BaseAudioContext, targetSr = currentDecodeProfile().sampleRate) => {
-  const run = decodeGate.then(() => decodeNow(data, ctx, targetSr), () => decodeNow(data, ctx, targetSr))
+const decodeWasm = async (data: ArrayBuffer, targetSr: number, stem: boolean) => {
+  const wasm = await import("./mp3-wasm-client.ts")
+  const out = await wasm.decodeMp3OnWorker(data, stem)
+  const rate = targetSr > 0 ? targetSr : out.sampleRate
+  if (out.sampleRate === rate) return { pcm: out.l, pcmR: out.r, sr: rate }
+  const pcm = await resamplePlane(out.l, out.sampleRate, rate)
+  const pcmR = out.r ? await resamplePlane(out.r, out.sampleRate, rate) : null
+  return { pcm, pcmR, sr: rate }
+}
+const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, kind: "track" | "stem") => {
+  const profile = currentDecodeProfile()
+  const stem = kind === "stem"
+  const stereo = !stem && profile.stereo
+  if (profile.streamedWasm) {
+    try {
+      const header = await import("./mp3-header.ts")
+      if (header.looksLikeMp3(data)) return await decodeWasm(data, targetSr, stem)
+    } catch {
+      // Worker, WASM init, or decode failed: use the native path below.
+    }
+  }
+  return decodeNative(data, ctx, targetSr, stereo)
+}
+const decode = (
+  data: ArrayBuffer,
+  ctx: BaseAudioContext,
+  targetSr = currentDecodeProfile().sampleRate,
+  kind: "track" | "stem" = "track"
+) => {
+  const run = decodeGate.then(() => decodeNow(data, ctx, targetSr, kind), () => decodeNow(data, ctx, targetSr, kind))
   decodeGate = run.then(
     () => {},
     () => {}

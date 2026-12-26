@@ -84,7 +84,7 @@ test("stereo playback keeps distinct L and R channels", () => {
   assert.ok(corr(out.left, out.right) < 0.35, `channels collapsed, corr ${corr(out.left, out.right)}`)
 })
 
-test("mono mobile fallback writes the same sample to L and R", () => {
+test("mono fallback writes the same sample to L and R", () => {
   const sr = 22050
   const { send, render, finite, corr } = makeDeck(sr)
   const mix = fillTone(sr, sr, 330, 8000)
@@ -92,6 +92,29 @@ test("mono mobile fallback writes the same sample to L and R", () => {
   const out = render(20)
   assert.ok(finite(out.left) && finite(out.right))
   assert.ok(corr(out.left, out.right) > 0.999, `mono fallback split channels, corr ${corr(out.left, out.right)}`)
+})
+
+test("stereo 44.1 kHz track plays with mono stems on both channels", () => {
+  const sr = 44100
+  const { send, render, rms, finite, corr } = makeDeck(sr)
+  const n = sr
+  const voc = fillTone(n, sr, 440, 8000)
+  const drm = fillTone(n, sr, 110, 6000)
+  const mixL = new Int16Array(n)
+  const mixR = new Int16Array(n)
+  for (let i = 0; i < n; i++) {
+    mixL[i] = voc[i]! + drm[i]!
+    mixR[i] = voc[i]! + drm[i]!
+  }
+  send({ load: mixL, loadR: mixR, sr, voice: 0 })
+  send({ stems: { v: voc, d: drm }, voice: 0 })
+  send({ stemGain: { m: 1, v: -1, d: 0 }, voice: 0 })
+  const muted = render(24)
+  assert.ok(finite(muted.left) && finite(muted.right), "mono stem mute on stereo track produced NaN")
+  assert.ok(corr(muted.left, muted.right) > 0.999, "mono stems split the stereo track")
+  send({ stemGain: { m: 0, v: 1, d: 0 }, voice: 0 })
+  const solo = render(24)
+  assert.ok(rms(solo.left) > 0.02 && rms(solo.right) > 0.02, "mono vocal solo went silent")
 })
 
 test("stereo stem mute and solo keep L/R separation", () => {

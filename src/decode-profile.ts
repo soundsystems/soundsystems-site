@@ -1,11 +1,14 @@
-// Decode profile for the decks. Desktop browsers keep full stereo at 44.1 kHz
-// so L/R imaging survives. Phones and other constrained devices stay on the
-// compact mono 22.05 kHz path that keeps peak RAM under iOS Jetsam limits.
+// Decode profile for the decks. Desktop browsers use native decodeAudioData
+// at stereo 44.1 kHz. Phones and other constrained devices take the streamed
+// WASM path so they get the same 44.1 kHz stereo tracks (and 44.1 kHz mono
+// stems) without a full-track Float32 AudioBuffer spike.
 
 export type DecodeProfile = {
   channels: 1 | 2
   sampleRate: number
   stereo: boolean
+  /** Mobile / low-memory: lazy-load the WASM worker instead of native decode. */
+  streamedWasm: boolean
 }
 
 export type DecodeEnv = {
@@ -17,11 +20,13 @@ export type DecodeEnv = {
   deviceMemory?: number
 }
 
-export const MOBILE_DECODE_RATE = 22050
-export const DESKTOP_DECODE_RATE = 44100
+export const DECODE_RATE = 44100
+export const DESKTOP_DECODE_RATE = DECODE_RATE
+export const MOBILE_DECODE_RATE = DECODE_RATE
 
-const MOBILE: DecodeProfile = { channels: 1, sampleRate: MOBILE_DECODE_RATE, stereo: false }
-const DESKTOP: DecodeProfile = { channels: 2, sampleRate: DESKTOP_DECODE_RATE, stereo: true }
+const STEREO_441: Omit<DecodeProfile, "streamedWasm"> = { channels: 2, sampleRate: DECODE_RATE, stereo: true }
+const MOBILE: DecodeProfile = { ...STEREO_441, streamedWasm: true }
+const DESKTOP: DecodeProfile = { ...STEREO_441, streamedWasm: false }
 
 const iosLike = (ua: string, platform: string, maxTouchPoints: number) =>
   /iP(hone|ad|od)/.test(ua) || (platform === "MacIntel" && maxTouchPoints > 1)

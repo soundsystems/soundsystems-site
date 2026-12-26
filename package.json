@@ -24,6 +24,7 @@
     "@vercel/speed-insights": "^2.1.1",
     "effect": "^4.2.1",
     "morphicons": "2.0.2",
+    "mpg123-decoder": "^1.0.3",
     "slot-text": "0.3.4"
   },
   "devDependencies": {
