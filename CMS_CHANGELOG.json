@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "deck-icon-morphs",
+      "date": "2026-12-26",
+      "version": "0.15.74",
+      "kind": "release",
+      "title": "Morphing deck control icons",
+      "summary": "Play, mute, playlist and mixer icons morph between their two states. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "playlist-record-crate",
       "date": "2026-12-26",
       "version": "0.15.73",

@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "type": "module",
-  "version": "0.15.73",
+  "version": "0.15.74",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p api",
@@ -23,6 +23,7 @@
     "@vercel/blob": "^2.9.0",
     "@vercel/speed-insights": "^2.1.1",
     "effect": "^4.2.1",
+    "morphicons": "2.0.2",
     "slot-text": "0.3.4"
   },
   "devDependencies": {
