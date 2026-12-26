@@ -39,6 +39,6 @@ test("springs settle on the target, and reduced motion snaps", () => {
 test("sleeve layout keeps every record inside the tray", () => {
   const layout = sleeveLayout(320, 8)
   assert.ok(layout.size >= 52)
-  assert.ok(layout.origin >= 0)
-  assert.ok(layout.origin + layout.size + layout.step * 7 <= 320 + 0.01)
+  assert.ok(layout.origin >= 18)
+  assert.ok(layout.origin + layout.size + layout.step * 7 <= 320 - 18 + 0.01)
 })

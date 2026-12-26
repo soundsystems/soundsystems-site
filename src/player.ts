@@ -56,6 +56,8 @@ export type Track = {
   title: string
   url: string
   art?: string | null
+  /** SoundCloud page for this track, when the playlist snapshot has one. */
+  link?: string | null
   bpm?: number | null
   /** Camelot key (scripts/stems/make-keys.mjs), e.g. 8A. */
   key?: string | null

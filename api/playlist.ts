@@ -11,6 +11,7 @@ type Track = {
   title: string
   url: string
   art?: string | null
+  link?: string | null
   bpm?: number | null
   key?: string | null
   grid?: { bpm: number; offset: number; conf?: number } | null
@@ -40,6 +41,7 @@ export default async function handler(_req: IncomingMessage, res: Res) {
       title: t.title,
       url: t.url,
       art: t.art ?? null,
+      link: typeof t.link === "string" && /^https:\/\/([a-z0-9-]+\.)?soundcloud\.com\//i.test(t.link) ? t.link : null,
       bpm: typeof t.bpm === "number" ? t.bpm : null,
       grid:
         t.grid && typeof t.grid.bpm === "number" && typeof t.grid.offset === "number"

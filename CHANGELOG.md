@@ -7,7 +7,7 @@
 
 ### player and mixer
 
-- the playlist shows a crate of records. sift with a hover, a swipe or the arrow keys, then load a record onto deck A or deck B.
+- the playlist shows a crate of records. sift with a hover, a swipe or the arrow keys, then load a record onto deck A or deck B. tap a record or its title to open the song on soundcloud.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->

@@ -1,6 +1,7 @@
 // Record crate for the playlist dialog. Fixed hit bands pick a sleeve from
 // pointer x, so a standing record never slides out from under the pointer.
-// Springs run on rAF; reduced motion snaps. queue.ts owns load and metadata.
+// Springs run on rAF and write transform only. queue.ts owns load, links and
+// metadata.
 
 export type CrateDeck = "a" | "b"
 
@@ -9,6 +10,7 @@ export type CrateItem = {
   title: string
   art: string
   bpm: number | null
+  link: string
   decks: readonly CrateDeck[]
 }
 
@@ -21,9 +23,11 @@ export type CratePose = {
 export type Spring = { x: number; v: number }
 
 export const STAGGER_MS = 40
-export const SPRING_K = 190
-export const SPRING_D = 24
-const SETTLE = 0.0015
+export const SPRING_K = 210
+export const SPRING_D = 26
+const SETTLE = 0.004
+const PAD_X = 18
+const TAP_SLOP = 8
 
 export const hitBand = (x: number, width: number, n: number): number => {
   if (n <= 0 || width <= 0) return -1
@@ -66,10 +70,11 @@ export const stepSpring = (s: Spring, target: number, dt: number, reduced: boole
 }
 
 export const sleeveLayout = (width: number, n: number) => {
-  const size = Math.max(52, Math.min(78, width * 0.3))
-  const step = n <= 1 ? 0 : Math.min(size * 0.46, Math.max(18, (width - size) / (n - 1)))
+  const inner = Math.max(0, width - PAD_X * 2)
+  const size = Math.max(52, Math.min(74, inner * 0.28))
+  const step = n <= 1 ? 0 : Math.min(size * 0.46, Math.max(18, (inner - size) / (n - 1)))
   const span = size + step * Math.max(0, n - 1)
-  const origin = Math.max(0, (width - span) / 2)
+  const origin = PAD_X + Math.max(0, (inner - span) / 2)
   return { size, step, origin }
 }
 
@@ -93,6 +98,8 @@ type Sleeve = {
 
 export type CrateHandle = {
   sync: (items: readonly CrateItem[]) => void
+  pause: () => void
+  resume: () => void
   destroy: () => void
 }
 
@@ -105,6 +112,7 @@ export const mountCrate = (
   host.setAttribute("role", "listbox")
   host.setAttribute("aria-label", "Records")
   host.setAttribute("aria-orientation", "horizontal")
+  host.dataset.crateRaf = "0"
 
   const tray = document.createElement("div")
   tray.className = "crate-tray"
@@ -117,8 +125,10 @@ export const mountCrate = (
 
   const meta = document.createElement("div")
   meta.className = "crate-meta"
-  const title = document.createElement("span")
+  const title = document.createElement("a")
   title.className = "crate-title"
+  title.target = "_blank"
+  title.rel = "noopener noreferrer"
   const bpm = document.createElement("span")
   bpm.className = "crate-bpm font-mono"
   const loads = document.createElement("div")
@@ -141,18 +151,37 @@ export const mountCrate = (
 
   let items: CrateItem[] = []
   let sleeves: Sleeve[] = []
+  let layout = sleeveLayout(0, 0)
   let active = -1
   let raf = 0
   let last = 0
+  let live = false
   let dragging = false
   let pointerId = -1
+  let tapX = 0
+  let tapY = 0
+  let dragged = false
 
   const selected = () => (active >= 0 ? items[active] ?? null : null)
+
+  const stopRaf = () => {
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
+    last = 0
+    host.dataset.crateRaf = "0"
+  }
 
   const paintMeta = () => {
     const t = selected()
     title.textContent = t?.title ?? ""
     title.title = t?.title ?? ""
+    if (t?.link) {
+      title.href = t.link
+      title.removeAttribute("aria-disabled")
+    } else {
+      title.removeAttribute("href")
+      title.setAttribute("aria-disabled", "true")
+    }
     bpm.textContent = fmtBpm(t?.bpm ?? null)
     const id = t?.id ?? ""
     loadA.dataset.id = id
@@ -172,47 +201,63 @@ export const mountCrate = (
     })
   }
 
-  const applySleeve = (s: Sleeve, i: number, layout: ReturnType<typeof sleeveLayout>) => {
+  const paintStack = () => {
+    sleeves.forEach((s, i) => {
+      s.el.style.zIndex = String(i === active ? 40 : 10 + i)
+    })
+  }
+
+  const paintTransform = (s: Sleeve, i: number) => {
     const x = layout.origin + i * layout.step + s.shift.x
     const y = -s.lift.x * 26
     const scale = 1 + s.lift.x * 0.07
-    s.el.style.width = `${layout.size}px`
-    s.el.style.height = `${layout.size}px`
     s.el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${s.lean.x}deg) scale(${scale})`
-    s.el.style.zIndex = String(10 + Math.round(s.lift.x * 40) + i)
-    s.vinyl.style.transform = `translate3d(${6 + s.lift.x * 10}px, ${-8 - s.lift.x * 10}px, 0)`
   }
 
-  const layoutNow = () => {
-    const layout = sleeveLayout(tray.clientWidth, sleeves.length)
-    sleeves.forEach((s, i) => applySleeve(s, i, layout))
+  const paintAllTransforms = () => {
+    sleeves.forEach((s, i) => paintTransform(s, i))
+  }
+
+  const measure = () => {
+    layout = sleeveLayout(tray.clientWidth, sleeves.length)
+    const size = `${layout.size}px`
+    sleeves.forEach((s) => {
+      s.el.style.width = size
+      s.el.style.height = size
+    })
+    paintAllTransforms()
   }
 
   const tick = (now: number) => {
     raf = 0
+    if (!live) return
     const dt = last ? (now - last) / 1000 : 0.016
     last = now
     const reduced = reduceMotion()
     let moving = false
-    sleeves.forEach((s) => {
+    sleeves.forEach((s, i) => {
       if (now < s.applyAt && !reduced) {
         moving = true
         return
       }
-      if (stepSpring(s.lift, s.goal.lift, dt, reduced)) moving = true
-      if (stepSpring(s.lean, s.goal.lean, dt, reduced)) moving = true
-      if (stepSpring(s.shift, s.goal.shift, dt, reduced)) moving = true
+      const a = stepSpring(s.lift, s.goal.lift, dt, reduced)
+      const b = stepSpring(s.lean, s.goal.lean, dt, reduced)
+      const c = stepSpring(s.shift, s.goal.shift, dt, reduced)
+      if (a || b || c) moving = true
+      paintTransform(s, i)
     })
-    layoutNow()
     if (moving) raf = requestAnimationFrame(tick)
-    else last = 0
+    else {
+      last = 0
+      host.dataset.crateRaf = "0"
+    }
   }
 
   const wake = () => {
-    if (!raf) {
-      last = 0
-      raf = requestAnimationFrame(tick)
-    }
+    if (!live || raf) return
+    last = 0
+    host.dataset.crateRaf = "1"
+    raf = requestAnimationFrame(tick)
   }
 
   const setActive = (next: number, fromPointer: boolean) => {
@@ -226,14 +271,28 @@ export const mountCrate = (
       s.goal = poseFor(i, active)
       s.applyAt = reduced ? now : now + Math.abs(i - origin) * STAGGER_MS
     })
+    paintStack()
     paintMeta()
-    wake()
+    if (reduced) {
+      sleeves.forEach((s) => {
+        s.lift.x = s.goal.lift
+        s.lean.x = s.goal.lean
+        s.shift.x = s.goal.shift
+        s.lift.v = s.lean.v = s.shift.v = 0
+      })
+      paintAllTransforms()
+    } else wake()
     if (!fromPointer && next >= 0) host.focus({ preventScroll: true })
   }
 
   const bandAt = (clientX: number) => {
     const r = tray.getBoundingClientRect()
     return hitBand(clientX - r.left, r.width, sleeves.length)
+  }
+
+  const openSelected = () => {
+    const href = selected()?.link
+    if (href) window.open(href, "_blank", "noopener,noreferrer")
   }
 
   const rebuildHits = () => {
@@ -262,6 +321,7 @@ export const mountCrate = (
       art.className = "crate-art"
       art.alt = ""
       art.decoding = "async"
+      art.loading = "lazy"
       art.draggable = false
       if (t.art) art.src = t.art
       else art.hidden = true
@@ -284,6 +344,8 @@ export const mountCrate = (
       }
     })
     rebuildHits()
+    measure()
+    paintStack()
   }
 
   const paintBadges = () => {
@@ -317,17 +379,20 @@ export const mountCrate = (
     } else {
       paintBadges()
       paintMeta()
-      layoutNow()
     }
     paintBadges()
   }
 
   const onPointerDown = (e: PointerEvent) => {
+    if (!live) return
     if (e.pointerType === "mouse" && e.button !== 0) return
     if ((e.target as Element | null)?.closest(".crate-load")) return
     const i = bandAt(e.clientX)
     if (i < 0) return
     dragging = true
+    dragged = false
+    tapX = e.clientX
+    tapY = e.clientY
     pointerId = e.pointerId
     try {
       tray.setPointerCapture(e.pointerId)
@@ -337,6 +402,7 @@ export const mountCrate = (
   }
 
   const onPointerMove = (e: PointerEvent) => {
+    if (!live) return
     if (!dragging || e.pointerId !== pointerId) {
       if (e.pointerType === "mouse" && !dragging) {
         const i = bandAt(e.clientX)
@@ -344,18 +410,26 @@ export const mountCrate = (
       }
       return
     }
+    if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > TAP_SLOP) dragged = true
     const i = bandAt(e.clientX)
     if (i >= 0) setActive(i, true)
   }
 
   const endPointer = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return
+    const open = dragging && !dragged
     dragging = false
     pointerId = -1
+    if (open) openSelected()
   }
 
   const onKey = (e: KeyboardEvent) => {
     if (!items.length) return
+    if (e.key === "Enter") {
+      e.preventDefault()
+      openSelected()
+      return
+    }
     let next = active
     if (e.key === "ArrowRight" || e.key === "ArrowDown") next = Math.min(items.length - 1, Math.max(0, active) + (active < 0 ? 0 : 1))
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = Math.max(0, (active < 0 ? 0 : active) - 1)
@@ -382,14 +456,30 @@ export const mountCrate = (
   host.addEventListener("keydown", onKey)
   meta.addEventListener("click", onLoadClick)
 
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => layoutNow()) : null
-  ro?.observe(tray)
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    if (live) measure()
+  }) : null
+
+  const pause = () => {
+    live = false
+    dragging = false
+    pointerId = -1
+    stopRaf()
+    ro?.disconnect()
+  }
+
+  const resume = () => {
+    live = true
+    ro?.observe(tray)
+    measure()
+  }
 
   return {
     sync,
+    pause,
+    resume,
     destroy: () => {
-      if (raf) cancelAnimationFrame(raf)
-      ro?.disconnect()
+      pause()
       host.replaceChildren()
     }
   }

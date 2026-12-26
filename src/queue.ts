@@ -18,6 +18,25 @@ let wired = false
 let crate: CrateHandle | null = null
 let crateOrder: string[] = []
 
+// Current playlist snapshot has no SoundCloud field. These are the public
+// pages for the tracks on sndsys.co; a snapshot `link` wins when present.
+const SOUNDCLOUD: Record<string, string> = {
+  "82773766": "https://soundcloud.com/xantonio/left-alone",
+  "2081b6e4": "https://soundcloud.com/xantonio/antonio-bummer-prod-by-woodpecker",
+  "7b649227": "https://soundcloud.com/xantonio/constantine-prod-by-snowee-masn",
+  cdbf2eff: "https://soundcloud.com/saveher/int0y0u",
+  "1000d4f7": "https://soundcloud.com/saveher/dreamland",
+  "6cb33142": "https://soundcloud.com/2seat/feelnothing",
+  "346f80d3": "https://soundcloud.com/2seat/dontwakemeup",
+  "086f270f": "https://soundcloud.com/saveher/still"
+}
+
+const trackLink = (t: Track) => {
+  const raw = typeof t.link === "string" ? t.link.trim() : ""
+  if (/^https:\/\/([a-z0-9-]+\.)?soundcloud\.com\//i.test(raw)) return raw
+  return SOUNDCLOUD[t.id] ?? ""
+}
+
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
   cls?: string,
@@ -119,7 +138,7 @@ const crateItems = (): CrateItem[] => {
     const decks: Array<"a" | "b"> = []
     if (q.a?.id === t.id) decks.push("a")
     if (q.b?.id === t.id) decks.push("b")
-    return [{ id: t.id, title: t.title, art: t.art ?? "", bpm: trackBpm(t), decks }]
+    return [{ id: t.id, title: t.title, art: t.art ?? "", bpm: trackBpm(t), link: trackLink(t), decks }]
   })
 }
 
@@ -153,7 +172,10 @@ const render = () => {
       title: "drag to reorder"
     })
     grip.appendChild(gripIcon())
-    const title = el("span", "queue-title", undefined, t.title)
+    const href = trackLink(t)
+    const title = href
+      ? el("a", "queue-title", { href, target: "_blank", rel: "noopener noreferrer" }, t.title)
+      : el("span", "queue-title", undefined, t.title)
     title.title = t.title
     li.append(grip, title, loadButton(t, i, "a"), loadButton(t, i, "b"))
     list.appendChild(li)
@@ -336,6 +358,7 @@ const wire = (dlg: HTMLDialogElement) => {
   dlg.addEventListener("close", () => {
     endDrag(false)
     if (!dlg.open) dlg.querySelectorAll<HTMLElement>(".queue-deck").forEach((row) => syncCoverTint(row, ""))
+    crate?.pause()
     document.documentElement.classList.remove("queue-open")
     if (opener?.isConnected) opener.focus({ preventScroll: true })
     opener = null
@@ -395,6 +418,7 @@ export const openQueue = (from?: HTMLElement | null) => {
   opener = from ?? (document.activeElement as HTMLElement | null)
   render()
   if (!dialog.open) dialog.showModal()
+  crate?.resume()
   document.documentElement.classList.add("queue-open")
   // First focus: the close button, so Esc / Enter dismisses without surprises.
   dialog.querySelector<HTMLElement>(".queue-close")?.focus({ preventScroll: true })
