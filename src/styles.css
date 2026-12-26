@@ -2958,7 +2958,14 @@ button:focus:not(:focus-visible),
 
 .mixer-faders {
   display: flex;
+  align-items: center;
   gap: 0.25rem;
+}
+
+/* Per-deck 33/66 sits outside the pitch fader on wide screens only. */
+.mixer-faders .dj-range-deck {
+  display: none;
+  flex: none;
 }
 
 .mixer-knobs {
@@ -3726,7 +3733,7 @@ button:focus:not(:focus-visible),
     --booth-pad: 1rem;
     --booth-max: 88rem;
     --booth-gap: 0.5rem;
-    --mixer-col: minmax(22rem, 26rem);
+    --mixer-col: minmax(28.5rem, 30rem);
     --deck-col: minmax(19.5rem, 1fr);
     display: grid;
     grid-template-columns: var(--deck-col) var(--mixer-col) var(--deck-col);
@@ -3855,7 +3862,7 @@ button:focus:not(:focus-visible),
     inset: auto;
     translate: none;
     width: 100%;
-    max-width: 26rem;
+    max-width: 30rem;
     max-height: none;
     margin: 0;
     border: 1px solid #232323;
@@ -3906,6 +3913,25 @@ button:focus:not(:focus-visible),
     flex-wrap: wrap;
     gap: 0.25rem;
     max-width: 100%;
+  }
+
+  .mixer-faders .dj-range-deck {
+    display: inline-grid;
+  }
+
+  .mixer-tools .dj-range {
+    display: none;
+  }
+
+  /* Keep brake/filter and key/slip under the faders now that 33/66 sits outside. */
+  .mixer-chan[data-deck="a"] .mixer-knobs,
+  .mixer-chan[data-deck="a"] .mixer-pills {
+    padding-left: calc(44px + 0.25rem);
+  }
+
+  .mixer-chan[data-deck="b"] .mixer-knobs,
+  .mixer-chan[data-deck="b"] .mixer-pills {
+    padding-right: calc(44px + 0.25rem);
   }
 }
 
