@@ -1,8 +1,8 @@
 // Scratch + deck audio engine. Loaded lazily, only once sound is turned on.
 //
-// Decks run in one AudioWorklet processor. A deck plays a mono sample
-// at a signed, smoothly slewed rate with cubic interpolation, so it can go
-// forward, backward and stand still like a platter under a needle:
+// Decks run in one AudioWorklet processor. A deck plays a mono or stereo
+// sample at a signed, smoothly slewed rate with cubic interpolation, so it can
+// go forward, backward and stand still like a platter under a needle:
 //   - the scratch deck loops one synthesized turn of "record" (a vocal-ish
 //     "ahh" stab and an "ohh" over a quiet bed), generated in code below;
 //   - the track node plays decoded tracks (see player.ts) with two voices:
@@ -40,7 +40,7 @@ class Deck extends AudioWorkletProcessor {
     this.v = []
     for (let i = 0; i < this.nv; i++) {
       this.v.push({
-        pos: 0, r: 0, ended: false, waveformHold: false, waveformResume: null, buf: null, len: 0, sr: 22050, scale: 1, loop: false,
+        pos: 0, r: 0, ended: false, waveformHold: false, waveformResume: null, buf: null, bufR: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0, lo: 0,
@@ -67,16 +67,20 @@ class Deck extends AudioWorkletProcessor {
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
         // sample is buf * gm + sv * gv + sd * gd (so "other" = mix - v - d), with
         // the gains slewed towards their targets (tm, tv, td) while st is set
-        sv: null, sd: null, gm: 1, gv: 0, gd: 0, tm: 1, tv: 0, td: 0, st: false
+        sv: null, sd: null, svR: null, sdR: null, gm: 1, gv: 0, gd: 0, tm: 1, tv: 0, td: 0, st: false,
+        loR: 0
       })
     }
     this.blocks = 0
+    this.kL = 0
+    this.kR = 0
     this.port.onmessage = (e) => {
       const d = e.data
       const one = this.v[d.voice || 0]
       if (d.load) {
         if (!one) return
         one.buf = d.load
+        one.bufR = d.loadR && d.loadR.length === d.load.length ? d.loadR : null
         one.len = d.load.length
         one.sr = d.sr
         one.scale = d.load instanceof Int16Array ? 1 / 32768 : 1
@@ -96,6 +100,7 @@ class Deck extends AudioWorkletProcessor {
       } else if (d.unload) {
         if (!one) return
         one.buf = null
+        one.bufR = null
         one.len = 0
         one.waveformHold = false
         one.waveformResume = null
@@ -115,8 +120,16 @@ class Deck extends AudioWorkletProcessor {
         const sv = d.stems.v
         const sd = d.stems.d
         if (!sv || !sd || sv.length !== one.len || sd.length !== one.len) return
+        const svR = d.stems.vR
+        const sdR = d.stems.dR
+        if (one.bufR) {
+          if (svR && svR.length !== one.len) return
+          if (sdR && sdR.length !== one.len) return
+        }
         one.sv = sv
         one.sd = sd
+        one.svR = one.bufR && svR && svR.length === one.len ? svR : null
+        one.sdR = one.bufR && sdR && sdR.length === one.len ? sdR : null
       } else if (d.stemGain) {
         if (!one || !one.sv || !one.sd) return
         one.tm = d.stemGain.m
@@ -257,6 +270,7 @@ class Deck extends AudioWorkletProcessor {
         const t = this.v[d.double.to]
         if (f && t && f !== t && f.buf) {
           t.buf = f.buf
+          t.bufR = f.bufR
           t.len = f.len
           t.sr = f.sr
           t.scale = f.scale
@@ -271,7 +285,7 @@ class Deck extends AudioWorkletProcessor {
           const waveformWasActive = t.waveformHold || t.waveformResume !== null
           t.waveformHold = false
           t.waveformResume = waveformWasActive ? { rate: f.r, blocks: 3 } : null
-          for (const k of ["sv", "sd", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
+          for (const k of ["sv", "sd", "svR", "sdR", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
           t.rolling = false
           t.tn = 0
           t.sq = -1
@@ -302,12 +316,12 @@ class Deck extends AudioWorkletProcessor {
     v.ka = 0
   }
   noStems(v) {
-    v.sv = v.sd = null
+    v.sv = v.sd = v.svR = v.sdR = null
     v.gm = v.tm = 1
     v.gv = v.gd = v.tv = v.td = 0
     v.st = false
   }
-  at(v, i) {
+  at(v, i, ch) {
     const n = v.len
     if (v.rolling) {
       const { ll, le } = this.rollWindow(v)
@@ -320,19 +334,27 @@ class Deck extends AudioWorkletProcessor {
     } else if (i < 0 || i >= n) {
       return 0
     }
-    if (!v.st || !v.sv || !v.sd) return v.buf[i] * v.scale
-    const sv = v.sv[i]
-    const sd = v.sd[i]
-    if (sv === undefined || sd === undefined) return v.buf[i] * v.scale
-    return (v.buf[i] * v.gm + sv * v.gv + sd * v.gd) * v.scale
+    const buf = ch && v.bufR ? v.bufR : v.buf
+    if (!v.st || !v.sv || !v.sd) return buf[i] * v.scale
+    const svBuf = ch && v.svR ? v.svR : v.sv
+    const sdBuf = ch && v.sdR ? v.sdR : v.sd
+    const sv = svBuf[i]
+    const sd = sdBuf[i]
+    if (sv === undefined || sd === undefined) return buf[i] * v.scale
+    return (buf[i] * v.gm + sv * v.gv + sd * v.gd) * v.scale
   }
-  cubic(v, p) {
+  monoAt(v, i) {
+    const l = this.at(v, i, 0)
+    if (!v.bufR) return l
+    return (l + this.at(v, i, 1)) * 0.5
+  }
+  cubic(v, p, ch) {
     const i0 = Math.floor(p)
     const f = p - i0
-    const y0 = this.at(v, i0 - 1)
-    const y1 = this.at(v, i0)
-    const y2 = this.at(v, i0 + 1)
-    const y3 = this.at(v, i0 + 2)
+    const y0 = this.at(v, i0 - 1, ch)
+    const y1 = this.at(v, i0, ch)
+    const y2 = this.at(v, i0 + 1, ch)
+    const y3 = this.at(v, i0 + 2, ch)
     const c1 = 0.5 * (y2 - y0)
     const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3
     const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
@@ -375,9 +397,9 @@ class Deck extends AudioWorkletProcessor {
     if (!this.kc || this.kc.length < span) this.kc = new Float32Array(span)
     const rs = this.kr
     const cs = this.kc
-    for (let j = 0; j < m; j++) rs[j] = this.at(v, ri + 2 * j)
+    for (let j = 0; j < m; j++) rs[j] = this.monoAt(v, ri + 2 * j)
     const o = base - S
-    for (let j = 0; j < span; j++) cs[j] = this.at(v, o + j)
+    for (let j = 0; j < span; j++) cs[j] = this.monoAt(v, o + j)
     const score = (k) => {
       let c = 0
       let e = 1e-9
@@ -443,17 +465,23 @@ class Deck extends AudioWorkletProcessor {
       v.ga[o] = lead
       v.gn = o
     }
-    let out = 0
+    let outL = 0
+    let outR = 0
+    const right = v.bufR ? 1 : 0
     for (let k = 0; k < 2; k++) {
       const a = v.ga[k]
       if (a >= N) continue
-      out += (0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)) * this.cubic(v, this.wrapRoll(v, v.gp[k]))
+      const w = 0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)
+      const gp = this.wrapRoll(v, v.gp[k])
+      outL += w * this.cubic(v, gp, 0)
+      outR += w * this.cubic(v, gp, right)
       const nextGp = v.gp[k] + gstep
       v.gp[k] = this.wrapRoll(v, nextGp)
       if (v.rolling && Math.abs(v.gp[k] - nextGp) > 1) v.tn = Math.max(v.tn, Math.max(16, Math.round(sampleRate * 0.003)))
       v.ga[k] = a + step
     }
-    return out
+    this.kL = outL
+    this.kR = outR
   }
   render(v, vi, target, L, R) {
     const n = L.length
@@ -646,12 +674,19 @@ class Deck extends AudioWorkletProcessor {
       const kwant = klOk && (shifted || Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
-      let s = 0
-      if (v.kw < 1 || v.sn > 0 || v.tn > 0) s = this.cubic(v, p)
+      const right = v.bufR ? 1 : 0
+      let sL = 0
+      let sR = 0
+      if (v.kw < 1 || v.sn > 0 || v.tn > 0) {
+        sL = this.cubic(v, p, 0)
+        sR = this.cubic(v, p, right)
+      }
       if (v.sn > 0) {
         v.sp += adv
         const w2 = v.sn / 128
-        s = s * (1 - w2) + this.cubic(v, Math.max(0, Math.min(len - 1, v.sp))) * w2
+        const sp = Math.max(0, Math.min(len - 1, v.sp))
+        sL = sL * (1 - w2) + this.cubic(v, sp, 0) * w2
+        sR = sR * (1 - w2) + this.cubic(v, sp, right) * w2
         v.sn--
       }
       if (kwant === 0 && v.kw < 1e-3) {
@@ -659,19 +694,27 @@ class Deck extends AudioWorkletProcessor {
         v.gon = false
         v.ka = 0
       } else if (v.kw === 1) {
-        s = this.klNext(v, p, r, step)
+        this.klNext(v, p, r, step)
+        sL = this.kL
+        sR = this.kR
       } else {
-        s += (this.klNext(v, p, r, step) - s) * v.kw
+        this.klNext(v, p, r, step)
+        sL += (this.kL - sL) * v.kw
+        sR += (this.kR - sR) * v.kw
       }
       // Declick after key lock so a wrap or release cannot overwrite the fade.
       // While key lock is up, fade from the last sample: cubic of the old
       // playhead would be at needle pitch and chirp for a few milliseconds.
       if (v.tn > 0) {
         const w = v.tn / fade
-        if (v.kw >= 0.5) s = v.lo * w + s * (1 - w)
-        else {
+        if (v.kw >= 0.5) {
+          sL = v.lo * w + sL * (1 - w)
+          sR = v.loR * w + sR * (1 - w)
+        } else {
           v.tp += adv
-          s = s * (1 - w) + this.cubic(v, Math.max(0, Math.min(len - 1, v.tp))) * w
+          const tp = Math.max(0, Math.min(len - 1, v.tp))
+          sL = sL * (1 - w) + this.cubic(v, tp, 0) * w
+          sR = sR * (1 - w) + this.cubic(v, tp, right) * w
         }
         v.tn--
       }
@@ -683,12 +726,16 @@ class Deck extends AudioWorkletProcessor {
         gt = ph - Math.floor(ph) < 0.5 ? 1 : 1 - gdepth
       }
       v.gg += (gt - v.gg) * kg
-      s *= v.gg
+      sL *= v.gg
+      sR *= v.gg
       const a = Math.abs(r) * 8
-      s *= a < 1 ? a : 1
-      v.lo = s
-      L[i] = s
-      if (R !== L) R[i] = s
+      const fadeR = a < 1 ? a : 1
+      sL *= fadeR
+      sR *= fadeR
+      v.lo = sL
+      v.loR = sR
+      L[i] = sL
+      if (R !== L) R[i] = sR
     }
   }
   process(_inputs, outputs, params) {
@@ -909,12 +956,12 @@ export type Engine = {
   blip(): void
   /** A track is loaded on this deck (either deck when omitted). */
   hasTrack(deck?: DeckId): boolean
-  /** Load a mono Int16 sample onto one deck, cued at 0. grid = first downbeat in seconds. */
-  loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number, grid?: number): void
+  /** Load Int16 PCM onto one deck, cued at 0. samplesR is the right plane when the decode is stereo. grid = first downbeat in seconds. */
+  loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number, grid?: number, samplesR?: Int16Array | null): void
   /** Auto gain for the deck's track in dB (0 = as is), glided over ~50 ms. */
   setTrackGain(deck: DeckId, db: number): void
   /** Vocals and drums stems for the deck's loaded track (same length and rate). */
-  loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array): void
+  loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array, vocalsR?: Int16Array | null, drumsR?: Int16Array | null): void
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
   setStemGains(deck: DeckId, g: { m: number; v: number; d: number }): void
   /** Per-deck echo, sent after the channel fader and returned after the
@@ -1458,18 +1505,25 @@ export const createEngine = async (
       scratchGain.gain.linearRampToValueAtTime(0, t + 0.22)
     },
     hasTrack: (deck) => (deck ? loaded[deck] : loaded.a || loaded.b),
-    loadTrack(deck, samples, sr, grid = 0) {
+    loadTrack(deck, samples, sr, grid = 0, samplesR = null) {
       pos[deck] = 0
       trackLen[deck] = samples.length / sr
-      track.port.postMessage({ load: samples, sr, loop: false, start: 0, grid, voice: deck === "b" ? 1 : 0 }, [samples.buffer])
+      const right = samplesR && samplesR.length === samples.length ? samplesR : null
+      const transfer = right ? [samples.buffer, right.buffer] : [samples.buffer]
+      track.port.postMessage({ load: samples, loadR: right, sr, loop: false, start: 0, grid, voice: deck === "b" ? 1 : 0 }, transfer)
       loaded[deck] = true
     },
     setTrackGain(deck, db) {
       const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
       strips[deck].trim.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
     },
-    loadStems(deck, v, d) {
-      track.port.postMessage({ stems: { v, d }, voice: deck === "b" ? 1 : 0 }, [v.buffer, d.buffer])
+    loadStems(deck, v, d, vR = null, dR = null) {
+      const rightV = vR && vR.length === v.length ? vR : null
+      const rightD = dR && dR.length === d.length ? dR : null
+      const transfer = [v.buffer, d.buffer]
+      if (rightV) transfer.push(rightV.buffer)
+      if (rightD) transfer.push(rightD.buffer)
+      track.port.postMessage({ stems: { v, d, vR: rightV, dR: rightD }, voice: deck === "b" ? 1 : 0 }, transfer)
     },
     setEcho(deck, e) {
       const t = ctx.currentTime

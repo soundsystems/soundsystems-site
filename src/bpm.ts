@@ -1,4 +1,4 @@
-// Tempo estimate for a decoded track (mono Int16). Loaded lazily with a track.
+// Tempo estimate for a decoded track (mono Int16, or the L/R sum of stereo). Loaded lazily with a track.
 // 1. Onset strength: per 128-sample hop, log energy in a high band (snare/hats)
 //    and, weighted less, a low band (kick); sum of the rises.
 // 2. Autocorrelation of the onset curve over lags for 60-160 BPM, each lag also
@@ -17,7 +17,7 @@ const HALF_W = 0.5
 const DBL_W = 0.25
 const PS = 1
 
-export const detectBpm = (pcm: Int16Array, sr: number): number | null => {
+export const detectBpm = (pcm: Int16Array, sr: number, pcmR: Int16Array | null = null): number | null => {
   const total = pcm.length / sr
   if (total < 6) return null
   // Analyse up to 75s from the middle-ish of the track (skips quiet intros).
@@ -42,7 +42,8 @@ export const detectBpm = (pcm: Int16Array, sr: number): number | null => {
     let sh = 0
     const base = s0 + f * hop
     for (let i = 0; i < hop; i++) {
-      const x = pcm[base + i] / 32768
+      const sample = pcmR ? ((pcm[base + i]! + (pcmR[base + i] ?? 0)) >> 1) : pcm[base + i]!
+      const x = sample / 32768
       lo = aLo * lo + (1 - aLo) * x
       lo2 = aLo * lo2 + (1 - aLo) * lo
       mid = aMid * mid + (1 - aMid) * x

@@ -40,3 +40,18 @@ test("fitStem returns the same buffer when no shift or pad is needed", () => {
   const src = new Int16Array([1, 2, 3, 4, 5])
   assert.equal(fitStem(src, 5, 0), src)
 })
+
+test("stereo probe and lag use the mono sum and the same shift fits both planes", async () => {
+  const sr = 22050
+  const n = sr * 7
+  const left = tone(n, 220, sr)
+  const right = tone(n, 220, sr)
+  const probe = takeProbe(left, sr, right)
+  assert.ok(probe)
+  const lag = await stemLag(probe, tone(n, 220, sr, 11), tone(n, 220, sr, 11), sr, async () => {}, tone(n, 220, sr, 11), tone(n, 220, sr, 11))
+  assert.equal(lag, 11)
+  const fittedL = fitStem(left, n, lag)
+  const fittedR = fitStem(right, n, lag)
+  assert.equal(fittedL.length, n)
+  assert.equal(fittedR.length, n)
+})

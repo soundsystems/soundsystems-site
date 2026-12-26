@@ -241,7 +241,7 @@ const installScrubbing = () => {
 const MEASURE_YIELD = 1 << 16
 
 /** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
-const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
+const measure = (pcm: Int16Array, sr: number, hop: number, n: number, pcmR: Int16Array | null = null) => {
   const raw = new Float32Array(n * 3)
   const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
   const aM = 1 - Math.exp((-2 * Math.PI * MID_HZ) / sr)
@@ -266,7 +266,8 @@ const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
   }
   const last = pcm.length
   for (let i = 0; i < last && col < n; i++) {
-    const x = pcm[i]! * (1 / 32768)
+    const sample = pcmR ? ((pcm[i]! + (pcmR[i] ?? 0)) >> 1) : pcm[i]!
+    const x = sample * (1 / 32768)
     lp += aL * (x - lp)
     mp += aM * (x - mp)
     const lo = lp < 0 ? -lp : lp
@@ -283,7 +284,7 @@ const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
   return raw
 }
 
-const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: number) => {
+const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: number, pcmR: Int16Array | null = null) => {
   const raw = new Float32Array(n * 3)
   const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
   const aM = 1 - Math.exp((-2 * Math.PI * MID_HZ) / sr)
@@ -308,7 +309,8 @@ const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: numb
   }
   const last = pcm.length
   for (let i = 0; i < last && col < n; i++) {
-    const x = pcm[i]! * (1 / 32768)
+    const sample = pcmR ? ((pcm[i]! + (pcmR[i] ?? 0)) >> 1) : pcm[i]!
+    const x = sample * (1 / 32768)
     lp += aL * (x - lp)
     mp += aM * (x - mp)
     const lo = lp < 0 ? -lp : lp
@@ -366,11 +368,11 @@ export const clearDeckWave = (d: Deck) => {
 }
 
 export const setDeckWave = (
-  d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number; confidence: number | undefined }
+  d: Deck, pcm: Int16Array, sr: number, meta: { bpm: number | null; grid: number; confidence: number | undefined }, pcmR: Int16Array | null = null
 ) => {
   const hop = Math.max(48, Math.round(sr / COLS_PER_SEC))
   const n = Math.max(1, Math.ceil(pcm.length / hop))
-  const raw = measure(pcm, sr, hop, n)
+  const raw = measure(pcm, sr, hop, n, pcmR)
   const scale = scaleOf(raw, n)
   const duration = pcm.length / sr
   const { bpm, grid, confidence } = meta
@@ -388,11 +390,17 @@ export const setDeckWave = (
 }
 
 /** Vocals and drums, already fitted to the track. Same scale as the mix. */
-export const setDeckWaveStems = async (d: Deck, vocals: Int16Array, drums: Int16Array) => {
+export const setDeckWaveStems = async (
+  d: Deck,
+  vocals: Int16Array,
+  drums: Int16Array,
+  vocalsR: Int16Array | null = null,
+  drumsR: Int16Array | null = null
+) => {
   const o = waves[d]
   if (!o) return
-  const voc = pack(await measureYielding(vocals, o.sr, o.hop, o.n), o.scale)
-  const drm = pack(await measureYielding(drums, o.sr, o.hop, o.n), o.scale)
+  const voc = pack(await measureYielding(vocals, o.sr, o.hop, o.n, vocalsR), o.scale)
+  const drm = pack(await measureYielding(drums, o.sr, o.hop, o.n, drumsR), o.scale)
   const cur = waves[d]
   if (!cur || cur !== o) return
   waves[d] = {

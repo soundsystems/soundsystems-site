@@ -20,6 +20,8 @@ import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
+import { currentDecodeProfile } from "./decode-profile.ts"
+import { convertDecodedPlanes } from "./pcm-convert.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
 import {
   getEngine,
@@ -92,7 +94,8 @@ type DeckState = {
   probe: StemProbe | null
 }
 
-const DECODE_RATE = 22050 // mono at 22.05kHz, 16-bit: ~2.6MB per minute
+// Decode profile is picked once per session: desktop stereo 44.1 kHz, or the
+// compact mobile mono 22.05 kHz path that keeps peak RAM safe on phones.
 
 const DECKS = ["a", "b"] as const
 const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
@@ -283,7 +286,7 @@ const decodeStemFile = async (
       const data = await fetchStem(url, ac.signal)
       if (staleStem(d, s, seq, ac)) return null
       const out = await decode(data, ctx, sr)
-      return out.pcm
+      return out
     } catch (e) {
       if (staleStem(d, s, seq, ac)) return null
       if (tries > 0) throw e
@@ -306,27 +309,29 @@ const loadStemsNow = async (d: Deck) => {
   s.loading = true
   syncUi()
   try {
-    let v: Int16Array | null = await decodeStemFile(d, s, seq, ac, t.stems.vocals, eng.ctx, st.sr)
+    let v = await decodeStemFile(d, s, seq, ac, t.stems.vocals, eng.ctx, st.sr)
     if (!v || staleStem(d, s, seq, ac)) return
-    let dr: Int16Array | null = await decodeStemFile(d, s, seq, ac, t.stems.drums, eng.ctx, st.sr)
+    let dr = await decodeStemFile(d, s, seq, ac, t.stems.drums, eng.ctx, st.sr)
     if (!dr || staleStem(d, s, seq, ac)) return
-    const lag = await stemLag(st.probe, v, dr, st.sr, yieldMain)
+    const lag = await stemLag(st.probe, v.pcm, dr.pcm, st.sr, yieldMain, v.pcmR, dr.pcmR)
     if (staleStem(d, s, seq, ac)) return
-    const fv = fitStem(v, st.len, lag)
-    const fd = fitStem(dr, st.len, lag)
-    if (fv !== v) v = null
-    if (fd !== dr) dr = null
+    const fv = fitStem(v.pcm, st.len, lag)
+    const fd = fitStem(dr.pcm, st.len, lag)
+    const fvR = v.pcmR ? fitStem(v.pcmR, st.len, lag) : null
+    const fdR = dr.pcmR ? fitStem(dr.pcmR, st.len, lag) : null
+    v = null
+    dr = null
     // Measure the visual first, while the buffers are still on this thread.
     // loadStems transfers them to the worklet and detaches the arrays.
     if (waveApi) {
       try {
-        await waveApi.setDeckWaveStems(d, fv, fd)
+        await waveApi.setDeckWaveStems(d, fv, fd, fvR, fdR)
       } catch {
         // A visual-only failure must not block the audio buffer transfer.
       }
     }
     if (staleStem(d, s, seq, ac) || !getEngine()?.hasTrack(d)) return
-    eng.loadStems(d, fv, fd)
+    eng.loadStems(d, fv, fd, fvR, fdR)
     s.ready = true
     applyStems(d)
   } catch {
@@ -579,12 +584,12 @@ export const onPlayerChange = (fn: Listener) => {
   listeners.add(fn)
 }
 
-const analyse = async (t: Track, pcm: Int16Array, sr: number) => {
+const analyse = async (t: Track, pcm: Int16Array, sr: number, pcmR: Int16Array | null = null) => {
   if (typeof t.bpm === "number" || t.grid || detected.has(t.url)) return
   try {
     const m = await import("./bpm.ts")
     const hit = m.cachedBpm(t.url)
-    const bpm = hit ?? m.detectBpm(pcm, sr)
+    const bpm = hit ?? m.detectBpm(pcm, sr, pcmR)
     if (bpm) {
       detected.set(t.url, bpm)
       if (hit === null) m.saveBpm(t.url, bpm)
@@ -592,7 +597,7 @@ const analyse = async (t: Track, pcm: Int16Array, sr: number) => {
   } catch {}
 }
 
-// Decode to mono Int16 at a low rate so only one small buffer stays resident.
+// Decode to 16-bit PCM at the session profile so only the compact planes stay resident.
 const withTimeout = <T>(p: Promise<T>, ms: number) =>
   new Promise<T>((resolve, reject) => {
     const id = window.setTimeout(() => reject(new Error("timeout")), ms)
@@ -610,10 +615,9 @@ const withTimeout = <T>(p: Promise<T>, ms: number) =>
 
 // decodeAudioData is serialized: a track load and a stem tap must not decode
 // together on a phone. Each decode uses a fresh OfflineAudioContext (WebKit
-// cannot reuse one) and converts straight to mono Int16 at the target rate so
+// cannot reuse one) and converts straight to Int16 at the target rate so
 // the Float32 AudioBuffer can be dropped before the next file.
 let decodeGate: Promise<void> = Promise.resolve()
-const toInt16 = (v: number) => (v < -1 ? -32768 : v > 1 ? 32767 : Math.round(v * 32767))
 const decodeAudioData = (audioCtx: BaseAudioContext, data: ArrayBuffer) =>
   withTimeout(
     new Promise<AudioBuffer>((resolve, reject) => {
@@ -637,49 +641,28 @@ const decodeAudioData = (audioCtx: BaseAudioContext, data: ArrayBuffer) =>
     }),
     45000
   )
-const mixToInt16 = (audio: AudioBuffer, targetSr: number) => {
-  const srcSr = audio.sampleRate
+const convertAudio = (audio: AudioBuffer, targetSr: number) => {
   const chans = audio.numberOfChannels
-  const srcN = audio.length
   const planes: Float32Array[] = []
   for (let c = 0; c < chans; c++) planes.push(audio.getChannelData(c))
-  const at = (i: number) => {
-    let v = planes[0]![i]!
-    for (let c = 1; c < chans; c++) v += planes[c]![i]!
-    return chans === 1 ? v : v / chans
-  }
-  if (srcSr === targetSr || srcN === 0) {
-    const out = new Int16Array(srcN)
-    for (let i = 0; i < srcN; i++) out[i] = toInt16(at(i))
-    planes.length = 0
-    return out
-  }
-  const n = Math.max(1, Math.round((srcN * targetSr) / srcSr))
-  const out = new Int16Array(n)
-  const k = srcSr / targetSr
-  const last = srcN - 1
-  for (let i = 0; i < n; i++) {
-    const x = i * k
-    const j = Math.min(Math.floor(x), last)
-    const f = x - j
-    const y0 = at(j)
-    const y1 = at(Math.min(j + 1, last))
-    out[i] = toInt16(y0 + (y1 - y0) * f)
-  }
+  const stereo = currentDecodeProfile().stereo
+  const out = convertDecodedPlanes(planes, audio.length, audio.sampleRate, targetSr, stereo)
   planes.length = 0
   return out
 }
 const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number) => {
+  const profile = currentDecodeProfile()
+  const rate = targetSr > 0 ? targetSr : profile.sampleRate
   let audio: AudioBuffer | undefined
   try {
     // Fresh context every time: a cached OfflineAudioContext is invalid after
     // the first decode and has crashed iOS WebKit while a live context plays.
-    audio = await decodeAudioData(new OfflineAudioContext(1, 1, DECODE_RATE), data)
+    audio = await decodeAudioData(new OfflineAudioContext(profile.channels, 1, profile.sampleRate), data)
   } catch {
     // Safari may detach the buffer on a failed decode; the caller retries fetch.
     if (!data.byteLength) throw new Error("decode")
     try {
-      audio = await decodeAudioData(new OfflineAudioContext(1, 1, DECODE_RATE), data)
+      audio = await decodeAudioData(new OfflineAudioContext(profile.channels, 1, profile.sampleRate), data)
     } catch {
       // Last resort. Decoding on the live context can glitch playback on iOS,
       // so this only runs after two offline attempts failed.
@@ -687,13 +670,12 @@ const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: num
       audio = await decodeAudioData(ctx, data)
     }
   }
-  const sr = targetSr > 0 ? targetSr : audio.sampleRate
-  const pcm = mixToInt16(audio, sr)
+  const converted = convertAudio(audio, rate)
   audio = undefined
   await decodeGap()
-  return { pcm, sr }
+  return { pcm: converted.l, pcmR: converted.r, sr: rate }
 }
-const decode = (data: ArrayBuffer, ctx: BaseAudioContext, targetSr = DECODE_RATE) => {
+const decode = (data: ArrayBuffer, ctx: BaseAudioContext, targetSr = currentDecodeProfile().sampleRate) => {
   const run = decodeGate.then(() => decodeNow(data, ctx, targetSr), () => decodeNow(data, ctx, targetSr))
   decodeGate = run.then(
     () => {},
@@ -720,30 +702,31 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     const res = await fetch(t.url)
     if (!res.ok) throw new Error(String(res.status))
     let pcm: Int16Array
+    let pcmR: Int16Array | null
     let sr: number
     try {
-      ;({ pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx))
+      ;({ pcm, pcmR, sr } = await decode(await res.arrayBuffer(), eng.ctx))
     } catch {
       // A failed decode can detach the buffer on iOS; fetch again and retry once.
       const again = await fetch(t.url)
       if (!again.ok) throw new Error(String(again.status))
-      ;({ pcm, sr } = await decode(await again.arrayBuffer(), eng.ctx))
+      ;({ pcm, pcmR, sr } = await decode(await again.arrayBuffer(), eng.ctx))
     }
     if (seq !== st.seq) return false
     // Tempo first: loadTrack hands the samples over to the audio thread.
-    await analyse(t, pcm, sr)
+    await analyse(t, pcm, sr, pcmR)
     if (seq !== st.seq) return false
     st.len = pcm.length
     st.sr = sr
-    st.probe = takeProbe(pcm, sr)
+    st.probe = takeProbe(pcm, sr, pcmR)
     eng.setTrackGain(d, trackGainDb(t))
     // Measure if the visual module is ready, before transferring the samples.
     withWave((wave) => wave.setDeckWave(d, pcm, sr, {
       bpm: t.grid?.bpm ?? null,
       grid: t.grid?.offset ?? 0,
       confidence: t.grid?.conf
-    }))
-    eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0)
+    }, pcmR))
+    eng.loadTrack(d, pcm, sr, t.grid?.offset ?? 0, pcmR)
     // The engine cues the playhead at 0. That is the cue point until it is moved.
     cuePoint[d] = 0
     cueSet[d] = false
@@ -919,9 +902,13 @@ export const analyzeTrack = async (t: Track) => {
   if (trackBpm(t) && lengths.has(t.url)) return
   const res = await fetch(t.url)
   if (!res.ok) throw new Error(String(res.status))
-  const { pcm, sr } = await decode(await res.arrayBuffer(), new OfflineAudioContext(1, 1, DECODE_RATE))
+  const profile = currentDecodeProfile()
+  const { pcm, pcmR, sr } = await decode(
+    await res.arrayBuffer(),
+    new OfflineAudioContext(profile.channels, 1, profile.sampleRate)
+  )
   lengths.set(t.url, pcm.length / sr)
-  await analyse(t, pcm, sr)
+  await analyse(t, pcm, sr, pcmR)
 }
 
 /** Put a track on a deck and wait until it is decoded. A playing deck keeps
