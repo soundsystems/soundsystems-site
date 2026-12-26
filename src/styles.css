@@ -3664,6 +3664,32 @@ button:focus:not(:focus-visible),
     grid-area: titlea;
     width: 100%;
     max-width: min(100%, 30rem);
+    /* Mirror deck B: pack to the mixer (inside/right) with art on that edge
+       and the title to its left. row-reverse makes flex-start the right edge. */
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    padding-inline: 0 var(--cd-queue-icon-inset);
+    text-align: end;
+    overflow: hidden;
+  }
+
+  .cd-section:has(.dj) button.cd-track-btn {
+    padding-inline: 0 var(--cd-queue-icon-inset);
+  }
+
+  .cd-section:has(.dj) .cd-track .track-skel,
+  .cd-section:has(.dj) .cd-track .track-ghost-content {
+    flex-direction: row-reverse;
+  }
+
+  .cd-section:has(.dj) .cd-track > .track-ghost {
+    left: auto;
+    right: var(--cd-queue-icon-inset, 0px);
+  }
+
+  .cd-section:has(.dj) .cd-track-title {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .dj-disc {
@@ -4746,6 +4772,13 @@ button.dj-track-btn:not(.is-skel) {
   background-image: radial-gradient(ellipse 8rem 115% at 1.4rem 50%,
     color-mix(in srgb, var(--album-tint) 22%, transparent), transparent 98%);
   transition: --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (min-width: 64rem) {
+  /* Deck A art sits on the mixer side, so the tint starts there and fades out. */
+  .cd-section:has(.dj) button.cd-track-btn:not(.is-skel) {
+    background-image: radial-gradient(ellipse 8rem 115% at calc(100% - 1.4rem) 50%,
+      color-mix(in srgb, var(--album-tint) 22%, transparent), transparent 98%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   button.cd-track-btn:not(.is-skel),
