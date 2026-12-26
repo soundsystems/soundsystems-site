@@ -1072,7 +1072,7 @@ const tToSheet = (t: Trav, dlg: HTMLDialogElement) => {
   tStopFollow(t)
   tLift(t, el)
   if (t === tpT) {
-    el.classList.add("is-tp-dock") // bigger scopes, "bpm" under the lines
+    el.classList.add("is-tp-dock") // bigger scopes in the sheet
     holdScope(true) // the scope loop keeps drawing while it is in the sheet
     holdPhosphor(true)
   }

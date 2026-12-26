@@ -4752,13 +4752,11 @@ html.has-mini footer {
   display: none;
 }
 
-/* Two tempo lines, one per deck, each with its tiny scope; one "bpm" unit to
-   the right, centred across both lines. */
+/* Two tempo lines, one per deck, each with its tiny scope. */
 .dj-tempo {
   position: relative;
   display: grid;
-  /* Equal side columns keep the two deck lines centred on the page; the
-     "bpm" unit sits in the right one. */
+  /* Equal side columns keep the two deck lines centred on the page. */
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   column-gap: 0.5rem;
@@ -4791,6 +4789,13 @@ html.has-mini footer {
   text-align: right;
 }
 
+/* Desktop only: "bpm" sits inline after each count. Hidden on phones so the
+   row stays just the number. */
+.dj-bpm-unit {
+  display: none;
+  color: #8a8a8a;
+}
+
 .dj-tempo-row .dj-key {
   text-align: right;
   color: #8a8a8a;
@@ -4807,16 +4812,10 @@ html.has-mini footer {
   color: #8a8a8a;
 }
 
-.dj-tempo-unit {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  justify-self: start;
-}
-
 /* Phones: while the mixer sheet is open (or opening or closing) the tempo
    readout is taken out of the flow and positioned on the viewport so it can
    glide between its spot on the page (held by .dj-tempo-ph) and the slot in the
-   sheet (see dj.ts). Docked, it has bigger scopes and "bpm" under the lines. */
+   sheet (see dj.ts). Docked, it has bigger scopes. */
 .dj-tempo.is-tp-float {
   position: fixed;
   z-index: 70;
@@ -4856,12 +4855,6 @@ html.has-mini footer {
   height: 1.25rem;
 }
 
-.dj-tempo.is-tp-dock .dj-tempo-unit {
-  grid-column: 1;
-  grid-row: 3;
-  justify-self: center;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dj-tempo.is-tp-float .dj-scope {
     transition: none;
@@ -4873,13 +4866,17 @@ html.has-mini footer {
     display: none;
   }
 
-  /* The stacked waveforms replace the tiny scopes. BPM and key stay. */
+  /* The stacked waveforms replace the tiny scopes. BPM, unit and key stay. */
   .dj-scope {
     display: none;
   }
 
+  .dj-bpm-unit {
+    display: inline;
+  }
+
   .dj-tempo-row {
-    grid-template-columns: 0.6rem 2.2rem 1.4rem;
+    grid-template-columns: 0.6rem 2.2rem auto 1.4rem;
   }
 }
 
