@@ -60,6 +60,8 @@ class Deck extends AudioWorkletProcessor {
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
+        // flip censor: reverse the audible head for a beat while bg keeps cruising
+        censor: false, censorLeft: 0,
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
         // sample is buf * gm + sv * gv + sd * gd (so "other" = mix - v - d), with
         // the gains slewed towards their targets (tm, tv, td) while st is set
@@ -83,6 +85,8 @@ class Deck extends AudioWorkletProcessor {
         one.ended = false
         one.waveformHold = false
         one.waveformResume = null
+        one.censor = false
+        one.censorLeft = 0
         this.noStems(one)
       } else if (d.unload) {
         if (!one) return
@@ -94,6 +98,8 @@ class Deck extends AudioWorkletProcessor {
         one.sq = -1
         one.sa = false
         one.pr = false
+        one.censor = false
+        one.censorLeft = 0
       } else if (d.stems) {
         if (!one || !one.buf) return
         // same length as the track (a decoder can pad or trim a few samples)
@@ -144,6 +150,8 @@ class Deck extends AudioWorkletProcessor {
         if (one) {
           one.waveformHold = true
           one.waveformResume = null
+          one.censor = false
+          one.censorLeft = 0
         }
       } else if (d.waveformRelease) {
         if (one && one.len && one.waveformHold) {
@@ -157,6 +165,8 @@ class Deck extends AudioWorkletProcessor {
             one.sq = -1
             one.sa = false
             one.bl = false
+            one.censor = false
+            one.censorLeft = 0
           }
           // Resume at transport speed in the same worklet message as the
           // landing. A stale k-rate parameter must not nudge the new position.
@@ -175,6 +185,8 @@ class Deck extends AudioWorkletProcessor {
             v.sq = -1
             v.sa = false
             v.bl = false
+            v.censor = false
+            v.censorLeft = 0
           }
         }
       } else if (d.skip !== undefined) {
@@ -185,6 +197,8 @@ class Deck extends AudioWorkletProcessor {
           one.sq = -1
           one.sa = false
           one.bl = false
+          one.censor = false
+          one.censorLeft = 0
         }
       } else if (d.fx) {
         for (let i = 0; i < this.nv; i++) {
@@ -207,6 +221,20 @@ class Deck extends AudioWorkletProcessor {
             one.pos = one.bg
           }
           one.divert = !!d.slip.divert
+        }
+      } else if (d.censor) {
+        if (!one || !one.len) return
+        if (d.censor.on) {
+          if (!one.censor) {
+            if (one.rolling) one.bg = one.slip
+            else if (!(one.slipOn && one.divert)) one.bg = one.pos
+          }
+          one.censor = true
+          one.censorLeft = Math.max(1, Math.round((d.censor.dur || 0.5) * sampleRate))
+          if (d.censor.cruise !== undefined) one.cruise = d.censor.cruise
+          one.bl = false
+        } else if (one.censor) {
+          this.dropCensor(one, true)
         }
       } else if (d.double) {
         // Instant doubles: voice "to" takes voice "from" 's buffer, playhead and speed.
@@ -233,9 +261,27 @@ class Deck extends AudioWorkletProcessor {
           t.tn = 0
           t.sq = -1
           t.sa = false
+          t.censor = false
+          t.censorLeft = 0
         }
       }
     }
+  }
+  dropCensor(v, rejoin) {
+    if (!v.censor) return
+    v.censor = false
+    v.censorLeft = 0
+    if (!rejoin || !v.len) return
+    if (v.rolling) {
+      v.slip = v.bg
+      return
+    }
+    if (v.slipOn && v.divert) return
+    v.sp = v.pos
+    v.sn = 128
+    v.pos = Math.max(0, Math.min(v.len - 1, v.bg))
+    v.gon = false
+    v.ka = 0
   }
   noStems(v) {
     v.sv = v.sd = null
@@ -464,7 +510,7 @@ class Deck extends AudioWorkletProcessor {
       const adv = r * step
       let p = v.pos + adv
       if (v.rolling) {
-        v.slip += adv
+        v.slip += v.censor ? v.cruise * step : adv
         if (v.slip > len - 1) v.slip = len - 1
         else if (v.slip < 0) v.slip = 0
         const ll = Math.max(32, Math.min(rollLen * v.sr, len - 2 - v.ls))
@@ -517,7 +563,7 @@ class Deck extends AudioWorkletProcessor {
       // and the deck rejoins it at the end of the domain.
       if (!v.rolling && !v.loop && (v.sq >= 0 || v.sa)) {
         if (v.sa) {
-          v.sh += adv
+          v.sh += v.censor ? v.cruise * step : adv
           if (v.sh >= v.se || v.sh < 0) {
             v.tp = p
             v.tn = fade
@@ -545,7 +591,7 @@ class Deck extends AudioWorkletProcessor {
         }
       }
       v.pos = p
-      if (v.slipOn && v.divert && !v.rolling) {
+      if (((v.slipOn && v.divert) || v.censor) && !v.rolling) {
         v.bg += v.cruise * step
         if (v.loop) {
           if (v.bg > len - 1) v.bg -= len
@@ -553,6 +599,14 @@ class Deck extends AudioWorkletProcessor {
         } else v.bg = Math.max(0, Math.min(len - 1, v.bg))
       } else if (!v.rolling) {
         v.bg = v.sa ? v.sh : p
+      }
+      if (v.censor) {
+        if (v.censorLeft > 0) v.censorLeft--
+        if (v.censorLeft <= 0) {
+          this.dropCensor(v, true)
+          p = v.pos
+          this.port.postMessage({ censorDone: true, voice: vi })
+        }
       }
       // Key lock while the deck cruises off its own speed. Rolls keep key
       // lock so a pitched deck does not jump to needle pitch; scratches,
@@ -621,13 +675,13 @@ class Deck extends AudioWorkletProcessor {
         continue
       }
       any = true
-      const target = vi === 0 ? params.rate[0] : params.rateB[0]
+      const target = v.censor ? -Math.abs(v.cruise) : vi === 0 ? params.rate[0] : params.rateB[0]
       this.render(v, vi, target, L, R)
     }
     if (any && ++this.blocks % 8 === 0) {
       this.port.postMessage({
         t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)),
-        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : 0)),
+        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : v.buf && v.censor ? (v.bg - v.pos) / v.sr : 0)),
         // The remaining repeat count belongs to the audio clock, not a timer.
         b: this.v.map((v) => (v.buf && v.bl ? v.bln : null))
       })
@@ -890,6 +944,9 @@ export type Engine = {
   /** Slip mode per deck: on, whether the audible playhead is being diverted
    * (scratch, hold, brake or pause) and the cruise rate of the hidden one. */
   setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number }): void
+  /** Reverse the audible head for `dur` seconds while the slip head cruises. */
+  censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number }): void
+  onCensorDone(cb: (deck: DeckId) => void): void
   driveRates(a: number, b: number, tau: number): void
   /** iOS background: send the output through a media element instead of
    * straight to the speakers (only when a stream destination was given). */
@@ -1233,8 +1290,9 @@ export const createEngine = async (
   const rollAhead = { a: 0, b: 0 } // a roll's hidden playhead, ahead of pos
   const barRepeats: Record<DeckId, number | null> = { a: null, b: null }
   let endedCb: ((deck: DeckId) => void) | null = null
+  let censorCb: ((deck: DeckId) => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number[]; r?: number[]; b?: Array<number | null>; ended?: boolean; voice?: number }
+    const d = e.data as { t?: number[]; r?: number[]; b?: Array<number | null>; ended?: boolean; censorDone?: boolean; voice?: number }
     if (d.t) {
       pos.a = d.t[0] ?? 0
       pos.b = d.t[1] ?? 0
@@ -1244,6 +1302,7 @@ export const createEngine = async (
       barRepeats.b = d.b?.[1] ?? null
     }
     if (d.ended) endedCb?.(d.voice === 1 ? "b" : "a")
+    if (d.censorDone) censorCb?.(d.voice === 1 ? "b" : "a")
   }
 
   // Crossfader. Both decks are open at the centre (each a little under full
@@ -1581,6 +1640,13 @@ export const createEngine = async (
     },
     setSlip(deck, sl) {
       track.port.postMessage({ slip: sl, voice: deck === "b" ? 1 : 0 })
+    },
+    censor(deck, c) {
+      if (!loaded[deck]) return
+      track.port.postMessage({ censor: c, voice: deck === "b" ? 1 : 0 })
+    },
+    onCensorDone(cb) {
+      censorCb = cb
     },
     driveRates(a, b, tau) {
       bgDriven = true

@@ -11,7 +11,8 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { isHeld, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { censorBeatSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
@@ -382,6 +383,35 @@ const updateSlip = () => {
   }
 }
 
+// Deck A flip censor: reverse for one beat while a hidden slip head cruises.
+// Does not touch the user's slip a toggle.
+let censoringA = false
+const endDeckACensor = (restore: boolean) => {
+  if (!censoringA) return
+  censoringA = false
+  const eng = getEngine()
+  eng?.censor("a", { on: false })
+  if (restore && decks.a.mode === "playing" && !isHeld("a")) {
+    snapPlatter("a", DEG_PER_SEC_AT_1X * deckCruise("a"))
+  }
+  applyTransport()
+}
+const startDeckACensor = () => {
+  if (decks.a.mode !== "playing" || !trackReady("a") || logoBrake) return
+  const eng = getEngine()
+  if (!eng) return
+  const cruise = deckCruise("a")
+  if (!(cruise > 0)) return
+  const dur = censorBeatSeconds(currentBpm("a"), cruise)
+  censoringA = true
+  eng.onCensorDone((d) => {
+    if (d === "a") endDeckACensor(true)
+  })
+  eng.censor("a", { on: true, dur, cruise })
+  if (!isHeld("a")) snapPlatter("a", -DEG_PER_SEC_AT_1X * cruise)
+  applyTransport()
+}
+
 const anyPlaying = () => decks.a.mode === "playing" || decks.b.mode === "playing"
 
 // While the page is hidden there are no animation frames, so the platter
@@ -390,7 +420,8 @@ const anyPlaying = () => decks.a.mode === "playing" || decks.b.mode === "playing
 const driveHidden = () => {
   const eng = getEngine()
   if (!eng || !document.hidden) return
-  const rate = (d: Deck) => (decks[d].mode === "playing" && !logoBrake ? deckCruise(d) : 0)
+  const rate = (d: Deck) =>
+    decks[d].mode === "playing" && !logoBrake ? (d === "a" && censoringA ? -deckCruise(d) : deckCruise(d)) : 0
   const stop = Math.max(brakeSeconds(brake.a), brakeSeconds(brake.b))
   eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : Math.max(0.005, 0.3 * stop))
 }
@@ -401,8 +432,12 @@ const applyDeckTransport = (d: Deck) => {
     setTransport(windDown(d), d)
     return
   }
+  if (d === "a" && censoringA && m === "playing") {
+    setTransport({ velocity: -DEG_PER_SEC_AT_1X * deckCruise(d), rate: windUp(d) }, d)
+    return
+  }
   setTransport(
-    m === "playing" ? { velocity: 200 * deckCruise(d), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
+    m === "playing" ? { velocity: DEG_PER_SEC_AT_1X * deckCruise(d), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
     d
   )
 }
@@ -526,6 +561,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   const st = decks[d]
   const t = st.track
   if (!t) return false
+  if (d === "a") endDeckACensor(false)
   const seq = ++st.seq
   st.loading = true
   st.failed = false
@@ -664,6 +700,7 @@ const advance = (d: Deck, dir: 1 | -1, play: boolean) => {
 }
 
 const onEnded = (d: Deck) => {
+  if (d === "a") endDeckACensor(false)
   if (decks[d].mode !== "playing") return
   advance(d, 1, true)
 }
@@ -846,6 +883,7 @@ export const seekPlayhead = (d: Deck, seconds: number) => {
   const to = Math.max(0, Math.min(eng.trackDuration(d), seconds))
   const delta = to - eng.trackTime(d)
   if (Math.abs(delta) > 1e-4) {
+    if (d === "a") endDeckACensor(false)
     eng.skip(d, delta)
     nudgePlatter(d, delta * DEG_PER_SEC_AT_1X)
   }
@@ -1039,6 +1077,7 @@ export const playDeck = (d: Deck) => {
   if (st.loading || !st.track) return
   active = d
   if (st.mode === "playing") {
+    if (d === "a") endDeckACensor(false)
     st.mode = "paused"
     applyTransport()
     syncUi()
@@ -1970,6 +2009,12 @@ export const installPlayer = () => {
     syncUi()
   })
   onPlatterWork(updateSlip)
+
+  document.addEventListener("click", (e) => {
+    const el = (e.target as Element | null)?.closest?.(".cd-scene")
+    if (!el || el.hasAttribute("data-cd-skip")) return
+    startDeckACensor()
+  })
 
   document.addEventListener("click", miniHome, true)
   document.addEventListener("click", (e) => {
