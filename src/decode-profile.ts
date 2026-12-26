@@ -1,7 +1,7 @@
 // Decode profile for the decks. Desktop browsers use native decodeAudioData
 // at stereo 44.1 kHz. Phones and other constrained devices take the streamed
-// WASM path so they get the same 44.1 kHz stereo tracks (and 44.1 kHz mono
-// stems) without a full-track Float32 AudioBuffer spike.
+// WASM path so they get the same 44.1 kHz stereo tracks (and 44.1 kHz stems)
+// without a full-track Float32 AudioBuffer spike.
 
 export type DecodeProfile = {
   channels: 1 | 2

@@ -9,6 +9,7 @@ type DecodeReq = {
   id: number
   bytes: ArrayBuffer
   mono: boolean
+  stem?: boolean
   chunkSize: number
 }
 type WarmReq = { id: number; warm: true }
@@ -38,12 +39,12 @@ self.onmessage = (ev: MessageEvent<DecodeReq | WarmReq>) => {
       })
     return
   }
-  const { id, bytes, mono, chunkSize } = data as DecodeReq
+  const { id, bytes, mono, stem, chunkSize } = data as DecodeReq
   void decodeMp3Streamed(bytes, { mono, chunkSize })
     .then((out) => {
       const transfer: Transferable[] = [out.l.buffer]
       if (out.r) transfer.push(out.r.buffer)
-      const overview = mono ? null : buildPackedOverview(out.l, out.sampleRate, out.r)
+      const overview = mono || stem ? null : buildPackedOverview(out.l, out.sampleRate, out.r)
       if (overview) transfer.push(overview.mix.buffer)
       reply(
         {

@@ -226,6 +226,7 @@ type StemState = {
   d: StemMode
   ready: boolean
   loading: boolean
+  failed: boolean
   lvl: StemLevels | null
   abort: AbortController | null
 }
@@ -235,7 +236,18 @@ const freshStem = (id: string | null = null): StemState => ({
   d: "on",
   ready: false,
   loading: false,
+  failed: false,
   lvl: null,
+  abort: null
+})
+const cloneStem = (s: StemState): StemState => ({
+  id: s.id,
+  v: s.v,
+  d: s.d,
+  ready: s.ready,
+  loading: false,
+  failed: s.failed,
+  lvl: s.lvl ? { ...s.lvl } : null,
   abort: null
 })
 const stem: Record<Deck, StemState> = { a: freshStem(), b: freshStem() }
@@ -255,7 +267,7 @@ const levelsOf = (s: StemState): StemLevels => {
 }
 export const stemView = (d: Deck) => {
   const s = stemFor(d)
-  return { has: !!decks[d].track?.stems, v: s.v, d: s.d, ready: s.ready, loading: s.loading || (stemsWanted(s) && !s.ready), levels: levelsOf(s) }
+  return { has: !!decks[d].track?.stems, v: s.v, d: s.d, ready: s.ready, loading: s.loading || (stemsWanted(s) && !s.ready && !s.failed), levels: levelsOf(s) }
 }
 const applyStems = (d: Deck) => {
   const s = stem[d]
@@ -325,16 +337,34 @@ const decodeStemFile = async (
 // One stem decode pipeline at a time, including across decks. Two overlapping
 // decodeAudioData calls is where phones (especially Low Power Mode) fall over.
 let stemGate: Promise<void> = Promise.resolve()
+const syncStemWave = (from: Deck, to: Deck) => {
+  if (!waveApi) return
+  if (!decks[to].loadedId || decks[to].loadedId !== decks[from].loadedId) return
+  try {
+    waveApi.copyDeckWave(from, to)
+    if (stem[to].ready) applyStems(to)
+  } catch {
+    // A visual-only failure must not block stem playback.
+  }
+}
 const loadStemsNow = async (d: Deck) => {
   const st = decks[d]
   const t = st.track
   const s = stemFor(d)
   const eng = getEngine()
-  if (!eng || !t?.stems || s.ready || s.loading || st.loadedId !== t.id || !getEngine()?.hasTrack(d)) return
+  if (!eng || !t?.stems || s.ready || s.loading) return
+  if (st.loadedId !== t.id || !eng.hasTrack(d)) {
+    if (!st.loading && stemsWanted(s)) {
+      s.failed = true
+      syncUi()
+    }
+    return
+  }
   const seq = st.seq
   const ac = new AbortController()
   s.abort = ac
   s.loading = true
+  s.failed = false
   syncUi()
   try {
     let v = await decodeStemFile(d, s, seq, ac, t.stems.vocals, eng.ctx, st.sr)
@@ -358,13 +388,26 @@ const loadStemsNow = async (d: Deck) => {
         // A visual-only failure must not block the audio buffer transfer.
       }
     }
-    if (staleStem(d, s, seq, ac) || !getEngine()?.hasTrack(d)) return
-    eng.loadStems(d, fv, fd, fvR, fdR)
+    if (staleStem(d, s, seq, ac)) return
+    if (!getEngine()?.hasTrack(d) || fv.length !== st.len || fd.length !== st.len) {
+      s.failed = true
+      return
+    }
+    const accepted = await Promise.resolve(eng.loadStems(d, fv, fd, fvR, fdR))
+    if (staleStem(d, s, seq, ac)) return
+    if (accepted === false) {
+      s.ready = false
+      s.failed = true
+      return
+    }
     s.ready = true
+    s.failed = false
     applyStems(d)
+    syncStemWave(d, other(d))
   } catch {
     // Keep mute / solo so the next tap can retry instead of looking like the
     // button undid itself after a decoder or memory hiccup.
+    if (!staleStem(d, s, seq, ac)) s.failed = true
   } finally {
     if (s.abort === ac) s.abort = null
     s.loading = false
@@ -383,6 +426,7 @@ const loadStems = (d: Deck) => {
 const stemsReloaded = (d: Deck) => {
   const s = stemFor(d)
   s.ready = false
+  s.failed = false
   if (stemsWanted(s)) void loadStems(d)
 }
 const setStem = (d: Deck, k: StemKind, mode: StemMode) => {
@@ -390,6 +434,7 @@ const setStem = (d: Deck, k: StemKind, mode: StemMode) => {
   if (!decks[d].track?.stems) return
   s[k] = mode
   s.lvl = null
+  s.failed = false
   const o: StemKind = k === "v" ? "d" : "v"
   if (mode === "solo" && s[o] === "solo") s[o] = "on"
   if (s.ready) applyStems(d)
@@ -407,6 +452,7 @@ export const setStemLevels = (d: Deck, l: Partial<StemLevels>) => {
   s.lvl = n
   s.v = n.o === 0 && n.v > 0 && n.d === 0 ? "solo" : n.v === 0 ? "mute" : "on"
   s.d = n.o === 0 && n.d > 0 && n.v === 0 ? "solo" : n.d === 0 ? "mute" : "on"
+  s.failed = false
   if (s.ready) applyStems(d)
   else void loadStems(d)
   syncUi()
@@ -687,7 +733,8 @@ const analyse = async (t: Track, pcm: Int16Array, sr: number, pcmR: Int16Array |
 
 // Decode to 16-bit PCM at 44.1 kHz. Desktop uses native decodeAudioData.
 // Mobile streams MP3 through a WASM worker into Int16 so iOS never holds a
-// full-track Float32 buffer. Stems stay mono (one plane).
+// full-track Float32 buffer. Mono stem files stay one plane; a stereo stem
+// keeps pcmR when the session profile is stereo.
 const withTimeout = <T>(p: Promise<T>, ms: number) =>
   new Promise<T>((resolve, reject) => {
     const id = window.setTimeout(() => reject(new Error("timeout")), ms)
@@ -740,7 +787,7 @@ const convertAudio = (audio: AudioBuffer, targetSr: number, stereo: boolean) => 
   return out
 }
 const resamplePlane = async (pcm: Int16Array, from: number, to: number) => resample(pcm, from, to)
-const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, stereo: boolean) => {
+const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, stereo: boolean, stem = false) => {
   const profile = currentDecodeProfile()
   const rate = targetSr > 0 ? targetSr : profile.sampleRate
   let audio: AudioBuffer | undefined
@@ -760,7 +807,9 @@ const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: 
       audio = await decodeAudioData(ctx, data)
     }
   }
-  const converted = convertAudio(audio, rate, stereo)
+  // Mono stem files stay one plane. A 2-channel stem keeps pcmR when stereo.
+  const keepStereo = stem ? stereo && audio.numberOfChannels > 1 : stereo
+  const converted = convertAudio(audio, rate, keepStereo)
   audio = undefined
   await decodeGap()
   return { pcm: converted.l, pcmR: converted.r, sr: rate }
@@ -768,7 +817,8 @@ const decodeNative = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: 
 type DecodedAudio = { pcm: Int16Array; pcmR: Int16Array | null; sr: number; overview?: PackedOverview }
 const decodeWasm = async (data: ArrayBuffer, targetSr: number, stem: boolean): Promise<DecodedAudio> => {
   const wasm = await import("./mp3-wasm-client.ts")
-  const out = await wasm.decodeMp3OnWorker(data, stem)
+  const foldMono = stem && !currentDecodeProfile().stereo
+  const out = await wasm.decodeMp3OnWorker(data, foldMono, { stem })
   const rate = targetSr > 0 ? targetSr : out.sampleRate
   if (out.sampleRate === rate) {
     return out.overview && !stem
@@ -782,7 +832,7 @@ const decodeWasm = async (data: ArrayBuffer, targetSr: number, stem: boolean): P
 const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number, kind: "track" | "stem"): Promise<DecodedAudio> => {
   const profile = currentDecodeProfile()
   const stem = kind === "stem"
-  const stereo = !stem && profile.stereo
+  const stereo = profile.stereo
   if (profile.streamedWasm) {
     try {
       const header = await import("./mp3-header.ts")
@@ -793,7 +843,7 @@ const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: num
       if (!data.byteLength) throw new Error("decode")
     }
   }
-  return decodeNative(data, ctx, targetSr, stereo)
+  return decodeNative(data, ctx, targetSr, stereo, stem)
 }
 const decode = (
   data: ArrayBuffer,
@@ -1125,7 +1175,9 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   pushKeyLock()
   pushKeyShift()
   // The engine copies the stems it has; ones still loading load again here.
-  stem[to] = { ...stem[from], loading: false, lvl: stem[from].lvl && { ...stem[from].lvl } }
+  // abort stays null so a later load on `to` cannot cancel `from`.
+  stem[to].abort?.abort()
+  stem[to] = cloneStem(stem[from])
   if (!stem[to].ready && stemsWanted(stem[to])) void loadStems(to)
   matchPlatter(from, to)
   applyTransport()
@@ -1151,6 +1203,11 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
     keyShift[to] = keyShift[from]
     pushKeyShift()
     dst.mode = src.mode === "idle" ? "paused" : src.mode
+    stem[to].abort?.abort()
+    stem[to] = cloneStem(stem[from])
+    waveApi?.copyDeckWave(from, to)
+    if (stem[to].ready) applyStems(to)
+    else if (stemsWanted(stem[to]) && !stem[to].ready) void loadStems(to)
     applyTransport()
     syncUi()
     return true

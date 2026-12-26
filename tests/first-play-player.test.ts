@@ -6,6 +6,21 @@ type DeckId = "a" | "b"
 const loaded = { a: false, b: false }
 const fetched: string[] = []
 const idleQ: Array<() => void> = []
+let stemFetchOk = true
+let holdStemFetch: Promise<void> | null = null
+let releaseStemFetch: (() => void) | null = null
+const stems = { vocals: "/stems/vocals.mp3", drums: "/stems/drums.mp3" }
+
+const armStemHold = () => {
+  holdStemFetch = new Promise((resolve) => {
+    releaseStemFetch = resolve
+  })
+}
+const releaseHeldStems = () => {
+  releaseStemFetch?.()
+  holdStemFetch = null
+  releaseStemFetch = null
+}
 
 const engineBase = {
   hasTrack: (d?: DeckId) => (d ? loaded[d] : loaded.a || loaded.b),
@@ -14,6 +29,9 @@ const engineBase = {
   },
   loadTrack(d: DeckId) {
     loaded[d] = true
+  },
+  loadStems() {
+    return Promise.resolve(true)
   },
   setKeyLock() {},
   setKeyShift() {},
@@ -150,18 +168,24 @@ const installDom = () => {
       return Promise.resolve(buf)
     }
   }
-  g.fetch = async (url: string) => {
+  g.fetch = async (url: string, init?: { signal?: AbortSignal }) => {
     fetched.push(String(url))
     if (String(url).includes("/api/playlist")) {
       return {
         ok: true,
         json: async () => ({
           tracks: [
-            { id: "sip-a", title: "Sip A", url: "/sip-a.mp3", bpm: 90 },
-            { id: "sip-b", title: "Sip B", url: "/sip-b.mp3", bpm: 90 }
+            { id: "sip-a", title: "Sip A", url: "/sip-a.mp3", bpm: 90, stems },
+            { id: "sip-b", title: "Sip B", url: "/sip-b.mp3", bpm: 90, stems },
+            { id: "sip-c", title: "Sip C", url: "/sip-c.mp3", bpm: 90, stems }
           ]
         })
       }
+    }
+    if (String(url).includes("/stems/")) {
+      if (holdStemFetch) await holdStemFetch
+      if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError")
+      if (!stemFetchOk) return { ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(0) }
     }
     return {
       ok: true,
@@ -235,4 +259,112 @@ test("explicit deck B play loads immediately without waiting for idle", async ()
   await waitFor(() => player.trackReady("b") && player.isPlaying("b"))
   assert.equal(player.trackReady("b"), true)
   assert.equal(player.isPlaying("b"), true)
+})
+
+const otherTrack = (d: DeckId) => {
+  const here = player.currentTrack(d)?.id
+  return player.allTracks().find((t) => t.id !== here) ?? null
+}
+
+const resetStems = () => {
+  stemFetchOk = true
+  releaseHeldStems()
+  for (const d of ["a", "b"] as const) {
+    const view = player.stemView(d)
+    if (view.v !== "on") player.stemTap(d, "v")
+    if (view.d !== "on") player.stemTap(d, "d")
+  }
+}
+
+const reloadDeck = async (d: DeckId) => {
+  const spare = player.allTracks().find((t) => t.id !== player.currentTrack("a")?.id && t.id !== player.currentTrack("b")?.id)
+  assert.ok(spare)
+  player.loadToDeck(spare!.id, d)
+  assert.equal(await player.loadTrackOnDeck(spare!.id, d), null)
+  await waitFor(() => player.trackReady(d) && !player.stemView(d).ready, 4000)
+}
+
+const loadBoth = async () => {
+  if (player.isPlaying("a")) player.playDeck("a")
+  if (player.isPlaying("b")) player.playDeck("b")
+  const a = player.currentTrack("a")
+  const b = player.currentTrack("b")
+  assert.ok(a && b)
+  assert.equal(await player.loadTrackOnDeck(a!.id, "a"), null)
+  if (b!.id === a!.id) {
+    const alt = otherTrack("a")
+    assert.ok(alt)
+    player.loadToDeck(alt!.id, "b")
+  }
+  const bid = player.currentTrack("b")!.id
+  assert.equal(await player.loadTrackOnDeck(bid, "b"), null)
+  await waitFor(() => player.trackReady("a") && player.trackReady("b"), 4000)
+  assert.equal(player.trackReady("a"), true)
+  assert.equal(player.trackReady("b"), true)
+}
+
+test("syncDeck mirrors same-track stem state when the source has no stems", async () => {
+  await loadBoth()
+  resetStems()
+  player.doubleDeck("a", "b")
+  player.stemTap("b", "v")
+  await waitFor(() => player.stemView("b").ready, 4000)
+  assert.equal(player.stemView("b").ready, true)
+  assert.equal(player.stemView("a").ready, false)
+  assert.equal(player.syncDeck("a", "b"), true)
+  assert.equal(player.stemView("b").ready, false)
+  assert.equal(player.stemView("b").v, "on")
+  assert.equal(player.stemView("b").loading, false)
+})
+
+test("syncDeck mirrors same-track mute and solo onto the target deck", async () => {
+  await loadBoth()
+  resetStems()
+  player.doubleDeck("a", "b")
+  player.stemTap("a", "v")
+  await waitFor(() => player.stemView("a").ready, 4000)
+  player.stemSolo("a", "d")
+  assert.equal(player.stemView("a").v, "mute")
+  assert.equal(player.stemView("a").d, "solo")
+  assert.equal(player.stemView("b").v, "on")
+  assert.equal(player.syncDeck("a", "b"), true)
+  assert.equal(player.stemView("b").ready, true)
+  assert.equal(player.stemView("b").v, "mute")
+  assert.equal(player.stemView("b").d, "solo")
+})
+
+test("doubleDeck does not share AbortController between source and target", async () => {
+  await loadBoth()
+  resetStems()
+  await reloadDeck("a")
+  armStemHold()
+  player.stemTap("a", "v")
+  await waitFor(() => player.stemView("a").loading, 4000)
+  player.doubleDeck("a", "b")
+  const other = otherTrack("b")
+  assert.ok(other)
+  player.loadToDeck(other!.id, "b")
+  assert.equal(await player.loadTrackOnDeck(other!.id, "b"), null)
+  releaseHeldStems()
+  await waitFor(() => player.stemView("a").ready, 4000)
+  assert.equal(player.stemView("a").ready, true)
+  assert.equal(player.stemView("a").v, "mute")
+})
+
+test("failed stem load clears loading and retries on the next tap", async () => {
+  await loadBoth()
+  resetStems()
+  await reloadDeck("a")
+  stemFetchOk = false
+  player.stemTap("a", "v")
+  await waitFor(() => !player.stemView("a").loading && player.stemView("a").v === "mute", 4000)
+  assert.equal(player.stemView("a").ready, false)
+  assert.equal(player.stemView("a").loading, false)
+  stemFetchOk = true
+  player.stemTap("a", "v")
+  player.stemTap("a", "v")
+  await waitFor(() => player.stemView("a").ready, 4000)
+  assert.equal(player.stemView("a").ready, true)
+  assert.equal(player.stemView("a").loading, false)
+  assert.equal(player.stemView("a").v, "mute")
 })

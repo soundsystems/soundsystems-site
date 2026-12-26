@@ -14,8 +14,9 @@ const makeDeck = () => {
   const sr = 22050
   const code = workletSource()
   let Deck: any
+  const posted: unknown[] = []
   class Worklet {
-    port = { onmessage: null as any, postMessage: (_d: unknown) => {} }
+    port = { onmessage: null as any, postMessage: (d: unknown) => { posted.push(d) } }
   }
   runInNewContext(code, {
     AudioWorkletProcessor: Worklet,
@@ -54,7 +55,7 @@ const makeDeck = () => {
     return Math.sqrt(s / buf.length)
   }
   const finite = (buf: Float32Array) => buf.every((x) => Number.isFinite(x))
-  return { sr, send, render, rms, finite, deck, voc, drm, mix }
+  return { sr, send, render, rms, finite, deck, voc, drm, mix, posted }
 }
 
 test("stem mute subtracts vocals and stays finite", () => {
@@ -143,4 +144,22 @@ test("mismatched stem lengths are ignored so the audio thread never copies a tra
   const playing = render(16, 1, 0)
   assert.ok(finite(playing), "playing voice produced NaN after a mismatched stem load")
   assert.ok(playing.some((x) => x !== 0), "playing voice went silent after a mismatched stem load")
+})
+
+test("stem load posts an ack so a rejected buffer cannot look ready", () => {
+  const { send, voc, drm, posted, deck } = makeDeck()
+  posted.length = 0
+  send({ stems: { v: voc, d: drm }, voice: 0 })
+  const okAck = posted.at(-1) as { stemsLoaded?: boolean; voice?: number; ok?: boolean }
+  assert.equal(okAck.stemsLoaded, true)
+  assert.equal(okAck.voice, 0)
+  assert.equal(okAck.ok, true)
+  assert.ok(deck.v[0].sv)
+  posted.length = 0
+  send({ stems: { v: voc.subarray(0, 32), d: voc.subarray(0, 32) }, voice: 1 })
+  const badAck = posted.at(-1) as { stemsLoaded?: boolean; voice?: number; ok?: boolean }
+  assert.equal(badAck.stemsLoaded, true)
+  assert.equal(badAck.voice, 1)
+  assert.equal(badAck.ok, false)
+  assert.equal(deck.v[1].sv, null)
 })

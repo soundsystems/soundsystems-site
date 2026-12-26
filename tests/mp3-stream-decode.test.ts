@@ -69,6 +69,16 @@ test("stereo tracks keep two Int16 planes and never a Float32 output", async () 
   assert.ok(peakBytes * 2 === floatStereo, `Int16 stereo ${peakBytes} vs float ${floatStereo}`)
 })
 
+test("stereo stem MP3 keeps a second plane unless mono is forced", async () => {
+  const kept = await decodeMp3Streamed(stereo, { mono: false })
+  const folded = await decodeMp3Streamed(stereo, { mono: true })
+  assert.equal(kept.channels, 2)
+  assert.ok(kept.r)
+  assert.equal(kept.l.length, kept.r!.length)
+  assert.equal(folded.channels, 1)
+  assert.equal(folded.r, null)
+})
+
 test("mono stems store one Int16 plane even though mpg123 emits two channels", async () => {
   const detected = await decodeMp3Streamed(mono)
   const forced = await decodeMp3Streamed(mono, { mono: true })
