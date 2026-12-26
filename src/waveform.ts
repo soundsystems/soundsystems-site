@@ -134,7 +134,21 @@ const releaseScrub = (d: Deck, commit = false) => {
 
 export const cancelDeckWaveformDrag = (d: Deck) => releaseScrub(d)
 
-const scrubTarget = (e: Event) => e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".dj-wave-scrub") : null
+const scrubTarget = (e: Event) => {
+  if (e.target instanceof Element) {
+    const hit = e.target.closest<HTMLElement>(".dj-wave-scrub")
+    if (hit) return hit
+  }
+  // Touches on the canvas or the stacked box still belong to a deck: the top
+  // half is Deck A, including its top edge under the mixer grab strip.
+  if (!(e instanceof MouseEvent) || !(e.target instanceof Element)) return null
+  const waves = e.target.closest<HTMLElement>(".dj-waves")
+  if (!waves) return null
+  const box = waves.getBoundingClientRect()
+  if (box.height <= 0) return null
+  const deck = e.clientY < box.top + box.height / 2 ? "a" : "b"
+  return waves.querySelector<HTMLElement>(`.dj-wave-scrub[data-wave-deck="${deck}"]`)
+}
 const scrubDeck = (target: HTMLElement): Deck => target.dataset.waveDeck === "b" ? "b" : "a"
 
 const installScrubbing = () => {
