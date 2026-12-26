@@ -1,5 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { cyclePaletteNames, dblcupUnlocks, DBLCUP_PALETTE, DBLCUP_STORE } from "./color-cycle-dblcup.ts"
+import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { dimWordRows, newVolumeMeter, rmsLevel, stepAudibleGate, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
@@ -50,13 +51,21 @@ import { getEngine } from "./sound.ts"
 // (the default) takes each layer's colors from the cover art of its deck's
 // track (src/color-cycle-art.ts), and uses neon where there is no art to read.
 type Choice = "track" | PaletteName
-const NAMES: Choice[] = ["track", ...(Object.keys(PALETTES) as PaletteName[])]
 const STORE = "sndsys:palette"
 const FALLBACK: PaletteName = "neon"
+const readDblcup = () => {
+  try {
+    return localStorage.getItem(DBLCUP_STORE) === "1"
+  } catch {
+    return false
+  }
+}
+let dblcupUnlocked = readDblcup()
+const paletteNames = (): Choice[] => ["track", ...cyclePaletteNames(dblcupUnlocked)]
 const loadPalette = (): Choice => {
   try {
     const v = localStorage.getItem(STORE)
-    if (v && (NAMES as string[]).includes(v)) return v as Choice
+    if (v && (paletteNames() as string[]).includes(v)) return v as Choice
   } catch {}
   return "track"
 }
@@ -262,9 +271,32 @@ const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | un
   }
 }
 
+const maybeUnlockDblcup = () => {
+  if (dblcupUnlocked) return
+  const ta = currentTrack("a")
+  const tb = currentTrack("b")
+  if (!dblcupUnlocks(
+    { playing: isPlaying("a"), pitch: getPitch("a"), trackId: ta?.id ?? null, trackUrl: ta?.url ?? null },
+    { playing: isPlaying("b"), pitch: getPitch("b"), trackId: tb?.id ?? null, trackUrl: tb?.url ?? null }
+  )) return
+  dblcupUnlocked = true
+  try {
+    localStorage.setItem(DBLCUP_STORE, "1")
+  } catch {}
+  palette = DBLCUP_PALETTE
+  for (const d of DECKS) word[d].art = null
+  pickRamps(true)
+  try {
+    localStorage.setItem(STORE, palette)
+  } catch {}
+  label()
+  redraw()
+}
+
 const retarget = () => {
   playing = isPlaying()
   if (playing) askDj()
+  maybeUnlockDblcup()
   syncPalette()
   pickRamps(!raf())
   wake()
@@ -291,7 +323,8 @@ const syncPalette = () => {
 
 const nextPalette = () => {
   if (!document.querySelector(".cc-palette:not(:disabled)")) return
-  palette = NAMES[(NAMES.indexOf(palette) + 1) % NAMES.length]!
+  const names = paletteNames()
+  palette = names[(names.indexOf(palette) + 1) % names.length]!
   for (const d of DECKS) word[d].art = null
   pickRamps(true)
   try {
@@ -613,6 +646,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     const dt = Math.min(0.1, last ? (now - last) / 1000 : 1 / 30)
     last = now
     const t = now / 1000
+    maybeUnlockDblcup()
     const engine = getEngine()
     const levels = engine?.visualMixer().channels
     const fx = dj?.fxState()
@@ -834,6 +868,9 @@ export const installColorCycle = () => {
   retarget()
   document.addEventListener("click", (e) => {
     if ((e.target as Element | null)?.closest?.(".cc-palette")) nextPalette()
+  })
+  document.addEventListener("input", (e) => {
+    if ((e.target as Element | null)?.closest?.(".dj-pitch")) maybeUnlockDblcup()
   })
 
   // The wordmark only exists on the home page, and client-side navigation
