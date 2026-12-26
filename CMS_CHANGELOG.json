@@ -7,8 +7,8 @@
       "date": "2026-12-26",
       "version": "0.15.73",
       "kind": "release",
-      "title": "Phosphor pad on the tempo readout",
-      "summary": "The tempo readout now has a small pad that can filter the master mix or meter levels, plus a beat-phase mark. Playlist and CMS workflows are unchanged.",
+      "title": "Level meter and mixer filter pad",
+      "summary": "The tempo readout now meters deck and master levels and shows beat phase. The mixer has a master filter pad. Playlist and CMS workflows are unchanged.",
       "changes": [
         "No CMS settings or playlist updates are required."
       ]

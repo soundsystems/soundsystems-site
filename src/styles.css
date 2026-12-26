@@ -2812,6 +2812,48 @@ button:focus:not(:focus-visible),
   padding-top: 0.25rem;
 }
 
+.dj-xy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  width: 7.5rem;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-xy-pad {
+  display: block;
+  width: 7.5rem;
+  height: 7.5rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.dj-xy-latch {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  width: 1.4rem;
+  height: 1.1rem;
+  border: 0;
+  background: transparent;
+  color: #6a6a6a;
+  font-size: 0.62rem;
+  line-height: 1.1rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dj-xy-latch[aria-pressed="true"] {
+  color: #ededed;
+}
+
 .mixer-types {
   display: flex;
   flex-wrap: wrap;
@@ -4158,67 +4200,15 @@ html.has-mini footer {
   width: 100%;
 }
 
-.dj-phos {
+.dj-phosphor {
   grid-column: 1;
   grid-row: 1 / span 2;
   justify-self: end;
   align-self: center;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  width: 35px;
-  flex: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.dj-phosphor {
   display: block;
   width: 35px;
   height: 35px;
   flex: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: crosshair;
-}
-
-.dj-phos[data-mode="lvl"] .dj-phosphor {
-  cursor: default;
-}
-
-.dj-phos-keys {
-  display: grid;
-  grid-template-columns: 1fr 1fr 0.7fr;
-  gap: 1px;
-  height: 9px;
-}
-
-.dj-phos-mode,
-.dj-phos-latch {
-  appearance: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #6a6a6a;
-  font-size: 7px;
-  line-height: 9px;
-  letter-spacing: 0.02em;
-  text-transform: lowercase;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.dj-phos-mode[aria-pressed="true"],
-.dj-phos-latch[aria-pressed="true"] {
-  color: #ededed;
-}
-
-.dj-phos[data-mode="lvl"] .dj-phos-latch {
-  visibility: hidden;
 }
 
 .dj-phase {
@@ -4293,7 +4283,7 @@ html.has-mini footer {
   row-gap: 0.3rem;
 }
 
-.dj-tempo.is-tp-dock .dj-phos {
+.dj-tempo.is-tp-dock .dj-phosphor {
   grid-column: 1;
   grid-row: 1 / span 3;
   justify-self: center;

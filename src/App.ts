@@ -414,14 +414,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             )
           ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
-            h.div.attrs({ class: "dj-phos", "data-mode": "flt" }).children(
-              h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
-              h.div.class("dj-phos-keys").children(
-                h.button.attrs({ type: "button", class: "dj-phos-mode font-mono", "data-mode": "flt", "aria-pressed": "true", "aria-label": "Filter pad" }).children("flt"),
-                h.button.attrs({ type: "button", class: "dj-phos-mode font-mono", "data-mode": "lvl", "aria-pressed": "false", "aria-label": "Level meter" }).children("lvl"),
-                h.button.attrs({ type: "button", class: "dj-phos-latch font-mono", "aria-pressed": "false", "aria-label": "Latch filter" }).children("l")
-              )
-            ),
+            h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),
@@ -649,6 +642,10 @@ const MixerDrawer = (h: H) =>
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
+          h.div.class("dj-xy").children(
+            h.canvas.attrs({ class: "dj-xy-pad", width: "120", height: "120", "aria-hidden": "true" }),
+            h.button.attrs({ type: "button", class: "dj-xy-latch font-mono", "aria-pressed": "false", "aria-label": "Latch filter" }).children("l")
+          ),
           h.div.class("mixer-layers").children(
             h.div.attrs({ class: "mixer-layer", "data-layer": "fx" }).children(
               h.div

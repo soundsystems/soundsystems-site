@@ -1,7 +1,8 @@
-// Compact Phosphor module in the tempo readout. FLT is an XY master filter
-// pad; LVL is an A / master / B peak-hold meter. A central phase canvas in
-// the same readout shows whether the two decks are locked. The loop stops
-// once audio is silent, trails have faded, and the filter is bypassed.
+// Two Phosphor surfaces. The 35x35 grid beside the BPM readout is an
+// A / master / B peak-hold meter. The mixer center holds a dedicated XY
+// master-filter pad. A single phase canvas in the BPM strip shows deck lock.
+// The loop stops once audio is silent, trails have faded, and the filter
+// is bypassed.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -25,7 +26,7 @@ import {
 } from "./phosphor-levels.ts"
 import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
 
-const CSS = 35
+const METER = 35
 const IDLE = 0.14
 const LIT = 0.92
 const SILENT = 0.012
@@ -40,15 +41,13 @@ const SPLASH: ReadonlyArray<readonly [number, number, number]> = [
   [0, -1, 0.4]
 ]
 
-type Mode = "flt" | "lvl"
-
 let installed = false
 let raf = 0
 let timer = 0
-let onScreen = false
+let meterOn = false
+let padOn = false
 let held = false
 let last = 0
-let mode: Mode = "flt"
 let latched = false
 let dragging = false
 let padX = 0
@@ -58,16 +57,19 @@ let snapY = 0.5
 let timeM: Float32Array<ArrayBuffer> | null = null
 let timeA: Float32Array<ArrayBuffer> | null = null
 let timeB: Float32Array<ArrayBuffer> | null = null
-let io: IntersectionObserver | null = null
-let watched: Element | null = null
-const glow = new Float32Array(N * N)
+let meterIo: IntersectionObserver | null = null
+let padIo: IntersectionObserver | null = null
+let meterWatched: Element | null = null
+let padWatched: Element | null = null
+const meterGlow = new Float32Array(N * N)
+const padGlow = new Float32Array(N * N)
 const hold = new Float32Array(N)
 const peaks = { a: 0, m: 0, b: 0 }
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
 
-const canvasOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phosphor")
+const meterOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phosphor")
+const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
 const phaseOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phase")
-const moduleOf = () => document.querySelector<HTMLElement>(".dj-phos")
 
 const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
   const dpr = Math.min(window.devicePixelRatio || 1, 3)
@@ -80,50 +82,76 @@ const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
   return dpr
 }
 
-const drawPad = (c: HTMLCanvasElement) => {
+const cssBox = (c: HTMLCanvasElement, fallback: number) => {
+  const w = c.clientWidth || fallback
+  const h = c.clientHeight || fallback
+  return { w, h }
+}
+
+const drawDots = (
+  c: HTMLCanvasElement,
+  glow: Float32Array,
+  css: number,
+  clip: boolean
+) => {
   const ctx = c.getContext("2d")
   if (!ctx) return
-  const dpr = fit(c, CSS, CSS)
+  const box = cssBox(c, css)
+  const dpr = fit(c, box.w, box.h)
   const w = c.width
-  ctx.clearRect(0, 0, w, w)
-  const pitch = w / N
-  const r = Math.max(1, 1.15 * dpr)
-  const clipRow = mode === "lvl" && (clipHot(peaks.a) || clipHot(peaks.m) || clipHot(peaks.b))
+  const h = c.height
+  ctx.clearRect(0, 0, w, h)
+  const pitchX = w / N
+  const pitchY = h / N
+  const r = Math.max(1, Math.min(pitchX, pitchY) * 0.22)
   for (let row = 0; row < N; row++) {
     for (let col = 0; col < N; col++) {
       const v = glow[row * N + col]!
       const a = IDLE + (LIT - IDLE) * (v < 0 ? 0 : v > 1 ? 1 : v)
-      if (clipRow && row === 0 && v > 0.4) ctx.fillStyle = `rgba(232,92,64,${Math.min(1, a + 0.08).toFixed(3)})`
+      if (clip && row === 0 && v > 0.4) ctx.fillStyle = `rgba(232,92,64,${Math.min(1, a + 0.08).toFixed(3)})`
       else ctx.fillStyle = `rgba(237,237,237,${a.toFixed(3)})`
       ctx.beginPath()
-      ctx.arc((col + 0.5) * pitch, (row + 0.5) * pitch, r, 0, Math.PI * 2)
+      ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
       ctx.fill()
     }
   }
-  if (mode === "lvl") {
-    ctx.fillStyle = "rgba(237,237,237,0.88)"
-    for (let col = 0; col < N; col++) {
-      const h = hold[col]!
-      if (h < 0.04) continue
-      const row = Math.max(0, Math.min(N - 1, Math.round((1 - h) * (N - 1))))
-      ctx.fillRect((col + 0.18) * pitch, (row + 0.42) * pitch, pitch * 0.64, Math.max(1, dpr))
-    }
+  return { ctx, dpr, w, h, pitchX, pitchY }
+}
+
+const drawMeter = () => {
+  const c = meterOf()
+  if (!c) return
+  const drawn = drawDots(c, meterGlow, METER, clipHot(peaks.a) || clipHot(peaks.m) || clipHot(peaks.b))
+  if (!drawn) return
+  drawn.ctx.fillStyle = "rgba(237,237,237,0.88)"
+  for (let col = 0; col < N; col++) {
+    const v = hold[col]!
+    if (v < 0.04) continue
+    const row = Math.max(0, Math.min(N - 1, Math.round((1 - v) * (N - 1))))
+    drawn.ctx.fillRect((col + 0.18) * drawn.pitchX, (row + 0.42) * drawn.pitchY, drawn.pitchX * 0.64, Math.max(1, drawn.dpr))
   }
-  if (mode === "flt" && (dragging || latched || Math.abs(padX) > DEAD)) {
-    const cx = ((padX + 1) / 2) * w
-    const cy = (1 - padY) * w
-    ctx.strokeStyle = "rgba(237,237,237,0.55)"
-    ctx.lineWidth = Math.max(1, dpr * 0.7)
-    ctx.beginPath()
-    ctx.moveTo(cx, 0)
-    ctx.lineTo(cx, w)
-    ctx.moveTo(0, cy)
-    ctx.lineTo(w, cy)
-    ctx.stroke()
-    ctx.fillStyle = "rgba(255,255,255,0.95)"
-    ctx.beginPath()
-    ctx.arc(cx, cy, Math.max(1.4, 1.6 * dpr), 0, Math.PI * 2)
-    ctx.fill()
+}
+
+const drawXy = () => {
+  const c = padOf()
+  if (!c) return
+  const drawn = drawDots(c, padGlow, 120, false)
+  if (!drawn) return
+  if (dragging || latched || Math.abs(padX) > DEAD) {
+    const cx = ((padX + 1) / 2) * drawn.w
+    const cy = (1 - padY) * drawn.h
+    drawn.ctx.strokeStyle = "rgba(237,237,237,0.55)"
+    drawn.ctx.lineWidth = Math.max(1, drawn.dpr * 0.7)
+    drawn.ctx.beginPath()
+    drawn.ctx.moveTo(cx, 0)
+    drawn.ctx.lineTo(cx, drawn.h)
+    drawn.ctx.moveTo(0, cy)
+    drawn.ctx.lineTo(drawn.w, cy)
+    drawn.ctx.stroke()
+    drawn.ctx.fillStyle = "rgba(255,255,255,0.95)"
+    drawn.ctx.beginPath()
+    drawn.ctx.arc(cx, cy, Math.max(1.6, 1.8 * drawn.dpr), 0, Math.PI * 2)
+    drawn.ctx.fill()
   }
 }
 
@@ -132,9 +160,7 @@ const drawPhase = () => {
   if (!c) return
   const ctx = c.getContext("2d")
   if (!ctx) return
-  const cssW = 32
-  const cssH = 10
-  const dpr = fit(c, cssW, cssH)
+  const dpr = fit(c, 32, 10)
   const w = c.width
   const h = c.height
   ctx.clearRect(0, 0, w, h)
@@ -152,33 +178,31 @@ const drawPhase = () => {
   const d = phaseDelta(pa, pb)
   const locked = Math.abs(d) <= PHASE_LOCK
   const span = w * 0.4
-  const xA = mid + d * span
-  const xB = mid - d * span
   ctx.fillStyle = locked ? "rgba(255,255,255,1)" : "rgba(220,220,220,0.8)"
   const tw = Math.max(1, dpr)
-  ctx.fillRect(xA - tw / 2, 0, tw, h)
-  ctx.fillRect(xB - tw / 2, 0, tw, h)
+  ctx.fillRect(mid + d * span - tw / 2, 0, tw, h)
+  ctx.fillRect(mid - d * span - tw / 2, 0, tw, h)
 }
 
 const maxGlow = () => {
   let m = 0
-  for (let i = 0; i < glow.length; i++) if (glow[i]! > m) m = glow[i]!
+  for (let i = 0; i < meterGlow.length; i++) if (meterGlow[i]! > m) m = meterGlow[i]!
+  for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > m) m = padGlow[i]!
   for (let i = 0; i < hold.length; i++) if (hold[i]! > m) m = hold[i]!
   return m
 }
 
-const restGlow = () => {
-  glow.fill(0)
+const restMeter = () => {
+  meterGlow.fill(0)
   hold.fill(0)
   peaks.a = peaks.m = peaks.b = 0
 }
 
 const paintIdle = () => {
-  const c = canvasOf()
-  if (c) {
-    restGlow()
-    drawPad(c)
-  }
+  restMeter()
+  padGlow.fill(0)
+  drawMeter()
+  drawXy()
   drawPhase()
 }
 
@@ -190,7 +214,7 @@ const paintTrail = (x: number, y: number, amt: number) => {
     const rr = row + dr
     if (cc < 0 || cc >= N || rr < 0 || rr >= N) continue
     const i = rr * N + cc
-    glow[i] = Math.max(glow[i]!, amt * k)
+    padGlow[i] = Math.max(padGlow[i]!, amt * k)
   }
 }
 
@@ -222,20 +246,7 @@ const exciteLvl = (snap: boolean) => {
     for (let row = 0; row < N; row++) {
       const i = (N - 1 - row) * N + col
       const on = rowLit(level, row) || (row === N - 1 && clipHot(peak)) ? 1 : 0
-      glow[i] = snap ? on : Math.max(on, glow[i]!)
-    }
-  }
-}
-
-const breathe = (peak: number, snap: boolean) => {
-  const level = Math.min(1, peak / 0.7)
-  for (let col = 0; col < N; col++) {
-    const fall = 1 - Math.abs(col - 3) / 4
-    const v = level * fall
-    for (let row = 0; row < N; row++) {
-      const i = (N - 1 - row) * N + col
-      const on = rowLit(v, row) ? 0.55 : 0
-      glow[i] = snap ? on : Math.max(on, glow[i]!)
+      meterGlow[i] = snap ? on : Math.max(on, meterGlow[i]!)
     }
   }
 }
@@ -243,14 +254,13 @@ const breathe = (peak: number, snap: boolean) => {
 const filterBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
 
 const tick = (now: number, snap: boolean) => {
-  const c = canvasOf()
-  if (!c) return false
   const engine = getEngine()
   const dt = last ? Math.min(0.08, (now - last) / 1000) : 1 / 60
   last = now
 
   if (!snap) {
-    for (let i = 0; i < glow.length; i++) glow[i] = decay(glow[i]!, dt)
+    for (let i = 0; i < meterGlow.length; i++) meterGlow[i] = decay(meterGlow[i]!, dt)
+    for (let i = 0; i < padGlow.length; i++) padGlow[i] = decay(padGlow[i]!, dt)
     for (let i = 0; i < hold.length; i++) hold[i] = decay(hold[i]!, dt, TAU * 1.35)
   }
 
@@ -269,18 +279,14 @@ const tick = (now: number, snap: boolean) => {
   const live = peaks.m > SILENT || peaks.a > SILENT || peaks.b > SILENT
   const both = isPlaying("a") && isPlaying("b")
 
-  if (mode === "lvl") {
-    if (live) exciteLvl(snap)
-    else if (snap) restGlow()
-  } else if (dragging) {
-    paintTrail(padX, padY, 1)
-  } else if (live && !filterBusy()) {
-    breathe(peaks.m, snap)
-  } else if (snap && !filterBusy()) {
-    restGlow()
-  }
+  if (live) exciteLvl(snap)
+  else if (snap) restMeter()
 
-  drawPad(c)
+  if (dragging) paintTrail(padX, padY, 1)
+  else if (snap && !filterBusy()) padGlow.fill(0)
+
+  drawMeter()
+  drawXy()
   drawPhase()
   return live || both || filterBusy() || (!snap && maxGlow() > DECAY_EPS)
 }
@@ -292,13 +298,14 @@ const stop = () => {
   timer = 0
 }
 
+const visible = () => (meterOn || padOn || held) && !document.hidden && (!!meterOf() || !!padOf())
+
 const loop = (now: number) => {
   raf = 0
   timer = 0
   watch()
   const still = reduced?.matches ?? false
-  const visible = (onScreen || held) && !document.hidden && !!canvasOf()
-  if (!visible) {
+  if (!visible()) {
     paintIdle()
     return
   }
@@ -313,52 +320,45 @@ const loop = (now: number) => {
 
 const kick = () => {
   if (!installed || raf || timer) return
-  if (!canvasOf()) return
+  if (!meterOf() && !padOf()) return
   raf = requestAnimationFrame(loop)
 }
 
-const watch = () => {
-  const target = canvasOf()
+const observe = (
+  target: Element | null,
+  watched: Element | null,
+  io: IntersectionObserver | null,
+  setIo: (next: IntersectionObserver) => void,
+  setWatched: (next: Element | null) => void,
+  setOn: (on: boolean) => void
+) => {
   if (typeof IntersectionObserver !== "function") {
-    onScreen = true
-    return
+    setOn(true)
+    return io
   }
-  if (target === watched && (target === null || target.isConnected)) return
+  if (target === watched && (target === null || target.isConnected)) return io
   if (!io) {
     io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1]!
-      if (e.target !== watched) return
-      onScreen = e.isIntersecting
-      if (onScreen) kick()
-      else paintIdle()
+      setOn(e.isIntersecting)
+      if (e.isIntersecting) kick()
     })
+    setIo(io)
   }
   if (watched) io.unobserve(watched)
-  watched = target
-  onScreen = false
+  setWatched(target)
+  setOn(false)
   if (target) io.observe(target)
+  return io
 }
 
-const syncKeys = () => {
-  document.querySelectorAll<HTMLButtonElement>(".dj-phos-mode").forEach((b) => {
-    const on = b.dataset.mode === mode
-    b.setAttribute("aria-pressed", on ? "true" : "false")
-  })
-  const latch = document.querySelector<HTMLButtonElement>(".dj-phos-latch")
-  if (latch) latch.setAttribute("aria-pressed", latched ? "true" : "false")
-  moduleOf()?.setAttribute("data-mode", mode)
+const watch = () => {
+  meterIo = observe(meterOf(), meterWatched, meterIo, (v) => { meterIo = v }, (v) => { meterWatched = v }, (v) => { meterOn = v })
+  padIo = observe(padOf(), padWatched, padIo, (v) => { padIo = v }, (v) => { padWatched = v }, (v) => { padOn = v })
 }
 
-const setMode = (next: Mode) => {
-  mode = next
-  if (mode === "lvl" && !latched) {
-    snapX = 0
-    snapY = 0.5
-    applyFilter(0, 0.5)
-  }
-  syncKeys()
-  restGlow()
-  kick()
+const syncLatch = () => {
+  document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.setAttribute("aria-pressed", latched ? "true" : "false")
 }
 
 const resetFilter = () => {
@@ -367,7 +367,7 @@ const resetFilter = () => {
   snapX = 0
   snapY = 0.5
   applyFilter(0, 0.5)
-  syncKeys()
+  syncLatch()
   kick()
 }
 
@@ -382,9 +382,8 @@ const pointOf = (c: HTMLCanvasElement, e: PointerEvent) => {
 }
 
 const onPadDown = (e: PointerEvent) => {
-  const c = canvasOf()
+  const c = padOf()
   if (!c || e.button !== 0) return
-  if (mode !== "flt") return
   e.preventDefault()
   dragging = true
   try {
@@ -404,8 +403,8 @@ const onPadDown = (e: PointerEvent) => {
 }
 
 const onPadMove = (e: PointerEvent) => {
-  if (!dragging || mode !== "flt") return
-  const c = canvasOf()
+  if (!dragging) return
+  const c = padOf()
   if (!c) return
   const p = pointOf(c, e)
   snapX = p.x
@@ -417,7 +416,7 @@ const onPadMove = (e: PointerEvent) => {
 
 const onPadUp = (e: PointerEvent) => {
   if (!dragging) return
-  const c = canvasOf()
+  const c = padOf()
   if (c?.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId)
   dragging = false
   if (!latched) {
@@ -428,7 +427,7 @@ const onPadUp = (e: PointerEvent) => {
 }
 
 /** Tempo readout travels into the mixer sheet: keep drawing even if the
- * page spot is off-screen (the observer watches the canvas as it moves). */
+ * page spot is off-screen. */
 export const holdPhosphor = (on: boolean) => {
   held = on
   if (on) kick()
@@ -439,19 +438,16 @@ export const installPhosphor = () => {
   installed = true
   watch()
   paintIdle()
-  syncKeys()
-  const canvas = canvasOf()
-  canvas?.addEventListener("pointerdown", onPadDown)
-  canvas?.addEventListener("pointermove", onPadMove)
-  canvas?.addEventListener("pointerup", onPadUp)
-  canvas?.addEventListener("pointercancel", onPadUp)
-  document.querySelectorAll<HTMLButtonElement>(".dj-phos-mode").forEach((b) => {
-    b.addEventListener("click", () => setMode(b.dataset.mode === "lvl" ? "lvl" : "flt"))
-  })
-  document.querySelector<HTMLButtonElement>(".dj-phos-latch")?.addEventListener("click", () => {
+  syncLatch()
+  const pad = padOf()
+  pad?.addEventListener("pointerdown", onPadDown)
+  pad?.addEventListener("pointermove", onPadMove)
+  pad?.addEventListener("pointerup", onPadUp)
+  pad?.addEventListener("pointercancel", onPadUp)
+  document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.addEventListener("click", () => {
     latched = !latched
     if (!latched) resetFilter()
-    else syncKeys()
+    else syncLatch()
     kick()
   })
   document.addEventListener("visibilitychange", () => {
