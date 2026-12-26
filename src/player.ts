@@ -12,7 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isHeld, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
-import { censorBeatSeconds } from "./censor.ts"
+import { censorWallSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
@@ -457,8 +457,8 @@ const updateSlip = () => {
   }
 }
 
-// Deck A flip censor: reverse for one beat while a hidden slip head cruises.
-// Does not touch the user's slip a toggle.
+// Deck A flip censor: reverse immediately while a hidden slip head cruises,
+// then rejoin on the beat grid. Does not touch the user's slip a toggle.
 let censoringA = false
 const endDeckACensor = (restore: boolean) => {
   if (!censoringA) return
@@ -476,12 +476,17 @@ const startDeckACensor = () => {
   if (!eng) return
   const cruise = deckCruise("a")
   if (!(cruise > 0)) return
-  const dur = censorBeatSeconds(currentBpm("a"), cruise)
+  // currentBpm is the track's base tempo. Cruise scales wall-clock length only.
+  const bpm = currentBpm("a")
+  const grid = gridOffset("a")
+  // Retrigger keeps the running slip head; quantize from that timeline.
+  const pos = censoringA ? eng.timelineTime("a") : eng.trackTime("a")
+  const dur = censorWallSeconds(bpm, cruise, pos, grid)
   censoringA = true
   eng.onCensorDone((d) => {
     if (d === "a") endDeckACensor(true)
   })
-  eng.censor("a", { on: true, dur, cruise })
+  eng.censor("a", bpm == null ? { on: true, dur, cruise, grid } : { on: true, dur, cruise, bpm, grid })
   if (!isHeld("a")) snapPlatter("a", -DEG_PER_SEC_AT_1X * cruise)
   applyTransport()
 }
