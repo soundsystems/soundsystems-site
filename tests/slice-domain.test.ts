@@ -80,9 +80,9 @@ const workletSource = () => {
 
 test("worklet slice length uses domain beats instead of a hardcoded half beat", () => {
   const code = workletSource()
-  assert.match(code, /sliceLen = Math\.max\(32, \(v\.sb \* v\.sd \/ 8\) \* v\.sr\)/)
+  assert.match(code, /sliceLen = Math\.max\(32, \(v\.sb \* v\.sdom \/ 8\) \* v\.sr\)/)
   assert.doesNotMatch(code, /v\.sb \* 0\.5 \* v\.sr/)
-  assert.match(code, /sd: 4/)
+  assert.match(code, /sdom: 4/)
 })
 
 const makeDeck = () => {

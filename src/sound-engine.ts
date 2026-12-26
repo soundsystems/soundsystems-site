@@ -55,10 +55,10 @@ class Deck extends AudioWorkletProcessor {
         // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
         // key shift: integer semitones (ks), -12..+12, 0 = off
         kl: false, ks: 0, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
-        // slice pads: queued slice (sq, -1 none), seconds per beat (sb), domain beats (sd),
+        // slice pads: queued slice (sq, -1 none), seconds per beat (sb), domain beats (sdom),
         // last slice cell seen (sc), playing a slice (sa) with the timeline head (sh)
         // running on to the domain end (se)
-        sq: -1, sb: 0.5, sd: 4, sc: -1, sa: false, sh: 0, se: 0,
+        sq: -1, sb: 0.5, sdom: 4, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
@@ -182,7 +182,7 @@ class Deck extends AudioWorkletProcessor {
         if (!one || !one.len) return
         one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
         one.sb = Math.max(0.05, d.slice.beat || 0.5)
-        one.sd = d.slice.domain === 2 || d.slice.domain === 8 || d.slice.domain === 16 ? d.slice.domain : 4
+        one.sdom = d.slice.domain === 2 || d.slice.domain === 8 || d.slice.domain === 16 ? d.slice.domain : 4
         one.sc = -1
       } else if (d.waveformHold) {
         if (one) {
@@ -586,7 +586,7 @@ class Deck extends AudioWorkletProcessor {
         v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
       }
     }
-    const sliceLen = Math.max(32, (v.sb * v.sd / 8) * v.sr)
+    const sliceLen = Math.max(32, (v.sb * v.sdom / 8) * v.sr)
     const gating = v.fk === 1 && v.fon
     const gdepth = v.fd
     const gstep = v.fl * v.sr

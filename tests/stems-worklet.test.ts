@@ -163,3 +163,162 @@ test("stem load posts an ack so a rejected buffer cannot look ready", () => {
   assert.equal(badAck.ok, false)
   assert.equal(deck.v[1].sv, null)
 })
+
+const voiceLiteralKeys = (code: string) => {
+  const start = code.indexOf("this.v.push({")
+  assert.ok(start >= 0, "worklet voice initializer is missing")
+  const from = start + "this.v.push(".length
+  const end = code.indexOf("\n      })", from)
+  assert.ok(end > from, "worklet voice initializer is unterminated")
+  const stripped = code.slice(from, end + 1).replace(/\/\/.*$/gm, "")
+  return [...stripped.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*:/g)].map((m) => m[1]!)
+}
+
+test("worklet voice object has zero duplicate keys", () => {
+  const keys = voiceLiteralKeys(workletSource())
+  const seen = new Set<string>()
+  const dupes: string[] = []
+  for (const key of keys) {
+    if (seen.has(key)) dupes.push(key)
+    seen.add(key)
+  }
+  assert.deepEqual(dupes, [], `duplicate worklet voice keys: ${dupes.join(", ")}`)
+  assert.ok(seen.has("sdom"), "slice domain must live on sdom")
+  assert.ok(seen.has("sd"), "drums stem buffer must stay on sd")
+})
+
+const makeLongDeck = (seconds: number) => {
+  const sr = 22050
+  const code = workletSource()
+  let Deck: any
+  class Worklet {
+    port = { onmessage: null as any, postMessage: (_d: unknown) => {} }
+  }
+  runInNewContext(code, {
+    AudioWorkletProcessor: Worklet,
+    sampleRate: sr,
+    registerProcessor: (_: string, type: unknown) => {
+      Deck = type
+    }
+  })
+  const deck = new Deck({ processorOptions: { voices: 2 } })
+  const send = (data: Record<string, unknown>) => deck.port.onmessage({ data })
+  const n = sr * seconds
+  const mix = new Int16Array(n)
+  const voc = new Int16Array(n)
+  const drm = new Int16Array(n)
+  for (let i = 0; i < n; i++) {
+    const t = i / sr
+    voc[i] = Math.round(Math.sin(2 * Math.PI * 440 * t) * 8000)
+    drm[i] = Math.round(Math.sin(2 * Math.PI * 110 * t) * 6000)
+    mix[i] = voc[i]! + drm[i]!
+  }
+  send({ load: mix, sr, voice: 0 })
+  const render = (blocks: number, rate = 1) => {
+    const out = new Float32Array(blocks * 128)
+    for (let b = 0; b < blocks; b++) {
+      const a = new Float32Array(128)
+      const bbuf = new Float32Array(128)
+      deck.process([], [[a], [bbuf]], { rate: [rate], rateB: [0] })
+      out.set(a, b * 128)
+    }
+    return out
+  }
+  return { sr, send, render, deck, voc, drm, mix, n }
+}
+
+test("loaded drums stems do not stringify sd or stall the playhead", () => {
+  const { sr, send, render, deck, voc, drm } = makeLongDeck(8)
+  send({ stems: { v: voc, d: drm }, voice: 0 })
+  assert.ok(deck.v[0].sd instanceof Int16Array, "drums stem buffer missing after load")
+  assert.equal(deck.v[0].sd.length, deck.v[0].len)
+  send({ stemGain: { m: 1, v: -1, d: 0 }, voice: 0 })
+  render(8)
+  send({ stemGain: { m: 0, v: 0, d: 1 }, voice: 0 })
+
+  let stringified = 0
+  const proto = Int16Array.prototype
+  const original = proto.toString
+  proto.toString = function () {
+    stringified++
+    return original.apply(this, arguments as unknown as [])
+  }
+  const blocks = 32
+  const pos0 = deck.v[0].pos
+  const t0 = performance.now()
+  let out: Float32Array
+  try {
+    out = render(blocks)
+  } finally {
+    proto.toString = original
+  }
+  const elapsed = performance.now() - t0
+  const advanced = deck.v[0].pos - pos0
+  const expect = blocks * 128
+  const budgetMs = (expect / sr) * 1000 * 8
+  assert.equal(stringified, 0, "render stringified an Int16Array drums stem")
+  assert.ok(deck.v[0].sd instanceof Int16Array, "drums stem sd was overwritten during render")
+  assert.ok(out.every((x) => Number.isFinite(x)), "stem render produced NaN")
+  assert.ok(elapsed < budgetMs, `stem render took ${elapsed.toFixed(1)} ms, over the ${budgetMs.toFixed(1)} ms budget`)
+  assert.ok(advanced > expect * 0.9, `playhead advanced ${advanced} samples, expected near ${expect}`)
+})
+
+test("slice pads keep the drums stem buffer and compute sliceLen from sdom", () => {
+  const sr = 22050
+  const code = workletSource()
+  let Deck: any
+  class Worklet {
+    port = { onmessage: null as any, postMessage: (_d: unknown) => {} }
+  }
+  runInNewContext(code, {
+    AudioWorkletProcessor: Worklet,
+    sampleRate: sr,
+    registerProcessor: (_: string, type: unknown) => {
+      Deck = type
+    }
+  })
+  const deck = new Deck({ processorOptions: { voices: 1 } })
+  const send = (data: Record<string, unknown>) => deck.port.onmessage({ data })
+  const n = sr * 8
+  const ramp = new Int16Array(n)
+  const voc = new Int16Array(n)
+  const drm = new Int16Array(n)
+  for (let i = 0; i < n; i++) {
+    ramp[i] = Math.round((i / n) * 20000)
+    voc[i] = 0
+    drm[i] = 1000
+  }
+  send({ load: ramp, sr })
+  send({ stems: { v: voc, d: drm } })
+  const drums = deck.v[0].sd
+  assert.ok(drums instanceof Int16Array, "drums stem buffer missing before slice pads")
+  const beat = 0.5
+  const domain = 8
+  send({ slice: { index: 3, beat, domain } })
+  assert.equal(deck.v[0].sd, drums, "slice pads overwrote the drums stem buffer")
+  assert.equal(deck.v[0].sdom, domain)
+  const sliceLen = Math.max(32, (deck.v[0].sb * deck.v[0].sdom / 8) * deck.v[0].sr)
+  assert.equal(sliceLen, (beat * domain / 8) * sr)
+  assert.ok(sliceLen > 32, `sliceLen collapsed to ${sliceLen}`)
+
+  const render = (blocks: number) => {
+    const out = new Float32Array(blocks * 128)
+    for (let b = 0; b < blocks; b++) {
+      const buf = new Float32Array(128)
+      deck.process([], [[buf]], { rate: [1] })
+      out.set(buf, b * 128)
+    }
+    return out
+  }
+  const slice = (beat * domain) / 8
+  const before = Math.floor((slice * sr) / 128) - 1
+  render(Math.max(1, before))
+  render(4)
+  const jumped = deck.v[0].pos
+  const expect = 3 * sliceLen
+  assert.equal(deck.v[0].sa, true, "slice pad did not start playing a slice")
+  assert.ok(Math.abs(jumped - expect) < sliceLen, `slice jump landed at ${jumped}, expected near ${expect}`)
+  assert.equal(deck.v[0].sd, drums, "slice playback overwrote the drums stem buffer")
+  assert.ok(deck.v[0].sd instanceof Int16Array)
+  assert.equal(deck.v[0].sdom, domain)
+})
