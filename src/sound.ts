@@ -58,8 +58,13 @@ const write = (on: boolean) => {
   } catch {}
 }
 
-export const getEngine = () => engine
+let engineForTest: Engine | null | undefined
+export const getEngine = () => (engineForTest !== undefined ? engineForTest : engine)
 export const isSoundOn = () => wanted
+/** Test-only: pin a fake engine without creating an AudioContext. */
+export const setEngineForTest = (next: Engine | null | undefined) => {
+  engineForTest = next
+}
 
 type Listener = () => void
 const listeners = new Set<Listener>()
@@ -98,6 +103,7 @@ export const unlockAudio = (): AudioContext | null => {
 }
 
 export const loadEngine = (): Promise<Engine | null> => {
+  if (engineForTest !== undefined) return Promise.resolve(engineForTest)
   if (engine) return Promise.resolve(engine)
   if (enginePromise) return enginePromise
   if (!ctx) return Promise.resolve(null)

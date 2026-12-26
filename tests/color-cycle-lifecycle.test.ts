@@ -48,7 +48,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
     trackReady: (d: string) => d === "a",
     isPlaying: (d?: string) => running && d !== "b",
     platterOmega: () => running ? 200 : 0,
-    currentBpm: () => 120, currentTrack: () => null, getPitch: () => 0, isWorked: () => false,
+    currentBpm: () => 120, currentTrack: () => null, getPitch: () => 0, getMode300: () => false, isWorked: () => false,
     getEngine: () => ({
       visualMixer: () => ({position, channels: {a: channel, b: 1}}),
       barLoopRepeats: () => null,

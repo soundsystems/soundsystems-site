@@ -39,3 +39,18 @@ export const dblcupUnlocks = (a: DblcupDeck, b: DblcupDeck) => {
 /** Palettes the colors button may cycle. `dblcup` stays out until unlocked. */
 export const cyclePaletteNames = (unlocked: boolean): PaletteName[] =>
   (Object.keys(PALETTES) as PaletteName[]).filter((name) => unlocked || name !== DBLCUP_PALETTE)
+
+/** Remember that the secret dblcup palette is available. */
+export const persistDblcupUnlock = () => {
+  try {
+    localStorage.setItem(DBLCUP_STORE, "1")
+  } catch {}
+}
+
+export const readDblcupUnlock = () => {
+  try {
+    return localStorage.getItem(DBLCUP_STORE) === "1"
+  } catch {
+    return false
+  }
+}
