@@ -6,7 +6,8 @@
 // MixerDrawer in App.ts) holds, per channel, an up-fader (volume before the
 // crossfader), the pitch fader, a filter knob and a brake knob; one shared FX
 // block (type, dry/wet, step, filter position, on/off); rec, pitch link, the
-// 33/66 range and sync; and the crossfader along the bottom.
+// 33/66 range (per deck beside the pitch fader on wide screens, shared in the
+// tools row below 64rem) and sync; and the crossfader along the bottom.
 
 import { syncCoverTint } from "./color-cycle-art.ts"
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
@@ -105,6 +106,7 @@ const INTERVALS = [
 let iv = 1 // default 1/2 beat; tap cycles 1/2 -> 1 -> 1/4 -> 1/2
 // Each deck has its own pitch fader range. The shared 33/66 button in the
 // mixer tools row toggles the selected (last touched / chip-selected) deck.
+// On wide screens each channel also has its own 33/66 beside the pitch fader.
 const rangeIx: Record<Deck, number> = { a: 0, b: 0 }
 const range = (d: Deck) => RANGES[rangeIx[d]]
 const other = (d: Deck): Deck => (d === "a" ? "b" : "a")
@@ -657,17 +659,19 @@ const sync = (force = false) => {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
       link.title = linked ? "pitch linked (tap to unlink)" : "pitch unlinked (tap to link)"
     }
-    // The shared range button reads and toggles the selected deck's range.
-    const rg = root.querySelector<HTMLButtonElement>(".dj-range")
-    if (rg) {
-      const r = String(range(target))
-      const next = RANGES[1 - rangeIx[target]]
+    // Shared mixer-tools 33/66 follows the selected deck. Per-deck buttons
+    // beside each pitch fader always show that channel's own range.
+    root.querySelectorAll<HTMLButtonElement>(".dj-range").forEach((rg) => {
+      const own = rg.classList.contains("dj-range-deck")
+      const d: Deck = own ? (rg.dataset.deck === "b" ? "b" : "a") : target
+      const r = String(range(d))
+      const next = RANGES[1 - rangeIx[d]]
       if (rg.textContent !== r) rg.textContent = r
-      rg.dataset.deck = target
-      rg.setAttribute("aria-pressed", rangeIx[target] === 1 ? "true" : "false")
-      rg.setAttribute("aria-label", `Deck ${target.toUpperCase()} pitch range \u00b1${r}%. Tap for \u00b1${next}%`)
-      rg.title = `deck ${target} pitch range`
-    }
+      rg.dataset.deck = d
+      rg.setAttribute("aria-pressed", rangeIx[d] === 1 ? "true" : "false")
+      rg.setAttribute("aria-label", `Deck ${d.toUpperCase()} pitch range \u00b1${r}%. Tap for \u00b1${next}%`)
+      rg.title = `deck ${d} pitch range`
+    })
     root.querySelectorAll<HTMLButtonElement>(".dj-fx-type").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.type === fxType ? "true" : "false")
     })
@@ -1638,7 +1642,10 @@ export const installDj = () => {
     }
     if (btn.classList.contains("dj-link")) return setLinked(!linked)
     if (btn.classList.contains("dj-range")) {
-      toggleRange(getActive())
+      const d: Deck = btn.classList.contains("dj-range-deck")
+        ? (btn.dataset.deck === "b" ? "b" : "a")
+        : getActive()
+      toggleRange(d)
       return sync(true)
     }
     if (btn.classList.contains("dj-fx-type")) {

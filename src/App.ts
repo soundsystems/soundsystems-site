@@ -486,6 +486,20 @@ const latchLockIcon = (h: H) =>
     latchStroke(h, "M8 11V8a4 4 0 0 1 8 0v3M6 11h11v8H6z", "dj-xy-lock-shut")
   )
 
+// Desktop-only 33/66 beside each pitch fader. Hidden below 64rem, where the
+// shared mixer-tools button still sets the selected deck.
+const RangeButton = (h: H, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "dj-tool dj-range dj-range-deck font-mono",
+      "data-deck": deck,
+      "aria-pressed": "false",
+      "aria-label": `Deck ${deck.toUpperCase()} pitch range \u00b133%. Tap for \u00b166%`,
+      title: `deck ${deck} pitch range`
+    })
+    .children("33")
+
 const PitchFader = (h: H, deck: "a" | "b") =>
   h.div.class("dj-fader").children(
     h.span.class("dj-fader-end").attr("aria-hidden", "true").children("\u2212"),
@@ -627,9 +641,10 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
     h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" }),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
+    // On desktop the 33/66 sits further out, left of A and right of B.
     deck === "a"
-      ? h.div.class("mixer-faders").children(PitchFader(h, deck), VolumeFader(h, deck))
-      : h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck)),
+      ? h.div.class("mixer-faders").children(RangeButton(h, deck), PitchFader(h, deck), VolumeFader(h, deck))
+      : h.div.class("mixer-faders").children(VolumeFader(h, deck), PitchFader(h, deck), RangeButton(h, deck)),
     deck === "a"
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
@@ -683,7 +698,9 @@ const FX_TYPES = [
 // block, pitch link / range / sync. No close button: it closes on a tap outside, a drag
 // down on the grab handle, Esc or the mixer button. The crossfader sits on the page
 // under the beat tools. On wide screens (>= 64rem) it is shown inline below
-// both decks instead of as a sheet. Behaviour lives in src/dj.ts.
+// both decks instead of as a sheet. Desktop channels carry their own 33/66
+// beside the pitch fader; the shared mixer-tools 33/66 stays for smaller screens.
+// Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
     h.div.attrs({ class: "mixer", tabindex: "-1" }).children(
