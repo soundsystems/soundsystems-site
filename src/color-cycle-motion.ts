@@ -29,7 +29,9 @@ export const WORDMARK_DESKTOP_PLAY_SCALE = 3.33
 export const WORDMARK_PLAY_SCALE_PAD = 24
 export const WORDMARK_PLAY_CLEARANCE = 12
 export const WORDMARK_PLAY_MID_MIN = 768
-export const WORDMARK_PLAY_XL_MIN = 1280
+/** 3.33 starts above MacBook Air / 14-inch laptop CSS widths (1440–1512)
+ * and the 15-inch Air at 1710. 1728 is 108rem, below iMac 1920. */
+export const WORDMARK_PLAY_XL_MIN = 1728
 
 export type PlayScaleBox = {
   left: number
@@ -38,8 +40,8 @@ export type PlayScaleBox = {
   bottom: number
 }
 
-/** Phone stacks stay at 1.66. Tablets and smaller desktops use 2.22.
- * The wide mixer layout from 1280px keeps the one-line 3.33 zoom. */
+/** Phone stacks stay at 1.66. Tablets, laptops and MacBook Air use 2.22.
+ * iMac and other large desktops from 1728px keep the one-line 3.33 zoom. */
 export const maxPlayScaleForLayout = (stacked: boolean, viewport: number) => {
   if (stacked || !(viewport >= WORDMARK_PLAY_MID_MIN)) return WORDMARK_MOBILE_PLAY_SCALE
   if (viewport < WORDMARK_PLAY_XL_MIN) return WORDMARK_MID_PLAY_SCALE

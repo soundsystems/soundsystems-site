@@ -55,8 +55,13 @@ test("play zoom uses phone, tablet and wide desktop tiers", () => {
   assert.equal(maxPlayScaleForLayout(false, 768), 2.22)
   assert.equal(maxPlayScaleForLayout(false, 1024), 2.22)
   assert.equal(maxPlayScaleForLayout(false, 1279), 2.22)
-  assert.equal(maxPlayScaleForLayout(false, 1280), 3.33)
-  assert.equal(maxPlayScaleForLayout(false, 1440), 3.33)
+  assert.equal(maxPlayScaleForLayout(false, 1280), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1440), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1512), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1710), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1727), 2.22)
+  assert.equal(maxPlayScaleForLayout(false, 1728), 3.33)
+  assert.equal(maxPlayScaleForLayout(false, 1920), 3.33)
 })
 
 test("play zoom padding clears the header above and the copy below", () => {
