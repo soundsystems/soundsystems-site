@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:13:00+00:00" -->
+
+### player and mixer
+
+- on wide screens, **deck B** now sits above the mixer and mirrors **deck A** around the stacked waveforms. deck B's controls sit above its platter.
+- the mixer play button stays in the phone mixer sheet. on wide screens both decks already show play, so that extra button is hidden and the rest of the mixer row stays centered.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->

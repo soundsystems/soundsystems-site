@@ -739,7 +739,7 @@ const syncXfade = () => {
 // On phones the mixer is a non-modal bottom sheet (the decks and the
 // crossfader on the page stay usable while it is open). The page behind it
 // does not scroll. On wide screens (>= 64rem) the same element is shown
-// inline between the decks, always open, and the mixer button is hidden.
+// inline below both decks, always open, and the mixer button is hidden.
 const wideMixer = window.matchMedia("(min-width: 64rem)")
 let mixerOpener: HTMLElement | null = null
 
