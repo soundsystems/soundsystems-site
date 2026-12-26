@@ -34,7 +34,7 @@ const COLS_PER_SEC = 90
 const PX_PER_SEC = 64
 // make-keys.mjs flags grids below this coherence as loose. Coherence alone
 // doesn't identify bar one, so every valid beat gets the same short tick.
-const MIN_BEAT_CONFIDENCE = 0.7
+const MIN_BEAT_CONFIDENCE = 0.64
 const LOW_HZ = 180
 const MID_HZ = 2200
 // Serato-style RGB: lows red, mids green, highs blue, drawn additively so a
