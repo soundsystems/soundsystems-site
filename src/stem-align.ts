@@ -43,14 +43,24 @@ const best = (x: Float32Array, y: Float32Array, r: number) => {
   return { lag: bl, score: bs }
 }
 
+const yieldNow = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 /** Samples to shift the stems by (out[i] = stem[i + lag]); 0 when unsure. */
-export const stemLag = (p: StemProbe | null, v: Int16Array, d: Int16Array, sr: number) => {
+export const stemLag = async (
+  p: StemProbe | null,
+  v: Int16Array,
+  d: Int16Array,
+  sr: number,
+  yieldMain: () => Promise<void> = yieldNow
+) => {
   if (!p) return 0
   const n = Math.min(v.length, d.length)
   const s = (i: number) => (i < 0 || i >= n ? 0 : v[i]! + d[i]!)
   const r = Math.ceil((MAX * sr) / DEC)
   const lags: number[] = []
-  p.at.forEach((a, k) => {
+  for (let k = 0; k < p.at.length; k++) {
+    await yieldMain()
+    const a = p.at[k]!
     const w = p.win[k]!
     // coarse: both sides box-averaged by DEC
     const m = Math.floor(w.length / DEC)
@@ -59,7 +69,7 @@ export const stemLag = (p: StemProbe | null, v: Int16Array, d: Int16Array, sr: n
     const yc = new Float32Array(m + 2 * r)
     for (let i = 0; i < yc.length; i++) for (let q = 0; q < DEC; q++) yc[i] += s(a + (i - r) * DEC + q)
     const coarse = best(xc, yc, r)
-    if (coarse.score < 0.2) return
+    if (coarse.score < 0.2) continue
     // fine: every sample, around the coarse lag
     const c0 = coarse.lag * DEC
     const f = DEC + 1
@@ -68,7 +78,7 @@ export const stemLag = (p: StemProbe | null, v: Int16Array, d: Int16Array, sr: n
     for (let i = 0; i < y.length; i++) y[i] = s(a + c0 - f + i)
     const fine = best(x, y, f)
     if (fine.score >= 0.2) lags.push(c0 + fine.lag)
-  })
+  }
   if (lags.length < 2) return 0
   lags.sort((x, y) => x - y)
   const mid = lags[Math.floor(lags.length / 2)]!

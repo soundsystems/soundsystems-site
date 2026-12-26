@@ -238,6 +238,8 @@ const installScrubbing = () => {
   onPlayerChange(syncControls)
 }
 
+const MEASURE_YIELD = 1 << 16
+
 /** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
 const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
   const raw = new Float32Array(n * 3)
@@ -276,6 +278,49 @@ const measure = (pcm: Int16Array, sr: number, hop: number, n: number) => {
     if (am > pkM) pkM = am
     if (ah > pkH) pkH = ah
     if (++count === hop) commit()
+  }
+  if (count) commit()
+  return raw
+}
+
+const measureYielding = async (pcm: Int16Array, sr: number, hop: number, n: number) => {
+  const raw = new Float32Array(n * 3)
+  const aL = 1 - Math.exp((-2 * Math.PI * LOW_HZ) / sr)
+  const aM = 1 - Math.exp((-2 * Math.PI * MID_HZ) / sr)
+  let lp = 0
+  let mp = 0
+  let pkL = 0
+  let pkM = 0
+  let pkH = 0
+  let count = 0
+  let col = 0
+  const commit = () => {
+    if (col >= n) return
+    const i = col * 3
+    raw[i] = pkL
+    raw[i + 1] = pkM
+    raw[i + 2] = pkH
+    pkL = 0
+    pkM = 0
+    pkH = 0
+    count = 0
+    col++
+  }
+  const last = pcm.length
+  for (let i = 0; i < last && col < n; i++) {
+    const x = pcm[i]! * (1 / 32768)
+    lp += aL * (x - lp)
+    mp += aM * (x - mp)
+    const lo = lp < 0 ? -lp : lp
+    const mid = mp - lp
+    const hi = x - mp
+    const am = mid < 0 ? -mid : mid
+    const ah = hi < 0 ? -hi : hi
+    if (lo > pkL) pkL = lo
+    if (am > pkM) pkM = am
+    if (ah > pkH) pkH = ah
+    if (++count === hop) commit()
+    if (i > 0 && (i & (MEASURE_YIELD - 1)) === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
   if (count) commit()
   return raw
@@ -343,13 +388,17 @@ export const setDeckWave = (
 }
 
 /** Vocals and drums, already fitted to the track. Same scale as the mix. */
-export const setDeckWaveStems = (d: Deck, vocals: Int16Array, drums: Int16Array) => {
+export const setDeckWaveStems = async (d: Deck, vocals: Int16Array, drums: Int16Array) => {
   const o = waves[d]
   if (!o) return
+  const voc = pack(await measureYielding(vocals, o.sr, o.hop, o.n), o.scale)
+  const drm = pack(await measureYielding(drums, o.sr, o.hop, o.n), o.scale)
+  const cur = waves[d]
+  if (!cur || cur !== o) return
   waves[d] = {
-    ...o,
-    voc: pack(measure(vocals, o.sr, o.hop, o.n), o.scale),
-    drm: pack(measure(drums, o.sr, o.hop, o.n), o.scale)
+    ...cur,
+    voc,
+    drm
   }
   generation++
   stamp = ""
