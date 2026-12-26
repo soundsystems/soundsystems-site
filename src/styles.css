@@ -3203,8 +3203,8 @@ button:focus:not(:focus-visible),
   height: 36px;
 }
 
-/* Pad layers: fx, roll and slice share one spot, one at a time. The hidden
-   layers keep their size (visibility, not display) so nothing moves. */
+/* Pad layers: fx, roll, slice and pitch share one spot, one at a time. The
+   hidden layers keep their size (visibility, not display) so nothing moves. */
 .mixer-layers {
   display: grid;
   width: 7.5rem;
@@ -3217,6 +3217,7 @@ button:focus:not(:focus-visible),
 .mixer-fx:not([data-mode="fx"]) .mixer-layer[data-layer="fx"],
 .mixer-fx:not([data-mode="roll"]) .mixer-layer[data-layer="roll"],
 .mixer-fx:not([data-mode="slice"]) .mixer-layer[data-layer="slice"],
+.mixer-fx:not([data-mode="pitch"]) .mixer-layer[data-layer="pitch"],
 .mixer-fx:not([data-mode="fx"]) .dj-fx-on {
   visibility: hidden;
   pointer-events: none;
@@ -3247,6 +3248,40 @@ button:focus:not(:focus-visible),
 .dj-pads.is-slice {
   grid-template-columns: repeat(2, 1fr);
   grid-template-rows: repeat(4, 1fr);
+}
+
+.dj-pads.is-pitch {
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.dj-pads.is-pitch .dj-pad {
+  font-size: 0.62rem;
+  letter-spacing: -0.02em;
+  border-radius: 6px;
+}
+
+.dj-pad[data-layer="pitch"].is-root {
+  background: #ededed;
+  box-shadow: none;
+  color: #0a0a0a;
+}
+
+.dj-pad[data-layer="pitch"][aria-pressed="true"] {
+  background: #d6d6d6;
+  box-shadow: none;
+  color: #0a0a0a;
+}
+
+.dj-pad[data-layer="pitch"].is-root[aria-pressed="true"] {
+  background: #fff;
+  color: #0a0a0a;
+}
+
+.dj-pad[data-layer="pitch"].is-hit {
+  background: #fff;
+  color: #0a0a0a;
 }
 
 .dj-pad {
@@ -3334,6 +3369,10 @@ button:focus:not(:focus-visible),
   .dj-pad[data-layer="slice"].is-hit {
     animation: none;
   }
+
+  .dj-pad[data-layer="pitch"].is-hit {
+    background: #d6d6d6;
+  }
 }
 
 .mixer-foot {
@@ -3345,7 +3384,8 @@ button:focus:not(:focus-visible),
 }
 
 .mixer-foot .dj-fx-on,
-.mixer-foot .dj-slice-domain {
+.mixer-foot .dj-slice-domain,
+.mixer-foot .dj-pitch-range {
   grid-area: 1 / 1;
   justify-self: center;
 }
@@ -3356,9 +3396,42 @@ button:focus:not(:focus-visible),
 
 /* Slice domain dial sits in the fx-on slot. Hidden layers keep their box so
    switching fx / roll / slice does not move the mixer. */
-.mixer-fx:not([data-mode="slice"]) .dj-slice-domain {
+.mixer-fx:not([data-mode="slice"]) .dj-slice-domain,
+.mixer-fx:not([data-mode="pitch"]) .dj-pitch-range {
   visibility: hidden;
   pointer-events: none;
+}
+
+.dj-pitch-range {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.dj-pitch-range-btn {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 22px;
+  border: 0;
+  background: transparent;
+  color: #8a8a8a;
+  font-size: 0.62rem;
+  letter-spacing: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dj-pitch-range-btn[aria-pressed="true"] {
+  color: #ededed;
+}
+
+.dj-pitch-range-btn:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 1px;
 }
 
 .dj-slice-domain {
@@ -3427,8 +3500,8 @@ button:focus:not(:focus-visible),
   min-height: 4.5rem;
 }
 
-/* Mode chip: cycles fx, roll, slice. A small dot says an effect is running
-   while another layer is showing. */
+/* Mode chip: cycles fx, roll, slice, pitch. A small dot says an effect is
+   running while another layer is showing. */
 .dj-mode {
   position: relative;
   width: 56px;
@@ -3459,7 +3532,8 @@ button:focus:not(:focus-visible),
 /* All three labels are in the DOM; the mode picks one (no re-render). */
 .dj-mode[data-mode="fx"] > :not(.dj-mode-fx),
 .dj-mode[data-mode="roll"] > :not(.dj-mode-roll),
-.dj-mode[data-mode="slice"] > :not(.dj-mode-slice) {
+.dj-mode[data-mode="slice"] > :not(.dj-mode-slice),
+.dj-mode[data-mode="pitch"] > :not(.dj-mode-pitch) {
   display: none;
 }
 
