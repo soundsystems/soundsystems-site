@@ -65,7 +65,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
   }
   // Execute the shipped binding with the smallest DOM/worklet surface.
   const source = readFileSync(new URL("../src/color-cycle.ts", import.meta.url), "utf8")
-    .replace(/^import .*$/gm, "").replace("export const install", "const install")
+    .replace(/^import .*$/gm, "").replace(/^export /gm, "")
   const js = new Bun.Transpiler({loader:"ts"}).transformSync(source)
   const api = runInNewContext(js + "\n;djAsked=true;retarget();bind(document.querySelector());({retarget,onMove})", env)
   return {

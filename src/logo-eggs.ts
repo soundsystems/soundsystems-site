@@ -15,6 +15,8 @@ const logoFrom = (target: EventTarget | null) =>
 const linkFrom = (target: EventTarget | null) =>
   (target as Element | null)?.closest?.<HTMLAnchorElement>("a.logo-link") ?? null
 
+const onHome = () => location.pathname.replace(/\/+$/, "") === ""
+
 const paintMode = () => {
   const on = getMode300()
   document.querySelectorAll<SVGElement>(".logo").forEach((el) => {
@@ -40,6 +42,15 @@ export const installLogoEggs = () => {
   let lastClick = 0
   let clickTimer = 0
 
+  const resetClicks = () => {
+    clicks = 0
+    lastClick = 0
+    if (clickTimer) {
+      window.clearTimeout(clickTimer)
+      clickTimer = 0
+    }
+  }
+
   const stopHold = () => {
     if (holdTimer) {
       window.clearTimeout(holdTimer)
@@ -50,6 +61,13 @@ export const installLogoEggs = () => {
       setLogoBrake(false)
     }
     holdPointer = null
+  }
+
+  const interruptGesture = () => {
+    const held = holding || holdTimer !== 0 || holdPointer !== null
+    stopHold()
+    resetClicks()
+    if (held) suppressClick = true
   }
 
   const spinLogo = (el: SVGElement) => {
@@ -106,7 +124,14 @@ export const installLogoEggs = () => {
     if (wasHold) suppressClick = true
   }
   document.addEventListener("pointerup", endPointer, true)
-  document.addEventListener("pointercancel", endPointer, true)
+  document.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (holdPointer !== null && holdPointer !== e.pointerId && !linkFrom(e.target)) return
+      interruptGesture()
+    },
+    true
+  )
 
   document.addEventListener(
     "pointermove",
@@ -117,11 +142,14 @@ export const installLogoEggs = () => {
     { capture: true, passive: false }
   )
 
+  // iOS link callout ("Open in New Tab / Copy Link") cancels hold-to-brake.
+  // CSS already sets -webkit-touch-callout: none; still swallow the menu.
   document.addEventListener(
     "contextmenu",
     (e) => {
       if (!linkFrom(e.target)) return
-      if (holding || suppressClick) e.preventDefault()
+      e.preventDefault()
+      interruptGesture()
     },
     true
   )
@@ -154,7 +182,6 @@ export const installLogoEggs = () => {
         clicks = 0
       }, TRIPLE_MS)
 
-      const home = location.pathname === "/" || location.pathname === ""
       if (clicks >= 3) {
         clicks = 0
         setMode300(!getMode300())
@@ -163,10 +190,15 @@ export const installLogoEggs = () => {
         e.stopPropagation()
         return
       }
-      if (home) e.preventDefault()
+      if (onHome()) e.preventDefault()
     },
     true
   )
+
+  window.addEventListener("blur", interruptGesture)
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) interruptGesture()
+  })
 
   const root = document.getElementById("app")
   if (root) {

@@ -436,7 +436,9 @@ let savedKeyLock: Record<Deck, boolean> | null = null
 // onto B once A is decoded. Turning 300 off cancels both.
 let mode300PlayPending = false
 let mode300DoublePending = false
+let miniTap = false
 export const getMode300 = () => mode300
+export const getLogoBrake = () => logoBrake
 export const deckCruise = (d: Deck) => 1 + pitch[d]
 export const setLogoBrake = (on: boolean) => {
   if (logoBrake === on) return
@@ -491,6 +493,7 @@ export const setMode300 = (on: boolean) => {
     else doubleMode300()
   } else {
     cancelMode300Pending()
+    miniTap = false
     mode300 = false
     if (savedPitch) {
       pitch.a = savedPitch.a
@@ -653,6 +656,7 @@ export const trackReady = (d: Deck = active) =>
   !!getEngine()?.hasTrack(d) && decks[d].loadedId === decks[d].track?.id && !decks[d].loading
 export const currentTrack = (d: Deck = active) => decks[d].track
 export const isPlaying = (d?: Deck) => (d ? decks[d].mode === "playing" : anyPlaying())
+export const isDeckLoading = (d: Deck) => decks[d].loading
 export const getActive = () => active
 export const setActive = (d: Deck) => {
   if (active === d) return
@@ -1359,6 +1363,19 @@ const typingTarget = (t: EventTarget | null) => {
   return t instanceof HTMLElement && t.isContentEditable
 }
 
+// Generation token so a pause during decode cannot be overwritten when the
+// in-flight play later finishes loading.
+const playWanted: Record<Deck, number> = { a: 0, b: 0 }
+
+const pauseDeckNow = (d: Deck) => {
+  playWanted[d]++
+  const st = decks[d]
+  if (st.mode !== "playing") return
+  if (d === "a") endDeckACensor(false)
+  st.mode = "paused"
+  applyTransport()
+}
+
 export const playDeck = (d: Deck) => {
   // Play during a cue hold keeps the deck running after the hold ends.
   if (cueHolds[d] > 0) {
@@ -1373,18 +1390,22 @@ export const playDeck = (d: Deck) => {
     return
   }
   const st = decks[d]
-  if (st.loading || !st.track) return
+  if (!st.track) return
   active = d
   if (st.mode === "playing") {
-    if (d === "a") endDeckACensor(false)
-    st.mode = "paused"
-    applyTransport()
+    pauseDeckNow(d)
     syncUi()
     return
   }
+  if (st.loading) return
   gesture()
+  const gen = ++playWanted[d]
   const go = async () => {
     const ok = await ensureLoaded(d)
+    if (gen !== playWanted[d]) {
+      syncUi()
+      return
+    }
     if (!ok) {
       syncUi()
       return
@@ -1396,6 +1417,7 @@ export const playDeck = (d: Deck) => {
     if (d === "a") finishMode300Pending()
   }
   if (getEngine()?.hasTrack(d) && st.loadedId === st.track.id) {
+    playWanted[d]++
     st.mode = "playing"
     applyTransport()
     syncUi()
@@ -1855,7 +1877,6 @@ const MINI_WATCH = ".cd-controls"
 let miniIo: IntersectionObserver | null = null
 const miniWatched = new Set<Element>()
 let miniRowOut = false
-let miniTap = false
 
 const miniRecalc = () => {
   const rects = [...miniWatched]
@@ -2249,17 +2270,45 @@ const syncMini = () => {
   if (peekShown && peekShown !== `${d}:${decks[d].track?.id}`) peekHide()
 }
 
-const miniToggle = () => {
-  if (anyPlaying()) {
-    for (const d of DECKS) if (decks[d].mode === "playing") playDeck(d)
-    return
-  }
-  const d = miniPick()
-  if (!decks[d].track) return
+const miniColdPending = () =>
+  mode300 && (mode300PlayPending || mode300DoublePending || decks.a.loading || decks.b.loading)
+
+const pauseMiniPlayback = () => {
+  cancelMode300Pending()
+  miniTap = false
+  for (const d of DECKS) pauseDeckNow(d)
+  syncUi()
+}
+
+const resumeMiniPlayback = () => {
+  const same =
+    mode300 &&
+    !!decks.a.track?.id &&
+    decks.a.track.id === decks.b.track?.id
   miniTap = true
-  playDeck(d)
+  if (same) {
+    playDeck("a")
+    if (decks.b.mode !== "playing") playDeck("b")
+  } else {
+    const d = miniPick()
+    if (!decks[d].track) {
+      miniTap = false
+      return
+    }
+    playDeck(d)
+  }
   syncMini()
 }
+
+const miniToggle = () => {
+  if (anyPlaying() || miniTap || miniColdPending()) {
+    pauseMiniPlayback()
+    return
+  }
+  resumeMiniPlayback()
+}
+
+export const toggleMiniSound = miniToggle
 
 const miniHome = (e: MouseEvent) => {
   const link = (e.target as Element | null)?.closest?.(".mini-home")
@@ -2347,7 +2396,7 @@ export const installPlayer = () => {
       return
     }
     if (btn.matches(".mini-sound")) {
-      miniToggle()
+      toggleMiniSound()
       return
     }
     if (btn.matches(".cd-mixer")) {

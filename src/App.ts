@@ -127,7 +127,7 @@ const ContactDialog = AppDef.fragment((h, open: boolean) =>
 
 const Header = AppDef.fragment((h, open: boolean) =>
   h.header.class("flex items-center justify-between py-6").children(
-    h.a.attrs({ href: AppRoute.Home.href(), "aria-label": "sound systems home" })
+    h.a.attrs({ href: AppRoute.Home.href(), "aria-label": "sound systems home", draggable: "false" })
       .class("block logo-link")
       .children(Logo(h)),
     h.nav.attr("aria-label", "site").class("flex items-center gap-6").children(
