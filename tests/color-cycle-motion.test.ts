@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
+import { titleLightColor } from "../src/color-cycle-volume.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -19,6 +20,13 @@ test("full color is reached at pitched cruise without altering sweep direction",
 
 test("decorative motion on an unloaded idle deck does not light the word", () => {
   assert.deepEqual(deckMotion(false, 200, 0, 1), { speed: 0, color: 0 })
+})
+
+test("brake wind-up colors stay dark until the audible gate opens", () => {
+  const startup = [0, 50, 100, 150, 200].map((omega) => deckMotion(true, omega, 0, 1).color)
+  startup.forEach((motor) => assert.equal(titleLightColor(motor, 0), 0))
+  assert.equal(titleLightColor(startup[2]!, 1), 0.5)
+  assert.equal(titleLightColor(startup[4]!, 0.4), 0.4)
 })
 
 test("visual mix follows the fader linearly at both stops and between them", () => {

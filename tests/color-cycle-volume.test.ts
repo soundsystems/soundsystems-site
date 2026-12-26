@@ -1,13 +1,18 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+  AUDIBLE_ATTACK,
+  AUDIBLE_RELEASE,
+  AUDIBLE_RMS_FLOOR,
   VOLUME_DIM_FLOOR,
   VOLUME_PEAK_SEED,
   dimWordRows,
   newVolumeMeter,
   rmsLevel,
   rowBrightness,
-  stepVolumeMeter
+  stepAudibleGate,
+  stepVolumeMeter,
+  titleLightColor
 } from "../src/color-cycle-volume.ts"
 
 const tone = (amp: number, n = 2048) => {
@@ -69,4 +74,61 @@ test("dimWordRows keeps a faint floor on unlit upper dots", () => {
   assert.ok(top > 0)
   assert.ok(top < 200)
   assert.ok(Math.abs(top - Math.round(200 * VOLUME_DIM_FLOOR)) <= 1)
+})
+
+test("audible gate stays shut through silence even if a deck is marked playing", () => {
+  let gate = 0
+  for (let i = 0; i < 11; i++) gate = stepAudibleGate(gate, 0, 1 / 30)
+  assert.equal(gate, 0)
+  assert.equal(titleLightColor(1, gate), 0)
+})
+
+test("audible gate opens only after real level arrives, then title lights follow the brake", () => {
+  let gate = 0
+  const dt = 1 / 30
+  // Resume: platter already winding, but the analyser is still silent.
+  for (let i = 0; i < 8; i++) gate = stepAudibleGate(gate, 0.0004, dt)
+  assert.equal(gate, 0)
+  assert.equal(titleLightColor(0.55, gate), 0)
+
+  // First audible samples after the brake wind-up begins.
+  gate = stepAudibleGate(gate, 0.04, dt)
+  assert.ok(gate > 0.4, `attack should open quickly, got ${gate}`)
+  const winding = titleLightColor(0.55, gate)
+  assert.ok(winding > 0.2 && winding < 0.55)
+
+  for (let i = 0; i < 10; i++) gate = stepAudibleGate(gate, 0.08, dt)
+  assert.ok(gate > 0.95)
+  assert.ok(Math.abs(titleLightColor(0.55, gate) - 0.55) < 0.03)
+  assert.equal(titleLightColor(1, gate) > 0.95, true)
+})
+
+test("audible gate holds through a brief quiet gap and settles after a pause", () => {
+  let gate = 1
+  const dt = 1 / 30
+  gate = stepAudibleGate(gate, 0.001, dt)
+  assert.ok(gate > 0.85, `brief gap should not dump the lights, got ${gate}`)
+  for (let i = 0; i < 24; i++) gate = stepAudibleGate(gate, 0, dt)
+  assert.ok(gate < 0.08, `pause should fade the gate, got ${gate}`)
+  for (let i = 0; i < 30; i++) gate = stepAudibleGate(gate, 0, dt)
+  assert.equal(gate, 0)
+  assert.ok(AUDIBLE_ATTACK < AUDIBLE_RELEASE)
+  assert.ok(AUDIBLE_RMS_FLOOR < 0.01)
+})
+
+test("reduced motion snaps the audible gate to the live sample", () => {
+  assert.equal(stepAudibleGate(0, 0.05, 1 / 30, true), 1)
+  assert.equal(stepAudibleGate(1, 0, 1 / 30, true), 0)
+  assert.equal(titleLightColor(1, 0), 0)
+})
+
+test("track-swap cruise cannot light the word until the new deck is heard", () => {
+  const cruise = 1
+  let gate = 1
+  // Load gap: platter still at 1x, analyser silent.
+  for (let i = 0; i < 40; i++) gate = stepAudibleGate(gate, 0, 1 / 30)
+  assert.equal(titleLightColor(cruise, gate), 0)
+  // New track becomes audible: lights return with the gate, not with the playing flag.
+  gate = stepAudibleGate(gate, 0.06, 1 / 30)
+  assert.ok(titleLightColor(cruise, gate) > 0.4)
 })

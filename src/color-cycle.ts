@@ -1,7 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
-import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
+import { dimWordRows, newVolumeMeter, rmsLevel, stepAudibleGate, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -17,8 +17,10 @@ import { getEngine } from "./sound.ts"
 // Each deck gets a full-wordmark layer; the raw crossfader position blends
 // the two layers. With no music playing, both are plain and nothing moves.
 // Once a deck plays (or its platter is scratched), its layer follows it:
-// - colors: channel gain and platter speed drive the layer's color before
-//   the crossfade, so a muted or stopped deck contributes plain text;
+// - colors: channel gain, platter speed and the deck's real audible level
+//   drive the layer's color before the crossfade, so a muted or stopped deck
+//   contributes plain text, and a playing flag cannot light the word before
+//   the brake has wound the music back up or a new track is actually heard;
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
@@ -40,7 +42,8 @@ import { getEngine } from "./sound.ts"
 // When the music stops, the colors fade back out and the loop stops.
 //
 // Reduced motion: no sweep, hits, effects, flashes, stretch or play zoom. The
-// word still turns colored while music plays, as a still frame.
+// word still turns colored with the same motor and audible envelope, as a
+// still frame that follows brake wind-up and wind-down.
 
 // Visitors can switch palettes with the "colors" button beside the tagline,
 // or by tapping the word itself. The choice is kept in localStorage. "track"
@@ -136,6 +139,8 @@ let playing = false
 let dim = 0 // trans gate, 0 to 1
 let spectrum: Float32Array<ArrayBuffer> | null = null
 let masterTime: Float32Array<ArrayBuffer> | null = null
+const scopeTime: { a: Float32Array<ArrayBuffer> | null; b: Float32Array<ArrayBuffer> | null } = { a: null, b: null }
+const audible = { a: 0, b: 0 }
 let volumeMeter = newVolumeMeter()
 let wake = () => {}
 let redraw = () => {}
@@ -224,10 +229,31 @@ const onsetStep = (o: Onset, v: number, dt: number, release: number) => {
   return t - was // how sharply it rose this frame
 }
 
+// RMS of one deck's scope tap. Used only to decide whether the title lights
+// may show; the y-axis meter still reads the master bus.
+const deckRms = (d: (typeof DECKS)[number]) => {
+  const engine = getEngine()
+  if (!engine) return 0
+  const an = engine.scopeAnalyser(d)
+  let buf = scopeTime[d]
+  if (!buf || buf.length !== an.fftSize) {
+    buf = new Float32Array(an.fftSize)
+    scopeTime[d] = buf
+  }
+  an.getFloatTimeDomainData(buf)
+  return rmsLevel(buf)
+}
+
 // What one deck and its channel are doing this frame.
 const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | undefined) => {
-  const active = trackReady(d) && (isPlaying(d) || isWorked(d))
-  const motion = deckMotion(active, platterOmega(d), getPitch(d), levels?.[d] ?? 1)
+  const omega = platterOmega(d)
+  // A skip keeps the platter at cruise while the next track loads, so
+  // trackReady alone would blank the word and then snap it back on. Follow
+  // play / work / motion, and let the audible gate decide the lights.
+  const moving = Math.abs(omega) > 0.5 || isWorked(d)
+  const liveDeck = trackReady(d) || isPlaying(d)
+  const active = liveDeck && (isPlaying(d) || isWorked(d) || moving)
+  const motion = deckMotion(active, omega, getPitch(d), levels?.[d] ?? 1)
   return {
     active,
     color: motion.color,
@@ -580,11 +606,11 @@ const bind = (h1: HTMLElement): (() => void) => {
   let alive = true
   let active = false
 
-  const settled = () => !active && !playing && !DECKS.some((d) => busy(word[d]))
+  const settled = () => !active && !playing && audible.a <= 0 && audible.b <= 0 && !DECKS.some((d) => busy(word[d]))
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
-    const dt = Math.min(0.1, last ? (now - last) / 1000 : 0)
+    const dt = Math.min(0.1, last ? (now - last) / 1000 : 1 / 30)
     last = now
     const t = now / 1000
     const engine = getEngine()
@@ -602,17 +628,32 @@ const bind = (h1: HTMLElement): (() => void) => {
       const w = word[d]
       const live = listen(d, levels)
       active ||= live.active
+      // A stopped deck snaps the gate shut so the word can rest. Brake
+      // wind-down stays active (isWorked), so the lights still follow audio.
+      audible[d] = stepAudibleGate(audible[d], live.active ? deckRms(d) : 0, dt, !live.active)
 
       // The actual platter speed supplies the ramp, including the deck's
-      // brake knob, pitch and instant cut. Don't layer a second fade over it.
-      w.color = live.color
+      // brake knob, pitch and instant cut. The audible gate keeps that ramp
+      // from lighting the word before sound is actually back.
+      w.color = titleLightColor(live.color, audible[d])
       // A new track's colors blend in.
       for (let i = 0; i < w.ramp.length; i++) w.ramp[i]! += (w.target[i]! - w.ramp[i]!) * bl
 
       // Follow the signed platter motion without adding lag to a hold or
       // a scratch reversal.
-      w.speed = live.rate
+      w.speed = reduceMotion() ? 0 : live.rate
       w.sweep += w.speed * dt
+      if (reduceMotion()) {
+        w.hop = 0
+        w.flash = 0
+        w.cueFlash = 0
+        w.loop = null
+        w.filter = 0
+        w.shown = w.sweep
+        w.sparks = []
+        for (const b of BAND_NAMES) w.hits[b].level = 0
+        continue
+      }
       if (w.hop) {
         const move = Math.abs(w.hop) < 0.01 ? w.hop : w.hop * (1 - Math.exp(-dt / HOP))
         w.sweep += move
@@ -653,8 +694,8 @@ const bind = (h1: HTMLElement): (() => void) => {
       if (fx?.type === "filter") f += Math.sin(phase * 2 * Math.PI) * 0.6 * wet
       w.filter += (Math.max(-1, Math.min(1, f)) - w.filter) * s
 
-      // Hits. Reverb lengthens their fall.
-      const heard = live.active ? bands(d) : null
+      // Hits. Reverb lengthens their fall. Stay dark until this deck is heard.
+      const heard = live.active && audible[d] > 0.01 && !reduceMotion() ? bands(d) : null
       const tail = fx?.type === "reverb" ? 0.9 * wet : 0
       for (const b of BAND_NAMES) {
         const rise = onsetStep(w.hits[b], heard ? heard[b] : 0, dt, RELEASES[b] + tail)
@@ -684,11 +725,8 @@ const bind = (h1: HTMLElement): (() => void) => {
   const start = () => {
     if (!alive || frame || !image || !onScreen || document.hidden) return
     if (reduceMotion()) {
-      const levels = getEngine()?.visualMixer().channels
       for (const d of DECKS) {
         const w = word[d]
-        // No animation in reduced motion. Keep the still color mix-aware.
-        w.color = isPlaying(d) && trackReady(d) ? (levels?.[d] ?? 1) : 0
         w.ramp = w.target.slice()
         w.filter = 0
         w.sparks = []
@@ -699,11 +737,8 @@ const bind = (h1: HTMLElement): (() => void) => {
         for (const b of BAND_NAMES) w.hits[b].level = 0
       }
       dim = 0
-      volumeMeter = newVolumeMeter()
-      draw()
-      return
     }
-    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
+    if (!playing && !DECKS.some(isWorked) && audible.a <= 0 && audible.b <= 0 && !DECKS.some((d) => busy(word[d]))) {
       // The last moving frame may still be visible if a stop fell between
       // draws just as the browser hid the wordmark. Repaint once on return.
       draw()

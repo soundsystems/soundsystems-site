@@ -61,6 +61,38 @@ export const rowBrightness = (y: number, heightPx: number, meter: number, floor 
   return floor + (1 - floor) * ((y - (cut - edge)) / edge)
 }
 
+/** RMS floor: below this the deck is treated as silent (pause rest, track-swap gap). */
+export const AUDIBLE_RMS_FLOOR = 0.003
+/** Gate opens quickly once real audio is present. */
+export const AUDIBLE_ATTACK = 0.045
+/** Gate holds through brief gaps, then falls once the deck is actually quiet. */
+export const AUDIBLE_RELEASE = 0.26
+/** Snap residual gate to rest so a silent word cannot stick half-lit. */
+export const AUDIBLE_SETTLE = 0.008
+
+/**
+ * Follow whether a deck is actually audible. Title lights use this so a
+ * playing boolean or a cruising platter cannot light the word before sound
+ * returns after a brake, pause, or track swap.
+ */
+export const stepAudibleGate = (gate: number, rms: number, dt: number, snap = false) => {
+  const heard = Number.isFinite(rms) && rms > AUDIBLE_RMS_FLOOR
+  const target = heard ? 1 : 0
+  const current = Number.isFinite(gate) ? Math.max(0, Math.min(1, gate)) : 0
+  if (snap) return target
+  const tau = target > current ? AUDIBLE_ATTACK : AUDIBLE_RELEASE
+  const next = current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / Math.max(1e-4, tau)))
+  if (target <= 0 && next < AUDIBLE_SETTLE) return 0
+  return next
+}
+
+/** Motor envelope times the audible gate. Silence keeps the word plain. */
+export const titleLightColor = (motorColor: number, audible: number) => {
+  const motor = Number.isFinite(motorColor) ? Math.max(0, Math.min(1, motorColor)) : 0
+  const gate = Number.isFinite(audible) ? Math.max(0, Math.min(1, audible)) : 0
+  return motor * gate
+}
+
 /** Dim unlit upper dots in a packed RGBA wordmark buffer. */
 export const dimWordRows = (
   dst: Uint32Array,
