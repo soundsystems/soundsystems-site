@@ -4,6 +4,9 @@
 
 import { prevTap, type PrevDeck, type PrevTapMemory } from "./prev-step.ts"
 
+/** Swipe-to-skip is live only while the pill is unfolded. */
+export const miniSwipeEnabled = (mode: string | undefined): boolean => mode === "full"
+
 /** Ignore pointers that start this close to either viewport edge. */
 export const MINI_SWIPE_EDGE_PX = 24
 /** Movement before a drag can lock to an axis. */
@@ -143,7 +146,7 @@ export const installMiniSwipe = (onSkip: (dir: -1 | 1) => void) => {
     if (e.pointerType === "mouse" && e.button !== 0) return
     if (!e.isPrimary) return
     const mini = (e.target as Element | null)?.closest?.<HTMLElement>(".mini")
-    if (!mini || mini.dataset.mini !== "full") return
+    if (!mini || !miniSwipeEnabled(mini.dataset.mini)) return
     suppressClick = false
     session = {
       pointerId: e.pointerId,
@@ -158,7 +161,7 @@ export const installMiniSwipe = (onSkip: (dir: -1 | 1) => void) => {
   const onMove = (e: PointerEvent) => {
     if (!session || e.pointerId !== session.pointerId) return
     if (session.lock === "ignored") return
-    if (session.mini.dataset.mini !== "full") {
+    if (!miniSwipeEnabled(session.mini.dataset.mini)) {
       session.lock = "ignored"
       settle(session.mini)
       return
