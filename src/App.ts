@@ -552,6 +552,35 @@ const Knob = (h: H, id: string, label: string, value: string) =>
     h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children(value)
   )
 
+// Notched slicer domain dial: 2 / 4 / 8 / 16 beats. Hidden unless slice mode
+// is on; src/dj.ts snaps drag, keys and the wheel onto those 4 detents.
+const SliceDomainDial = (h: H) =>
+  h.div.attrs({ class: "dj-knob-wrap dj-slice-domain" }).children(
+    h.div
+      .attrs({
+        class: "dj-knob dj-slice-dial",
+        role: "slider",
+        tabindex: "-1",
+        "aria-label": "Slicer domain",
+        "aria-valuemin": "2",
+        "aria-valuemax": "16",
+        "aria-valuenow": "4",
+        "aria-valuetext": "4 beats",
+        "aria-orientation": "vertical",
+        "aria-hidden": "true",
+        inert: "",
+        title: "slicer domain"
+      })
+      .children(
+        h.span.class("dj-slice-tick").attr("aria-hidden", "true"),
+        h.span.class("dj-slice-tick").attr("aria-hidden", "true"),
+        h.span.class("dj-slice-tick").attr("aria-hidden", "true"),
+        h.span.class("dj-slice-tick").attr("aria-hidden", "true"),
+        h.span.class("dj-knob-dot").attr("aria-hidden", "true")
+      ),
+    h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children("4b")
+  )
+
 const filterKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `filter-${deck}`, `Deck ${deck.toUpperCase()} filter`, "off")
 const brakeKnob = (h: H, deck: "a" | "b") =>
@@ -733,7 +762,7 @@ const MixerDrawer = (h: H) =>
                 class: "mixer-layer dj-pads is-slice",
                 "data-layer": "slice",
                 role: "group",
-                "aria-label": "Slice pads: jump to an eighth of the current bar"
+                "aria-label": "Slice pads: jump to one of 8 slices in the current domain"
               })
               .children(
                 ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
@@ -760,6 +789,7 @@ const MixerDrawer = (h: H) =>
                 title: "fx on/off (f)"
               })
               .children("on"),
+            SliceDomainDial(h),
             h.button
               .attrs({
                 type: "button",

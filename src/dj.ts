@@ -49,6 +49,17 @@ import { getEngine, onSoundChange } from "./sound.ts"
 import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
 import { mapXyToFx, xyPadLiveWet } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
+import {
+  SLICE_DOMAIN_DEFAULT,
+  pointerAngleDeg,
+  sliceDomainAngle,
+  sliceDomainFromAngle,
+  sliceDomainIndex,
+  sliceSeconds,
+  snapSliceDomainBeats,
+  stepSliceDomain,
+  type SliceDomainBeats
+} from "./slice-domain.ts"
 
 // Stacked waveforms live with the tempo readout. On phones they take no space
 // there; while the sheet is open they sit in .dj-waves-slot, above the controls.
@@ -122,6 +133,7 @@ const MODES: readonly PadMode[] = ["fx", "roll", "slice"]
 let padMode: PadMode = "fx"
 const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
+let sliceDomain: SliceDomainBeats = SLICE_DOMAIN_DEFAULT
 /** Seconds per beat in track time (the pitch fader moves the clock, not the grid).
  * Beats count from the track's first downbeat (gridOffset). */
 const beatSeconds = (d: Deck) => 60 / (currentBpm(d) || 120)
@@ -137,6 +149,13 @@ const syncModes = () => {
     })
     const on = fx.querySelector<HTMLElement>(".dj-fx-on")
     on?.toggleAttribute("inert", padMode !== "fx")
+    const dial = fx.querySelector<HTMLElement>(".dj-slice-dial")
+    if (dial) {
+      const off = padMode !== "slice"
+      dial.toggleAttribute("inert", off)
+      dial.setAttribute("aria-hidden", off ? "true" : "false")
+      dial.tabIndex = off ? -1 : 0
+    }
     const fd = fx.querySelector<HTMLElement>(".dj-fx-deck")
     if (fd) {
       fd.dataset.deck = fxDeck
@@ -175,7 +194,7 @@ const rollEnd = () => {
   markRollPad(null)
 }
 const sliceHit = (deck: Deck, i: number, el?: HTMLElement | null) => {
-  getEngine()?.slice(deck, i, beatSeconds(deck))
+  getEngine()?.slice(deck, i, beatSeconds(deck), sliceDomain)
   if (el && !reduceMotion.matches) {
     el.classList.add("is-hit")
     window.setTimeout(() => el.classList.remove("is-hit"), 160)
@@ -183,7 +202,7 @@ const sliceHit = (deck: Deck, i: number, el?: HTMLElement | null) => {
 }
 
 // Slicer light: one pad is lit for the slice that is playing now, and steps
-// along as the track runs through the bar (8 slices per bar, same grid as the
+// along as the track runs through the domain (8 slices, same grid as the
 // slice jump). It reads the audible playhead the engine reports, so while a
 // slice is being replayed the light sits on that slice. Reduced motion keeps
 // the light itself (it is a position, not an animation) but drops the fade
@@ -202,7 +221,7 @@ const sliceTick = () => {
   let lit = -1
   if (e && trackReady(d) && currentBpm(d)) {
     const t = e.trackTime(d) - gridOffset(d)
-    const slice = beatSeconds(d) / 2
+    const slice = sliceSeconds(beatSeconds(d), sliceDomain)
     lit = ((Math.floor(t / slice) % 8) + 8) % 8
   }
   setSliceLit(lit)
@@ -217,6 +236,27 @@ const setSliceLit = (i: number) => {
 }
 const watchSlice = () => {
   if (padMode === "slice" && !sliceRaf) sliceRaf = requestAnimationFrame(sliceTick)
+}
+
+const setSliceDomain = (beats: number) => {
+  sliceDomain = snapSliceDomainBeats(beats)
+  syncSliceDomain()
+}
+
+const syncSliceDomain = () => {
+  const shown = `${sliceDomain}b`
+  const angle = `${sliceDomainAngle(sliceDomain)}deg`
+  const ix = sliceDomainIndex(sliceDomain)
+  document.querySelectorAll<HTMLElement>(".dj-slice-dial").forEach((el) => {
+    el.style.setProperty("--knob", angle)
+    el.setAttribute("aria-valuenow", String(sliceDomain))
+    el.setAttribute("aria-valuetext", `${sliceDomain} beats`)
+    const val = el.parentElement?.querySelector(".dj-knob-val")
+    if (val && val.textContent !== shown) val.textContent = shown
+    el.querySelectorAll<HTMLElement>(".dj-slice-tick").forEach((tick, i) => {
+      tick.classList.toggle("is-on", i === ix)
+    })
+  })
 }
 
 /** Seconds per jump at the current BPM and interval (pitch not included:
@@ -638,6 +678,7 @@ const sync = (force = false) => {
     }
     syncModes()
     watchSlice()
+    syncSliceDomain()
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
     root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {
@@ -1064,10 +1105,10 @@ const canTakeScroll = (el: HTMLElement, deltaY: number) => {
 // handle, a pad hold). They already set touch-action: none, so the page does
 // not scroll from them, and cancelling the touch would swallow the gesture.
 const touchOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .mixer-grab, .dj-pad, .dj-pads")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .mixer-grab, .dj-pad, .dj-pads")
 
 const wheelOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial")
 
 const onLockTouchStart = (e: TouchEvent) => {
   touchOriginX = e.touches[0]?.clientX ?? 0
@@ -1122,7 +1163,7 @@ const onLockKey = (e: KeyboardEvent) => {
     return
   }
   // Knobs handle their own arrows.
-  if (t instanceof Element && t.closest(".dj-knob")) return
+  if (t instanceof Element && t.closest(".dj-knob, .dj-slice-dial")) return
   if (t instanceof Element && t.closest(".dj-wave-scrub[aria-disabled='false']") &&
       (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End")) return
   const scroller = t instanceof Element ? t.closest<HTMLElement>(".mixer") : null
@@ -1302,6 +1343,17 @@ export const installDj = () => {
       sync(true)
       return
     }
+    if (el?.classList.contains("dj-slice-dial")) {
+      if (padMode !== "slice") return
+      const key = e.key
+      const dir = key === "ArrowUp" || key === "ArrowRight" || key === "PageUp" ? 1 : key === "ArrowDown" || key === "ArrowLeft" || key === "PageDown" ? -1 : 0
+      if (key === "Home") setSliceDomain(2)
+      else if (key === "End") setSliceDomain(16)
+      else if (dir) setSliceDomain(stepSliceDomain(sliceDomain, dir))
+      else return
+      e.preventDefault()
+      return
+    }
     if (el?.classList.contains("dj-knob")) {
       const k = knobOf(el)?.k
       if (!k) return
@@ -1329,10 +1381,71 @@ export const installDj = () => {
     }
   })
 
+  // Slicer domain dial: rotary drag, vertical drag, click-to-notch, wheel.
+  let sliceDrag: { el: HTMLElement; id: number; y: number; start: SliceDomainBeats; moved: boolean } | null = null
+  const sliceDialFromPointer = (el: HTMLElement, e: PointerEvent) => {
+    const box = el.getBoundingClientRect()
+    const dx = e.clientX - (box.left + box.width / 2)
+    const dy = e.clientY - (box.top + box.height / 2)
+    if (dx * dx + dy * dy < 16) return sliceDomain
+    return sliceDomainFromAngle(pointerAngleDeg(dx, dy))
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-slice-dial")
+    if (!el || padMode !== "slice" || (e.pointerType === "mouse" && e.button !== 0)) return
+    e.preventDefault()
+    el.focus({ preventScroll: true })
+    try {
+      el.setPointerCapture(e.pointerId)
+    } catch {}
+    sliceDrag = { el, id: e.pointerId, y: e.clientY, start: sliceDomain, moved: false }
+  })
+  document.addEventListener("pointermove", (e) => {
+    if (!sliceDrag || e.pointerId !== sliceDrag.id) return
+    const dy = sliceDrag.y - e.clientY
+    if (Math.abs(dy) > 3 || Math.abs(e.movementX) > 0 || Math.abs(e.movementY) > 0) sliceDrag.moved = true
+    if (Math.abs(dy) >= 11) {
+      let next = sliceDrag.start
+      const steps = Math.trunc(dy / 22)
+      const dir = Math.sign(steps)
+      for (let n = 0; n < Math.abs(steps); n++) next = stepSliceDomain(next, dir)
+      setSliceDomain(next)
+      return
+    }
+    setSliceDomain(sliceDialFromPointer(sliceDrag.el, e))
+  })
+  const endSliceDrag = (e: PointerEvent) => {
+    if (!sliceDrag || e.pointerId !== sliceDrag.id) return
+    if (!sliceDrag.moved) setSliceDomain(sliceDialFromPointer(sliceDrag.el, e))
+    sliceDrag = null
+  }
+  document.addEventListener("pointerup", endSliceDrag)
+  document.addEventListener("pointercancel", endSliceDrag)
+  document.addEventListener("dblclick", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-slice-dial")
+    if (el && padMode === "slice") setSliceDomain(SLICE_DOMAIN_DEFAULT)
+  })
+  let sliceWheelAcc = 0
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-slice-dial")
+      if (!el || padMode !== "slice") return
+      e.preventDefault()
+      sliceWheelAcc += e.deltaY
+      while (Math.abs(sliceWheelAcc) >= 25) {
+        setSliceDomain(stepSliceDomain(sliceDomain, sliceWheelAcc > 0 ? -1 : 1))
+        sliceWheelAcc -= Math.sign(sliceWheelAcc) * 25
+      }
+    },
+    { passive: false }
+  )
+
   // Knobs: drag up/down, or the wheel; double-click resets.
   let drag: { el: HTMLElement; id: number; y: number; start: number } | null = null
   document.addEventListener("pointerdown", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+    if (el?.classList.contains("dj-slice-dial")) return
     const k = knobOf(el ?? null)?.k
     if (!el || !k) return
     e.preventDefault()
@@ -1354,6 +1467,7 @@ export const installDj = () => {
   document.addEventListener("pointercancel", endDrag)
   document.addEventListener("dblclick", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+    if (el?.classList.contains("dj-slice-dial")) return
     const k = knobOf(el ?? null)?.k
     if (el && k) knobSet(el, k.def)
   })

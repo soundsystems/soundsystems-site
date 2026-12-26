@@ -53,9 +53,10 @@ class Deck extends AudioWorkletProcessor {
         // key lock: wanted (kl), blend into the stretched signal (kw), two
         // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
         kl: false, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
-        // slice pads: queued slice (sq, -1 none), seconds per beat (sb), last slice cell seen (sc),
-        // playing a slice (sa) with the timeline head (sh) running on to the bar end (se)
-        sq: -1, sb: 0.5, sc: -1, sa: false, sh: 0, se: 0,
+        // slice pads: queued slice (sq, -1 none), seconds per beat (sb), domain beats (sd),
+        // last slice cell seen (sc), playing a slice (sa) with the timeline head (sh)
+        // running on to the domain end (se)
+        sq: -1, sb: 0.5, sd: 4, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
@@ -137,6 +138,7 @@ class Deck extends AudioWorkletProcessor {
         if (!one || !one.len) return
         one.sq = Math.max(0, Math.min(7, d.slice.index | 0))
         one.sb = Math.max(0.05, d.slice.beat || 0.5)
+        one.sd = d.slice.domain === 2 || d.slice.domain === 8 || d.slice.domain === 16 ? d.slice.domain : 4
         one.sc = -1
       } else if (d.waveformHold) {
         if (one) {
@@ -441,7 +443,7 @@ class Deck extends AudioWorkletProcessor {
         v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
       }
     }
-    const sliceLen = Math.max(32, v.sb * 0.5 * v.sr)
+    const sliceLen = Math.max(32, (v.sb * v.sd / 8) * v.sr)
     const gating = v.fk === 1 && v.fon
     const gdepth = v.fd
     const gstep = v.fl * v.sr
@@ -510,9 +512,9 @@ class Deck extends AudioWorkletProcessor {
       } else if (p < 0) {
         p = 0
       }
-      // Slice pads: a queued slice starts at the next slice line (an eighth of a
-      // bar) so it stays on the grid; the timeline head keeps running and the
-      // deck rejoins it at the end of the bar.
+      // Slice pads: a queued slice starts at the next slice line (an eighth of
+      // the domain) so it stays on the grid; the timeline head keeps running
+      // and the deck rejoins it at the end of the domain.
       if (!v.rolling && !v.loop && (v.sq >= 0 || v.sa)) {
         if (v.sa) {
           v.sh += adv
@@ -874,10 +876,11 @@ export type Engine = {
   loopBars(deck: DeckId, on: boolean, seconds: number, barSeconds: number, times: number): void
   /** Counted repeats left, or null when the worklet reports no active bar loop. */
   barLoopRepeats(deck: DeckId): number | null
-  /** Slice pad: at the next slice line (an eighth of a bar of 4 beats) jump to
-   * slice `index` (0..7) of the current bar; the deck rejoins the timeline at
-   * the end of the bar. beatSeconds = 60 / BPM in track time. */
-  slice(deck: DeckId, index: number, beatSeconds: number): void
+  /** Slice pad: at the next slice line (an eighth of the domain) jump to
+   * slice `index` (0..7) of the current domain; the deck rejoins the timeline
+   * at the end of the domain. beatSeconds = 60 / BPM in track time.
+   * domainBeats is 2, 4, 8 or 16 (default 4). */
+  slice(deck: DeckId, index: number, beatSeconds: number, domainBeats?: number): void
   /** Channel up-fader (volume before the crossfader), 0..1. */
   setVolume(deck: DeckId, v: number): void
   /** Channel filter knob -1 (low-pass sweep) .. 0 (off) .. 1 (high-pass sweep). */
@@ -1477,9 +1480,9 @@ export const createEngine = async (
       track.port.postMessage({ barLoop: { on, len: seconds, bar: barSeconds, times }, voice: deck === "b" ? 1 : 0 })
     },
     barLoopRepeats: (deck) => barRepeats[deck],
-    slice(deck, index, beatSeconds) {
+    slice(deck, index, beatSeconds, domainBeats) {
       if (!loaded[deck]) return
-      track.port.postMessage({ slice: { index, beat: beatSeconds }, voice: deck === "b" ? 1 : 0 })
+      track.port.postMessage({ slice: { index, beat: beatSeconds, domain: domainBeats ?? 4 }, voice: deck === "b" ? 1 : 0 })
     },
     setChannelFilter(deck, k) {
       const t = ctx.currentTime

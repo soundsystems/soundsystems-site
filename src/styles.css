@@ -3281,10 +3281,67 @@ button:focus:not(:focus-visible),
 }
 
 .mixer-foot {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px 56px;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
+}
+
+.mixer-foot .dj-fx-on,
+.mixer-foot .dj-slice-domain {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+
+.mixer-foot .dj-mode {
+  grid-area: 1 / 2;
+}
+
+/* Slice domain dial sits in the fx-on slot. Hidden layers keep their box so
+   switching fx / roll / slice does not move the mixer. */
+.mixer-fx:not([data-mode="slice"]) .dj-slice-domain {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dj-slice-domain {
+  width: 44px;
+}
+
+.dj-slice-dial {
+  cursor: grab;
+}
+
+.dj-slice-dial:active {
+  cursor: grabbing;
+}
+
+.dj-slice-tick {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 4px;
+  margin: -21px 0 0 -0.5px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.28);
+  transform-origin: 50% 21px;
+  pointer-events: none;
+}
+
+.dj-slice-tick:nth-child(1) { transform: rotate(-135deg); }
+.dj-slice-tick:nth-child(2) { transform: rotate(-45deg); }
+.dj-slice-tick:nth-child(3) { transform: rotate(45deg); }
+.dj-slice-tick:nth-child(4) { transform: rotate(135deg); }
+
+.dj-slice-tick.is-on {
+  background: rgb(255 255 255 / 0.7);
+}
+
+.dj-slice-domain .dj-knob-val {
+  margin-top: -1px;
 }
 
 /* Play/pause for the selected deck: a tool in the mixer's bottom row. */
