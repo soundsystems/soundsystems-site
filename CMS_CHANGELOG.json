@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "viewport-play-wordmark",
+      "date": "2026-12-26",
+      "version": "0.15.77",
+      "kind": "release",
+      "title": "Play wordmark sized for each screen",
+      "summary": "While music plays, the home wordmark now grows to a size that fits phones, tablets and wide screens, and stays clear of the lines below it. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "mirrored-vertical-decks",
       "date": "2026-12-26",
       "version": "0.15.76",

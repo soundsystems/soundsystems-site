@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.15.77 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:10:00+00:00" -->
 
 ### wordmark
