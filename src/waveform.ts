@@ -11,7 +11,8 @@
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
 import { beginWaveformDrag, cancelWaveformRelease, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
-import { currentTrack, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
+import { currentTrack, isPlaying, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
+import { emptyBeamWatch, snapshotBeamWatch, takeBeamIgnites } from "./waveform-beam.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
 
@@ -75,9 +76,11 @@ let ro: ResizeObserver | null = null
 let io: IntersectionObserver | null = null
 let watched: Element | null = null
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+const beamWatch = emptyBeamWatch()
 
 const canvasOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-waves-canvas")
 const controlOf = (d: Deck) => document.querySelector<HTMLElement>(`.dj-wave-scrub[data-wave-deck="${d}"]`)
+const beamOf = (d: Deck) => document.querySelector<HTMLElement>(`.dj-wave-beam[data-wave-deck="${d}"]`)
 const clampTime = (t: number, duration: number) => Math.min(duration, Math.max(0, t))
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
 
@@ -101,6 +104,51 @@ const syncControl = (d: Deck, target = controlOf(d)) => {
 
 const syncControls = () => {
   for (const d of DECKS) syncControl(d)
+}
+
+const beamState = () => ({
+  track: { a: currentTrack("a")?.id ?? null, b: currentTrack("b")?.id ?? null },
+  playing: { a: isPlaying("a"), b: isPlaying("b") }
+})
+
+const tintBeam = (d: Deck, el: HTMLElement) => {
+  const src = document.querySelector<HTMLElement>(d === "b" ? ".dj-disc" : ".cd-scene")
+  const tint = src?.style.getPropertyValue("--platter-tint").trim()
+  if (tint) el.style.setProperty("--wave-beam-tint", tint)
+  else el.style.removeProperty("--wave-beam-tint")
+}
+
+const igniteBeam = (d: Deck) => {
+  const host = controlOf(d)
+  let el = beamOf(d)
+  if (!el && host) {
+    el = document.createElement("span")
+    el.className = "dj-wave-beam"
+    el.dataset.waveDeck = d
+    el.setAttribute("aria-hidden", "true")
+    const glow = document.createElement("span")
+    glow.className = "dj-wave-beam-glow"
+    const core = document.createElement("span")
+    core.className = "dj-wave-beam-core"
+    el.append(glow, core)
+    host.append(el)
+  }
+  if (!el) return
+  tintBeam(d, el)
+  el.classList.remove("is-igniting")
+  void el.offsetWidth
+  el.classList.add("is-igniting")
+}
+
+const onBeamEnd = (e: AnimationEvent) => {
+  const core = e.target
+  if (!(core instanceof HTMLElement) || !core.classList.contains("dj-wave-beam-core")) return
+  core.parentElement?.classList.remove("is-igniting")
+}
+
+const syncBeams = () => {
+  syncControls()
+  for (const d of takeBeamIgnites(beamWatch, beamState())) igniteBeam(d)
 }
 
 const sameTrack = (d: Deck, s: Scrub) => trackReady(d) && currentTrack(d)?.id === s.trackId
@@ -221,7 +269,7 @@ const installScrubbing = () => {
     syncControl(d, target)
     kick()
   })
-  onPlayerChange(syncControls)
+  onPlayerChange(syncBeams)
 }
 
 /** Band peaks for `n` columns of `hop` samples. Columns past the buffer stay 0. */
@@ -661,7 +709,9 @@ export const refreshWave = () => {
 export const installWaveform = () => {
   if (installed) return
   installed = true
+  snapshotBeamWatch(beamWatch, beamState())
   installScrubbing()
+  document.addEventListener("animationend", onBeamEnd)
   syncControls()
   watch()
   watchSize()

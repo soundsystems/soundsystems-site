@@ -1,6 +1,9 @@
 # Developer Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:40:00+00:00" -->
+
+- Ignite a per-deck waveform beam from `src/waveform.ts` when `isPlaying` rises or `currentTrack` changes after the session's first assignment. Overlay `.dj-wave-beam` lives inside each `.dj-wave-scrub`, copies `--platter-tint` from that deck's platter, and animates only `transform` and `opacity`. Retrigger clears `is-igniting` and forces a reflow; `animationend` on the core removes the class. `prefers-reduced-motion` skips the scale sweep and uses a short opacity highlight. The first playlist assignment is snapshotted in `installWaveform` so page load stays quiet.
 
 ## 0.15.78 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:42:04+00:00" -->

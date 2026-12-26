@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:40:00+00:00" -->
+
+### player and mixer
+
+- pressing play or loading a new track on a deck sends a short beam across that deck's waveform. reduce motion shows a brief highlight with no sweep.
 
 ## 0.15.78 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:42:04+00:00" -->

@@ -4377,12 +4377,106 @@ html.has-mini footer {
   gap: 2px;
 }
 
+.dj-wave-scrub {
+  position: relative;
+  overflow: hidden;
+}
+
 .dj-wave-scrub[aria-disabled="false"] {
   cursor: grab;
   touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Lightsaber ignition on the deck lane: a white-hot core and a tinted halo
+   grow out from the playhead, then fade. Transform and opacity only. */
+.dj-wave-beam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dj-wave-beam-glow,
+.dj-wave-beam-core {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) scaleX(0);
+  transform-origin: 50% 50%;
+}
+
+.dj-wave-beam-glow {
+  height: 72%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--wave-beam-tint, #8fd4ff) 42%, transparent) 16%,
+    color-mix(in oklab, var(--wave-beam-tint, #d7f3ff) 70%, white) 50%,
+    color-mix(in oklab, var(--wave-beam-tint, #8fd4ff) 42%, transparent) 84%,
+    transparent 100%
+  );
+  filter: blur(5px);
+}
+
+.dj-wave-beam-core {
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent 0%, #fff 10%, #fff 90%, transparent 100%);
+  box-shadow:
+    0 0 4px #fff,
+    0 0 10px color-mix(in oklab, var(--wave-beam-tint, #b7e9ff) 65%, white);
+}
+
+.dj-wave-beam.is-igniting .dj-wave-beam-glow,
+.dj-wave-beam.is-igniting .dj-wave-beam-core {
+  will-change: transform, opacity;
+  animation: dj-wave-ignite 560ms cubic-bezier(0.16, 0.84, 0.22, 1) both;
+}
+
+@keyframes dj-wave-ignite {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(0.02);
+  }
+  16% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-50%) scaleX(1);
+  }
+  68% {
+    opacity: 0.82;
+    transform: translateY(-50%) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dj-wave-beam.is-igniting .dj-wave-beam-glow,
+  .dj-wave-beam.is-igniting .dj-wave-beam-core {
+    animation: dj-wave-ignite-still 160ms linear both;
+  }
+
+  @keyframes dj-wave-ignite-still {
+    0% {
+      opacity: 0.72;
+      transform: translateY(-50%) scaleX(1);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-50%) scaleX(1);
+    }
+  }
 }
 
 .dj-wave-scrub.is-scrubbing {
