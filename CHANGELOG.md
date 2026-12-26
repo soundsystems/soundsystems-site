@@ -1,7 +1,16 @@
 # Changelog
 
 ## Unreleased
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:28:00+00:00" -->
+
+## 0.15.76 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->
+
+### player and mixer
+
+- on wide screens, **deck B** mirrors **deck A** around the waveforms and sits above the mixer, and the extra mixer play button is hidden.
+
+## 0.15.75 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 
 ### wordmark
 
@@ -10,8 +19,7 @@
 
 ### player and mixer
 
-- on wide screens, **deck B** now sits above the mixer and mirrors **deck A** around the stacked waveforms. deck B's controls sit above its platter.
-- the mixer play button stays in the phone mixer sheet. on wide screens both decks already show play, so that extra button is hidden and the rest of the mixer row stays centered.
+- each mixer channel has a slim peak meter, and two beat ticks meet when the decks lock. the mixer’s middle pad filters the master mix.
 
 ## 0.15.74 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->

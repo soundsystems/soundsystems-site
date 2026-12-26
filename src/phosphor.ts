@@ -1,0 +1,473 @@
+// Channel peak meters sit above each mixer strip. The mixer center holds
+// the XY master-filter pad. A single phase canvas in the BPM strip shows
+// deck lock. The loop stops once audio is silent, trails have faded, and
+// the filter is bypassed.
+import { onPlatterWork } from "./cd-drag.ts"
+import {
+  currentBpm,
+  gridOffset,
+  isPlaying,
+  onPlayerChange,
+  trackReady
+} from "./player.ts"
+import {
+  beatPhase,
+  clipHot,
+  dbLevel,
+  decay,
+  METER_COLS,
+  METER_ROWS,
+  meterZone,
+  N,
+  peakAbs,
+  PHASE_LOCK,
+  phaseDelta
+} from "./phosphor-levels.ts"
+import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
+
+const IDLE = 0.16
+const LIT = 0.95
+const SILENT = 0.008
+const DECAY_EPS = 0.02
+const REDUCED_MS = 480
+const DEAD = 0.08
+const HOLD_FALL = 0.55
+const CLIP_HOLD = 0.7
+const SPLASH: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 0, 1],
+  [1, 0, 0.4],
+  [-1, 0, 0.4],
+  [0, 1, 0.4],
+  [0, -1, 0.4]
+]
+const ZONE = {
+  g: [62, 196, 92],
+  y: [232, 188, 64],
+  r: [232, 72, 64]
+} as const
+
+type Deck = "a" | "b"
+
+let installed = false
+let raf = 0
+let timer = 0
+let meterOn = false
+let padOn = false
+let phaseOn = false
+let held = false
+let last = 0
+let latched = false
+let dragging = false
+let padX = 0
+let padY = 0.5
+let snapX = 0
+let snapY = 0.5
+let timeA: Float32Array<ArrayBuffer> | null = null
+let timeB: Float32Array<ArrayBuffer> | null = null
+let meterIo: IntersectionObserver | null = null
+let padIo: IntersectionObserver | null = null
+let phaseIo: IntersectionObserver | null = null
+let meterWatched: Element | null = null
+let padWatched: Element | null = null
+let phaseWatched: Element | null = null
+const padGlow = new Float32Array(N * N)
+const level: Record<Deck, number> = { a: 0, b: 0 }
+const peakHold: Record<Deck, number> = { a: 0, b: 0 }
+const clipUntil: Record<Deck, number> = { a: 0, b: 0 }
+const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+
+const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
+const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
+const phaseOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phase")
+
+const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3)
+  const w = Math.round(cssW * dpr)
+  const h = Math.round(cssH * dpr)
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  return dpr
+}
+
+const drawXy = () => {
+  const c = padOf()
+  if (!c) return
+  const ctx = c.getContext("2d")
+  if (!ctx) return
+  const cssW = c.clientWidth || 120
+  const cssH = c.clientHeight || 120
+  const dpr = fit(c, cssW, cssH)
+  const w = c.width
+  const h = c.height
+  ctx.clearRect(0, 0, w, h)
+  const pitchX = w / N
+  const pitchY = h / N
+  const r = Math.max(1, Math.min(pitchX, pitchY) * 0.22)
+  for (let row = 0; row < N; row++) {
+    for (let col = 0; col < N; col++) {
+      const v = padGlow[row * N + col]!
+      const a = 0.14 + 0.78 * (v < 0 ? 0 : v > 1 ? 1 : v)
+      ctx.fillStyle = `rgba(237,237,237,${a.toFixed(3)})`
+      ctx.beginPath()
+      ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  if (dragging || latched || Math.abs(padX) > DEAD) {
+    const cx = ((padX + 1) / 2) * w
+    const cy = (1 - padY) * h
+    ctx.strokeStyle = "rgba(237,237,237,0.55)"
+    ctx.lineWidth = Math.max(1, dpr * 0.7)
+    ctx.beginPath()
+    ctx.moveTo(cx, 0)
+    ctx.lineTo(cx, h)
+    ctx.moveTo(0, cy)
+    ctx.lineTo(w, cy)
+    ctx.stroke()
+    ctx.fillStyle = "rgba(255,255,255,0.95)"
+    ctx.beginPath()
+    ctx.arc(cx, cy, Math.max(1.6, 1.8 * dpr), 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+const drawMeter = (c: HTMLCanvasElement, deck: Deck, now: number) => {
+  const ctx = c.getContext("2d")
+  if (!ctx) return
+  const dpr = fit(c, 15, 36)
+  const w = c.width
+  const h = c.height
+  ctx.clearRect(0, 0, w, h)
+  const pitchX = w / METER_COLS
+  const pitchY = h / METER_ROWS
+  const r = Math.max(1, Math.min(pitchX, pitchY) * 0.28)
+  const litRows = Math.round(level[deck] * METER_ROWS)
+  const holdRow = Math.max(0, Math.min(METER_ROWS - 1, Math.round(peakHold[deck] * (METER_ROWS - 1))))
+  const clipped = now < clipUntil[deck]
+  for (let row = 0; row < METER_ROWS; row++) {
+    const fromBottom = METER_ROWS - 1 - row
+    const on = fromBottom < litRows
+    const zone = meterZone(fromBottom)
+    const rgb = ZONE[clipped && fromBottom === METER_ROWS - 1 ? "r" : zone]
+    const a = on || (clipped && fromBottom === METER_ROWS - 1) ? LIT : IDLE
+    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`
+    for (let col = 0; col < METER_COLS; col++) {
+      ctx.beginPath()
+      ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  if (peakHold[deck] > 0.02) {
+    const y = (METER_ROWS - 1 - holdRow + 0.5) * pitchY
+    ctx.fillStyle = "rgba(255,255,255,0.92)"
+    ctx.fillRect(pitchX * 0.15, y - Math.max(1, dpr) / 2, w - pitchX * 0.3, Math.max(1, dpr))
+  }
+}
+
+const drawPhase = () => {
+  const c = phaseOf()
+  if (!c) return
+  const ctx = c.getContext("2d")
+  if (!ctx) return
+  const dpr = fit(c, 32, 10)
+  const w = c.width
+  const h = c.height
+  ctx.clearRect(0, 0, w, h)
+  const mid = w / 2
+  const both = isPlaying("a") && isPlaying("b") && trackReady("a") && trackReady("b")
+  ctx.fillStyle = both ? "rgba(190,190,190,0.45)" : "rgba(120,120,120,0.28)"
+  ctx.fillRect(mid - dpr * 0.5, 1, Math.max(1, dpr), h - 2)
+  if (!both) return
+  const eng = getEngine()
+  const bpmA = currentBpm("a")
+  const bpmB = currentBpm("b")
+  if (!eng || !bpmA || !bpmB) return
+  const pa = beatPhase(eng.trackTime("a"), bpmA, gridOffset("a"))
+  const pb = beatPhase(eng.trackTime("b"), bpmB, gridOffset("b"))
+  const d = phaseDelta(pa, pb)
+  const locked = Math.abs(d) <= PHASE_LOCK
+  const span = w * 0.4
+  ctx.fillStyle = locked ? "rgba(255,255,255,1)" : "rgba(220,220,220,0.8)"
+  const tw = Math.max(1, dpr)
+  ctx.fillRect(mid + d * span - tw / 2, 0, tw, h)
+  ctx.fillRect(mid - d * span - tw / 2, 0, tw, h)
+}
+
+const restMeters = () => {
+  level.a = level.b = 0
+  peakHold.a = peakHold.b = 0
+  clipUntil.a = clipUntil.b = 0
+}
+
+const paintIdle = () => {
+  restMeters()
+  padGlow.fill(0)
+  const now = performance.now() / 1000
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
+  drawXy()
+  drawPhase()
+}
+
+const paintTrail = (x: number, y: number, amt: number) => {
+  const col = Math.round(((x + 1) / 2) * (N - 1))
+  const row = Math.round((1 - y) * (N - 1))
+  for (const [dc, dr, k] of SPLASH) {
+    const cc = col + dc
+    const rr = row + dr
+    if (cc < 0 || cc >= N || rr < 0 || rr >= N) continue
+    const i = rr * N + cc
+    padGlow[i] = Math.max(padGlow[i]!, amt * k)
+  }
+}
+
+const applyFilter = (x: number, y: number) => {
+  padX = x
+  padY = y
+  getEngine()?.setMasterFilter(x, y)
+}
+
+const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
+  if (!an) return 0
+  let buf = slot === "a" ? timeA : timeB
+  if (!buf || buf.length !== an.fftSize) {
+    buf = new Float32Array(an.fftSize)
+    if (slot === "a") timeA = buf
+    else timeB = buf
+  }
+  an.getFloatTimeDomainData(buf)
+  return peakAbs(buf)
+}
+
+const filterBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
+
+const tick = (nowMs: number, snap: boolean) => {
+  const engine = getEngine()
+  const dt = last ? Math.min(0.08, (nowMs - last) / 1000) : 1 / 60
+  last = nowMs
+  const now = nowMs / 1000
+
+  if (!snap) {
+    for (let i = 0; i < padGlow.length; i++) padGlow[i] = decay(padGlow[i]!, dt)
+  }
+
+  if (!dragging && !latched && (Math.abs(snapX) > 0.001 || Math.abs(snapY - 0.5) > 0.001)) {
+    const k = snap ? 1 : 1 - Math.exp(-dt / 0.07)
+    snapX += (0 - snapX) * k
+    snapY += (0.5 - snapY) * k
+    if (Math.abs(snapX) < 0.01) snapX = 0
+    if (Math.abs(snapY - 0.5) < 0.01) snapY = 0.5
+    applyFilter(snapX, snapY)
+  }
+
+  const muted = !isSoundOn()
+  let live = false
+  for (const d of ["a", "b"] as const) {
+    const peak = muted ? 0 : readPeak(engine?.channelAnalyser(d), d)
+    const next = dbLevel(peak)
+    if (snap) level[d] = next
+    else if (next >= level[d]) level[d] = next
+    else level[d] = Math.max(next, level[d] - dt * 2.4)
+    if (next >= peakHold[d]) peakHold[d] = next
+    else peakHold[d] = Math.max(next, peakHold[d] - dt * HOLD_FALL)
+    if (clipHot(peak) || peak >= 1) clipUntil[d] = now + CLIP_HOLD
+    if (peak > SILENT || level[d] > DECAY_EPS || peakHold[d] > DECAY_EPS || now < clipUntil[d]) live = true
+  }
+
+  if (dragging) paintTrail(padX, padY, 1)
+  else if (snap && !filterBusy()) padGlow.fill(0)
+
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
+  drawXy()
+  drawPhase()
+  const both = isPlaying("a") && isPlaying("b")
+  let padLive = false
+  for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > DECAY_EPS) padLive = true
+  return live || both || filterBusy() || padLive
+}
+
+const stop = () => {
+  if (raf) cancelAnimationFrame(raf)
+  if (timer) window.clearTimeout(timer)
+  raf = 0
+  timer = 0
+}
+
+const visible = () => (meterOn || padOn || phaseOn || held) && !document.hidden && (!!meters().length || !!padOf() || !!phaseOf())
+
+const loop = (now: number) => {
+  raf = 0
+  timer = 0
+  watch()
+  const still = reduced?.matches ?? false
+  if (!visible()) {
+    paintIdle()
+    return
+  }
+  const keep = tick(now, still)
+  if (!keep) {
+    if (still) paintIdle()
+    return
+  }
+  if (still) timer = window.setTimeout(() => loop(performance.now()), REDUCED_MS)
+  else raf = requestAnimationFrame(loop)
+}
+
+const kick = () => {
+  if (!installed || raf || timer) return
+  if (!meters().length && !padOf() && !phaseOf()) return
+  raf = requestAnimationFrame(loop)
+}
+
+const observe = (
+  target: Element | null,
+  watched: Element | null,
+  io: IntersectionObserver | null,
+  setIo: (next: IntersectionObserver) => void,
+  setWatched: (next: Element | null) => void,
+  setOn: (on: boolean) => void
+) => {
+  if (typeof IntersectionObserver !== "function") {
+    setOn(true)
+    return io
+  }
+  if (target === watched && (target === null || target.isConnected)) return io
+  if (!io) {
+    io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1]!
+      setOn(e.isIntersecting)
+      if (e.isIntersecting) kick()
+    })
+    setIo(io)
+  }
+  if (watched) io.unobserve(watched)
+  setWatched(target)
+  setOn(false)
+  if (target) io.observe(target)
+  return io
+}
+
+const watch = () => {
+  meterIo = observe(meters()[0] ?? null, meterWatched, meterIo, (v) => { meterIo = v }, (v) => { meterWatched = v }, (v) => { meterOn = v })
+  padIo = observe(padOf(), padWatched, padIo, (v) => { padIo = v }, (v) => { padWatched = v }, (v) => { padOn = v })
+  phaseIo = observe(phaseOf(), phaseWatched, phaseIo, (v) => { phaseIo = v }, (v) => { phaseWatched = v }, (v) => { phaseOn = v })
+}
+
+const syncLatch = () => {
+  document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.setAttribute("aria-pressed", latched ? "true" : "false")
+}
+
+const resetFilter = () => {
+  latched = false
+  dragging = false
+  snapX = 0
+  snapY = 0.5
+  applyFilter(0, 0.5)
+  syncLatch()
+  kick()
+}
+
+const pointOf = (c: HTMLCanvasElement, e: PointerEvent) => {
+  const r = c.getBoundingClientRect()
+  const x = r.width ? ((e.clientX - r.left) / r.width) * 2 - 1 : 0
+  const y = r.height ? 1 - (e.clientY - r.top) / r.height : 0.5
+  return {
+    x: Math.max(-1, Math.min(1, x)),
+    y: Math.max(0, Math.min(1, y))
+  }
+}
+
+const onPadDown = (e: PointerEvent) => {
+  const c = padOf()
+  if (!c || e.button !== 0) return
+  e.preventDefault()
+  dragging = true
+  try {
+    c.setPointerCapture(e.pointerId)
+  } catch {}
+  if (isSoundOn()) void loadEngine()
+  const p = pointOf(c, e)
+  if (latched && Math.abs(p.x) < DEAD && Math.abs(p.y - 0.5) < 0.18) {
+    resetFilter()
+    return
+  }
+  snapX = p.x
+  snapY = p.y
+  applyFilter(p.x, p.y)
+  paintTrail(p.x, p.y, 1)
+  kick()
+}
+
+const onPadMove = (e: PointerEvent) => {
+  if (!dragging) return
+  const c = padOf()
+  if (!c) return
+  const p = pointOf(c, e)
+  snapX = p.x
+  snapY = p.y
+  applyFilter(p.x, p.y)
+  paintTrail(p.x, p.y, 1)
+  kick()
+}
+
+const onPadUp = (e: PointerEvent) => {
+  if (!dragging) return
+  const c = padOf()
+  if (c?.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId)
+  dragging = false
+  if (!latched) {
+    snapX = padX
+    snapY = padY
+  }
+  kick()
+}
+
+/** Tempo readout travels into the mixer sheet: keep drawing even if the
+ * page spot is off-screen. */
+export const holdPhosphor = (on: boolean) => {
+  held = on
+  if (on) kick()
+}
+
+export const installPhosphor = () => {
+  if (installed) return
+  installed = true
+  watch()
+  paintIdle()
+  syncLatch()
+  const pad = padOf()
+  pad?.addEventListener("pointerdown", onPadDown)
+  pad?.addEventListener("pointermove", onPadMove)
+  pad?.addEventListener("pointerup", onPadUp)
+  pad?.addEventListener("pointercancel", onPadUp)
+  document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.addEventListener("click", () => {
+    latched = !latched
+    if (!latched) resetFilter()
+    else syncLatch()
+    kick()
+  })
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stop()
+      paintIdle()
+    } else kick()
+  })
+  reduced?.addEventListener?.("change", () => {
+    stop()
+    last = 0
+    kick()
+  })
+  window.addEventListener("pageshow", () => {
+    watch()
+    kick()
+  })
+  onSoundChange(() => kick())
+  onPlayerChange(() => kick())
+  onPlatterWork(() => kick())
+  document.addEventListener("input", (e) => {
+    const t = e.target
+    if (t instanceof HTMLInputElement && (t.classList.contains("dj-xfade") || t.classList.contains("dj-vol") || t.classList.contains("dj-pitch"))) kick()
+  })
+  kick()
+}

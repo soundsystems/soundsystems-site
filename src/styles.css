@@ -2882,6 +2882,13 @@ button:focus:not(:focus-visible),
   min-width: 0;
 }
 
+.dj-ch-meter {
+  display: block;
+  width: 15px;
+  height: 36px;
+  flex: none;
+}
+
 .mixer-faders {
   display: flex;
   gap: 0.25rem;
@@ -2994,6 +3001,48 @@ button:focus:not(:focus-visible),
   gap: 0.5rem;
   min-width: 0;
   padding-top: 0.25rem;
+}
+
+.dj-xy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  width: 7.5rem;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-xy-pad {
+  display: block;
+  width: 7.5rem;
+  height: 7.5rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.dj-xy-latch {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  width: 1.4rem;
+  height: 1.1rem;
+  border: 0;
+  background: transparent;
+  color: #6a6a6a;
+  font-size: 0.62rem;
+  line-height: 1.1rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dj-xy-latch[aria-pressed="true"] {
+  color: #ededed;
 }
 
 .mixer-types {
@@ -4352,6 +4401,7 @@ html.has-mini footer {
 /* Two tempo lines, one per deck, each with its tiny scope; one "bpm" unit to
    the right, centred across both lines. */
 .dj-tempo {
+  position: relative;
   display: grid;
   /* Equal side columns keep the two deck lines centred on the page; the
      "bpm" unit sits in the right one. */
@@ -4360,6 +4410,16 @@ html.has-mini footer {
   column-gap: 0.5rem;
   row-gap: 0.1rem;
   width: 100%;
+}
+
+.dj-phase {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 10px;
+  margin: -5px 0 0 -16px;
+  pointer-events: none;
 }
 
 .dj-tempo-row {

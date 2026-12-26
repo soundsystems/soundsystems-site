@@ -3,6 +3,30 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "mirrored-vertical-decks",
+      "date": "2026-12-26",
+      "version": "0.15.76",
+      "kind": "release",
+      "title": "Mirrored stacked decks",
+      "summary": "On wide screens, deck B now sits above the mixer and mirrors deck A around the stacked waveforms. The extra mixer play button is hidden there and stays in the phone mixer sheet. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "Listeners on wide screens see deck A, the stacked waveforms, then deck B with its controls above the platter, then the mixer.",
+        "The mixer bottom-row play button stays available in the phone and tablet mixer sheet, where the sheet covers the deck transports.",
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
+      "id": "channel-meters-and-filter-pad",
+      "date": "2026-12-26",
+      "version": "0.15.75",
+      "kind": "release",
+      "title": "Channel meters and mixer filter pad",
+      "summary": "Each mixer channel now has a peak meter, and the tempo readout shows beat phase. The mixer has a master filter pad. The wordmark also grows while music plays. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "deck-icon-morphs",
       "date": "2026-12-26",
       "version": "0.15.74",

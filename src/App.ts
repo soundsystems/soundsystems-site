@@ -422,6 +422,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
                 h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
               )
             ),
+            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" }),
             h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
           ),
           h.button
@@ -571,6 +572,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
         title: `select ${deck}`
       })
       .children(deck),
+    h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" }),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
     deck === "a"
@@ -640,6 +642,10 @@ const MixerDrawer = (h: H) =>
       h.div.class("mixer-chans").children(
         MixerChannel(h, "a"),
         h.div.class("mixer-fx").children(
+          h.div.class("dj-xy").children(
+            h.canvas.attrs({ class: "dj-xy-pad", width: "120", height: "120", "aria-hidden": "true" }),
+            h.button.attrs({ type: "button", class: "dj-xy-latch font-mono", "aria-pressed": "false", "aria-label": "Latch filter" }).children("l")
+          ),
           h.div.class("mixer-layers").children(
             h.div.attrs({ class: "mixer-layer", "data-layer": "fx" }).children(
               h.div

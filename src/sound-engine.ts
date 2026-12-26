@@ -853,6 +853,16 @@ export type Engine = {
   /** Per-deck scope tap: the deck's signal after its filter, up-fader and
    * crossfader gain, before the shared master FX. Null until created once. */
   scopeAnalyser(deck: DeckId): AnalyserNode
+  /** Channel meter tap after the up-fader and before the crossfader, so a
+   * cut deck still shows its own level. Listen-only. */
+  channelAnalyser(deck: DeckId): AnalyserNode
+  /** Master tap after the limiter. Listen-only: nothing downstream reads it,
+   * so playback, recording and the iOS background route stay untouched. */
+  masterAnalyser(): AnalyserNode
+  /** Master DJ filter after the master gain and before the limiter.
+   * x -1 low-pass .. 0 bypass .. 1 high-pass; y 0 gentle .. 1 resonant. */
+  setMasterFilter(x: number, y: number): void
+  masterFilter(): { x: number; y: number }
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
@@ -918,6 +928,19 @@ export const createEngine = async (
   }
   gainA.connect(scope.a)
   gainB.connect(scope.b)
+  // Channel meters read the strip after the up-fader, before the crossfader.
+  const channel = { a: ctx.createAnalyser(), b: ctx.createAnalyser() }
+  for (const d of ["a", "b"] as const) {
+    channel[d].fftSize = 1024
+    channel[d].smoothingTimeConstant = 0
+  }
+  stripA.vol.connect(channel.a)
+  stripB.vol.connect(channel.b)
+  // Master meter tap: after the limiter, with no downstream connection, so
+  // the speakers, recorder and iOS background element still hear the same bus.
+  const masterScope = ctx.createAnalyser()
+  masterScope.fftSize = 2048
+  masterScope.smoothingTimeConstant = 0
   const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
   const level = (d: DeckId) => volume[d] ** 2
@@ -1116,7 +1139,20 @@ export const createEngine = async (
   const limiter = ctx.createWaveShaper()
   limiter.curve = softClipCurve()
   limiter.oversample = "none"
-  comp.connect(master).connect(limIn).connect(limiter).connect(direct).connect(ctx.destination)
+  // Master XY filter: wide-open high-pass then low-pass, so bypass is the
+  // same dry path. Cutoffs and Q glide with setTargetAtTime (no zipper).
+  const mHp = ctx.createBiquadFilter()
+  mHp.type = "highpass"
+  mHp.frequency.value = 20
+  mHp.Q.value = 0.0001
+  const mLp = ctx.createBiquadFilter()
+  mLp.type = "lowpass"
+  mLp.frequency.value = 20000
+  mLp.Q.value = 0.0001
+  comp.connect(master).connect(mHp).connect(mLp).connect(limIn).connect(limiter).connect(direct).connect(ctx.destination)
+  limiter.connect(masterScope)
+  let mfX = 0
+  let mfY = 0
   const bgGain = ctx.createGain()
   bgGain.gain.value = 0
   if (opts.bgDest) limiter.connect(bgGain).connect(opts.bgDest)
@@ -1349,6 +1385,26 @@ export const createEngine = async (
     },
     visualMixer: () => ({ position: xf, channels: { a: level("a"), b: level("b") } }),
     scopeAnalyser: (deck) => scope[deck],
+    channelAnalyser: (deck) => channel[deck],
+    masterAnalyser: () => masterScope,
+    setMasterFilter(x, y) {
+      mfX = Math.max(-1, Math.min(1, x))
+      mfY = Math.max(0, Math.min(1, y))
+      const t = ctx.currentTime
+      const dead = 0.06
+      const ax = Math.abs(mfX)
+      const open = ax <= dead
+      const m = open ? 0 : (ax - dead) / (1 - dead)
+      const q = open ? 0.0001 : 0.55 + mfY * 9.5
+      const lpF = !open && mfX < 0 ? 18000 * (220 / 18000) ** m : 20000
+      const hpF = !open && mfX > 0 ? 20 * (5200 / 20) ** m : 20
+      const glide = (prm: AudioParam, v: number) => prm.setTargetAtTime(v, t, 0.018)
+      glide(mLp.frequency, lpF)
+      glide(mHp.frequency, hpF)
+      glide(mLp.Q, !open && mfX < 0 ? q : 0.0001)
+      glide(mHp.Q, !open && mfX > 0 ? q : 0.0001)
+    },
+    masterFilter: () => ({ x: mfX, y: mfY }),
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       strips[deck].vol.gain.setTargetAtTime(level(deck), ctx.currentTime, 0.015)
@@ -1500,6 +1556,8 @@ export const createEngine = async (
       scratch.disconnect()
       track.disconnect()
       master.disconnect()
+      mHp.disconnect()
+      mLp.disconnect()
       limiter.disconnect()
       tapDest = null
       tapUsers = 0

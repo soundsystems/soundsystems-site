@@ -1,11 +1,21 @@
 # Developer Changelog
 
 ## Unreleased
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:28:00+00:00" -->
+
+## 0.15.76 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:30:00+00:00" -->
+
+- From 64rem, the home `.cd-section` grid places `.dj-disc-col` on row 5 and the inline mixer on row 6, so the stacked order is deck A, waveforms and BPM, deck B, then the mixer. `.dj-disc-col` uses `flex-direction: column-reverse` at that breakpoint so deck B's cue, play and next sit above the platter and mirror deck A. Below 64rem the phone and tablet sheet layout is unchanged, including deck B platter then controls and the docked speaker.
+- Hide `.mixer-tools .dj-play` from 64rem up with `display: none`. Rec, link, range and sync keep the existing flex gap and stay centered. The mixer sheet still shows the play button below 64rem, where it covers the deck transports. Morphicons still bind the hidden button; it stays available in the sheet.
+
+## 0.15.75 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 
 - Keep the home wordmark at its resting size and zoom it with a composite `transform` on `.cc-word-text` while a deck is playing. The zoom follows the stronger deck's motor envelope, so pressing play reaches the full size even with the crossfader centred: rest stays 1, cruise reaches 1.66 below 48rem and 3.33 from 48rem, then clamps and shifts so the scaled mark stays inside the padded viewport. `prefers-reduced-motion` keeps the zoom at rest. The h1 and its letters use `user-select: none` and a default cursor, with pointer only while the palette tap target is active.
-- From 64rem, the home `.cd-section` grid places `.dj-disc-col` on row 5 and the inline mixer on row 6, so the stacked order is deck A, waveforms and BPM, deck B, then the mixer. `.dj-disc-col` uses `flex-direction: column-reverse` at that breakpoint so deck B's cue, play and next sit above the platter and mirror deck A. Below 64rem the phone and tablet sheet layout is unchanged, including deck B platter then controls and the docked speaker.
-- Hide `.mixer-tools .dj-play` from 64rem up with `display: none`. Rec, link, range and sync keep the existing flex gap and stay centered. The mixer sheet still shows the play button below 64rem, where it covers the deck transports.
+- Add a listen-only `AnalyserNode` on the post-limiter master bus (`Engine.masterAnalyser`). The tap has no downstream connection, so speakers, `tapMaster` recording, `connectMasterTap`, and the iOS background media-element route stay on the same limiter output.
+- Remove the 35 px meter from the BPM strip and restore that readout to its centered layout. A single `.dj-phase` canvas stays in the strip and draws two ticks from each deck's track time, BPM and grid offset.
+- Add a 3-by-9 green/amber/red peak meter above each mixer channel chip. `Engine.channelAnalyser` taps each deck after the up-fader and before the crossfader, so a cut deck still meters. Peaks come from `getFloatTimeDomainData` and map through a -36 dB to 0 dB scale. The previous BPM meter felt dull because it read the post-crossfader scope tap and then multiplied the linear peak by 6.5, which either sat low or slammed full. Peak-hold falls slowly, and the top row holds red for 700 ms after a clip. Meters go dark when the deck is paused or sound is muted.
+- Put a dedicated 7.5 rem XY master-filter pad at the top of `.mixer-fx`, between the two channels. X sweeps low-pass to high-pass around a center bypass, Y sets resonance. Pointer capture keeps the drag alive outside the pad. Unlatched release snaps back to bypass; the `l` latch holds the last point, and a center tap or unlatch resets it. The engine inserts wide-open high-pass then low-pass after master gain and before the limiter, and glides cutoff and Q with `setTargetAtTime`. Idle is a dim still grid. The animation frame loop stops once the mix is silent, trails have faded, both decks are not playing, and the filter is bypassed. `prefers-reduced-motion` snaps a still or 480 ms meter with no flash. The phase mark travels with the tempo readout into the phone mixer sheet.
 
 ## 0.15.74 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->
