@@ -132,6 +132,102 @@ export const dbLevel = (peak: number) => {
   return (db - METER_FLOOR_DB) / -METER_FLOOR_DB
 }
 
+/** Fast peak-meter attack: transients still read, single-sample flicker does not. */
+export const METER_ATTACK_TAU = 0.018
+/** Exponential release after a pause, brake, or quieter passage. */
+export const METER_RELEASE_TAU = 0.33
+/** Seconds the peak-hold pip stays put before it falls. */
+export const METER_PEAK_HOLD_S = 0.16
+/** Exponential fall of the peak-hold pip after the hold window. */
+export const METER_PEAK_FALL_TAU = 0.29
+/** Snap residual envelope to rest so a paused meter cannot stick. */
+export const METER_SETTLE = 0.004
+
+export type ChannelMeterState = {
+  level: number
+  peak: number
+  peakHoldUntil: number
+}
+
+export const newChannelMeter = (): ChannelMeterState => ({
+  level: 0,
+  peak: 0,
+  peakHoldUntil: 0
+})
+
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
+
+/** Frame-rate independent one-pole follow. */
+export const followMeter = (current: number, target: number, dt: number, tau: number) => {
+  const t = Math.max(1e-4, tau)
+  const d = Math.max(0, dt)
+  return current + (target - current) * (1 - Math.exp(-d / t))
+}
+
+const settleRest = (value: number, target: number) => (target <= 0 && value < METER_SETTLE ? 0 : value)
+
+/**
+ * Ballistic channel meter: short attack, exponential release, peak hold then fall.
+ * Mutates `meter` in place so a 30 fps Low Power Mode frame stays allocation-free.
+ * `snap` jumps to the live sample (prefers-reduced-motion).
+ */
+export const stepChannelMeter = (
+  meter: ChannelMeterState,
+  sample: number,
+  dt: number,
+  now: number,
+  snap = false
+): ChannelMeterState => {
+  const target = Number.isFinite(sample) ? clamp01(sample) : 0
+  if (snap) {
+    meter.level = target
+    meter.peak = target
+    meter.peakHoldUntil = 0
+    return meter
+  }
+
+  const tau = target > meter.level ? METER_ATTACK_TAU : METER_RELEASE_TAU
+  meter.level = settleRest(followMeter(meter.level, target, dt, tau), target)
+
+  if (target >= meter.peak) {
+    meter.peak = target
+    meter.peakHoldUntil = now + METER_PEAK_HOLD_S
+  } else if (now >= meter.peakHoldUntil) {
+    meter.peak = settleRest(followMeter(meter.peak, target, dt, METER_PEAK_FALL_TAU), target)
+  }
+  if (meter.peak < meter.level) meter.peak = meter.level
+  if (meter.peak <= 0) meter.peakHoldUntil = 0
+  return meter
+}
+
+/** Wall-clock step for meter ballistics. Caps a hitch without assuming 60 fps. */
+export const meterDelta = (nowMs: number, lastMs: number, fallback = 1 / 30) => {
+  if (!(lastMs > 0) || !(nowMs > lastMs)) return fallback
+  return Math.min(0.1, (nowMs - lastMs) / 1000)
+}
+
+/** True while the bar, peak pip, live sample, or clip lamp still needs frames. */
+export const channelMeterLive = (
+  meter: ChannelMeterState,
+  samplePeak: number,
+  now: number,
+  clipUntil: number,
+  silent = 0.008
+) => samplePeak > silent || meter.level > 0 || meter.peak > 0 || now < clipUntil
+
+/**
+ * How fully a LED row is lit, 0..1. The leading row uses the leftover fraction
+ * so the bar can fall through a segment instead of popping off.
+ */
+export const meterLedAmount = (level: number, rowFromBottom: number, rows = METER_ROWS) => {
+  const fill = clamp01(level) * rows
+  return clamp01(fill - rowFromBottom)
+}
+
+/** Pixel height of the lit slice inside one LED, measured up from its floor. */
+export const meterLedFillPx = (level: number, rowFromBottom: number, ledHeight: number, rows = METER_ROWS) =>
+  Math.max(0, ledHeight) * meterLedAmount(level, rowFromBottom, rows)
+
 /** LED zone for a row counted from the bottom: green, amber, red. */
 export const meterZone = (rowFromBottom: number, rows = METER_ROWS): "g" | "y" | "r" => {
   const t = (rowFromBottom + 1) / rows
