@@ -1,6 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
+import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -21,6 +22,8 @@ import { getEngine } from "./sound.ts"
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
+// - volume: the master bus fills the letters from the bottom up, so a quiet
+//   intro lights only the lower rows and a typical peak reaches the top;
 // - hits, heard in three bands: kicks light the letters from the baseline
 //   up, snares light a band through their middle, hi-hats spark single dots
 //   along their tops;
@@ -132,6 +135,8 @@ const words = new Uint32Array(STEPS + 1)
 let playing = false
 let dim = 0 // trans gate, 0 to 1
 let spectrum: Float32Array<ArrayBuffer> | null = null
+let masterTime: Float32Array<ArrayBuffer> | null = null
+let volumeMeter = newVolumeMeter()
 let wake = () => {}
 let redraw = () => {}
 let raf = () => false // whether a bound word is animating
@@ -475,6 +480,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     const w = word[d]
     frameWord(w.ramp, w.shown, w.color, neutral, words)
     paint(map, words, dst)
+    if (playing && !reduceMotion() && w.color > 0.01) dimWordRows(dst, canvas.width, canvas.height, volumeMeter.height)
     out.putImageData(image, 0, 0)
     if (w.color <= 0.01 && flash <= 0.01) return
     out.save()
@@ -661,6 +667,13 @@ const bind = (h1: HTMLElement): (() => void) => {
       w.sparks = w.sparks.filter((sp) => (sp.age += dt) < SPARK_LIFE + tail * 0.3)
     }
 
+    if (playing && engine) {
+      const an = engine.masterAnalyser()
+      if (!masterTime || masterTime.length !== an.fftSize) masterTime = new Float32Array(an.fftSize)
+      an.getFloatTimeDomainData(masterTime)
+      volumeMeter = stepVolumeMeter(volumeMeter, rmsLevel(masterTime), dt)
+    } else volumeMeter = newVolumeMeter()
+
     acc += dt * 1000
     if (acc < FRAME_MS) return
     acc = 0
@@ -686,6 +699,7 @@ const bind = (h1: HTMLElement): (() => void) => {
         for (const b of BAND_NAMES) w.hits[b].level = 0
       }
       dim = 0
+      volumeMeter = newVolumeMeter()
       draw()
       return
     }
