@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+  fxDriver,
+  knobAdjustTakesFx,
   mapXyToFx,
+  nearestBeatIndex,
+  padTouchTakesFx,
   ROLL_XY_BEATS,
   TRANS_XY_BEATS,
   XY_FLANGER_FAST,
@@ -143,4 +147,42 @@ test("touching the pad drives wet even when the FX switch is off", () => {
   assert.equal(xyPadLiveWet(false, null, 0.4), 0)
   assert.equal(xyPadLiveWet(true, null, 0.4), 0.4)
   assert.equal(xyPadLiveWet(true, 0.9, 0.1), 0.9)
+})
+
+const FX_BEAT_STEPS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16, 32] as const
+
+test("nearestBeatIndex snaps a pad rate onto the FX step list", () => {
+  assert.equal(nearestBeatIndex(1, FX_BEAT_STEPS), 5)
+  assert.equal(nearestBeatIndex(1 / 16, FX_BEAT_STEPS), 1)
+  assert.equal(nearestBeatIndex(4, FX_BEAT_STEPS), 7)
+  assert.equal(nearestBeatIndex(mapXyToFx("trans", -1, 1).beats, FX_BEAT_STEPS), 1)
+  assert.equal(nearestBeatIndex(mapXyToFx("roll", 1, 1).beats, FX_BEAT_STEPS), 7)
+})
+
+test("knob edits override the pad, and a later pad touch takes control again", () => {
+  assert.equal(fxDriver(false), "knobs")
+  assert.equal(fxDriver(true), "pad")
+
+  const locked = { wet: 0.82, beat: 0.25 }
+  assert.equal(xyPadLiveWet(true, locked.wet, 0.1), locked.wet)
+
+  const afterWet = knobAdjustTakesFx(true)
+  assert.equal(afterWet.driver, "knobs")
+  assert.equal(afterWet.releasePad, true)
+  assert.equal(fxDriver(afterWet.driver === "pad"), "knobs")
+  assert.equal(xyPadLiveWet(true, afterWet.releasePad ? null : locked.wet, 0.35), 0.35)
+
+  const afterRate = knobAdjustTakesFx(true)
+  assert.equal(afterRate.releasePad, true)
+  assert.equal(xyPadLiveWet(true, null, 0.35), 0.35)
+
+  const idleKnob = knobAdjustTakesFx(false)
+  assert.equal(idleKnob.releasePad, false)
+  assert.equal(idleKnob.driver, "knobs")
+
+  const retake = padTouchTakesFx()
+  assert.equal(retake.driver, "pad")
+  assert.equal(retake.releasePad, false)
+  assert.equal(fxDriver(true), "pad")
+  assert.equal(xyPadLiveWet(true, 0.64, 0.35), 0.64)
 })

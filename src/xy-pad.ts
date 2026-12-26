@@ -35,6 +35,37 @@ export type XyFxMap = {
 
 const beatAt = (steps: readonly number[], u: number) => steps[Math.round(u * (steps.length - 1))]!
 
+/** Closest step index, used when a knob takes the pad's rate back. */
+export const nearestBeatIndex = (beats: number, steps: readonly number[]) => {
+  let best = 0
+  let dist = Infinity
+  for (let i = 0; i < steps.length; i++) {
+    const d = Math.abs(steps[i]! - beats)
+    if (d < dist) {
+      dist = d
+      best = i
+    }
+  }
+  return best
+}
+
+export type FxDriver = "pad" | "knobs"
+
+/** Who currently owns amount, rate, and filter position. */
+export const fxDriver = (padActive: boolean): FxDriver => (padActive ? "pad" : "knobs")
+
+/** A wet / beat / pos knob move always returns FX to the knobs. */
+export const knobAdjustTakesFx = (padActive: boolean) => ({
+  driver: "knobs" as const,
+  releasePad: padActive
+})
+
+/** Touching the pad again gives it the FX parameters. */
+export const padTouchTakesFx = () => ({
+  driver: "pad" as const,
+  releasePad: false
+})
+
 /** Pad wet wins while the pad is held or latched, even if the FX on switch is off. */
 export const xyPadLiveWet = (fxOn: boolean, padWet: number | null, knobWet: number) =>
   padWet !== null ? padWet : fxOn ? knobWet : 0

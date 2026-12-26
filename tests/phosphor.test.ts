@@ -105,6 +105,18 @@ test("locked drag lets the old trail fade while the new point stays lit", () => 
   assert.equal(padTrailAbove(glow, toX, toY, EPS), false)
 })
 
+test("a knob override unlocks the pad so the held glow can fade out", () => {
+  const glow = new Float32Array(N * N)
+  const x = -0.35
+  const y = 0.9
+  lightPadGlow(glow, x, y, 1)
+  settle(glow, 0.2, { snap: false, dragging: false, latched: true, x, y, clearIdle: false })
+  assert.ok(glowAt(glow, x, y) > 0.95)
+  settle(glow, 2.2, { snap: false, dragging: false, latched: false, x: 0, y: 0.5, clearIdle: true })
+  assert.ok(glowAt(glow, x, y) < EPS)
+  assert.equal(padGlowAbove(glow, EPS), false)
+})
+
 test("unlocking the XY pad lets the held glow fade out", () => {
   const glow = new Float32Array(N * N)
   const x = 0.4
