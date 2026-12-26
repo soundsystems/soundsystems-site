@@ -11,7 +11,7 @@
 // and the crossfader along the bottom.
 
 import { syncCoverTint } from "./color-cycle-art.ts"
-import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
+import { beginWaveformDrag, endWaveformDrag, moveWaveformDrag, nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { readText, setText } from "./roll.ts"
@@ -21,16 +21,19 @@ import {
   brakeSeconds,
   currentBpm,
   currentKey,
+  cueHoldEnd,
+  cueHoldStart,
   cueWasSet,
   getCuePoint,
   getKeyShift,
   heardKey,
+  seekPlayhead,
+  settleWaveformDrag,
   setKeyShift,
   deckCruise,
   gridOffset,
   currentTrack,
   doubleDeck,
-  seekPlayhead,
   getActive,
   getBrake,
   getKeyLock,
@@ -54,9 +57,11 @@ import {
   type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import { installMidi, type MidiHost } from "./midi.ts"
 import { STEM_DOUBLE_MS, STEM_HOLD_MS, stemHoldStillActive, stemMovedTooFar, stemReleaseAction } from "./stem-press.ts"
 import { CHIP_MUTE_FADE_S, chipMuteLabel, chipMuteTitle, chipTap } from "./chip-mute.ts"
 import {
+  clampKeyShift,
   formatKeyShift,
   heardCamelot,
   KEY_SHIFT_DEFAULT,
@@ -2211,6 +2216,7 @@ export const installDj = () => {
   applyMixer()
   sync(true)
   syncXfade()
+  installMidi(midiHost())
 }
 
 const fmtRec = (s: number) => {
@@ -2520,4 +2526,148 @@ export const autoCrossfade = (to: Deck, bars: number, release = false, end?: num
     if (pre < 0) pre += every * 4 * beat
     window.setTimeout(() => xfRun === run && go(), pre * 1000)
   })
+
+// MIDI host: every hardware action goes through the same setters the mixer
+// mouse and touch paths already use, so faders, knobs and the playhead stay
+// visually in sync.
+const midiHost = (): MidiHost => ({
+  play: (d) => {
+    setActive(d)
+    playDeck(d)
+  },
+  cueDown: (d) => cueHoldStart(d),
+  cueUp: (d) => cueHoldEnd(d),
+  sync: (d) => {
+    setActive(d)
+    syncTo(d)
+  },
+  setPitchPos: (d, pos01) => {
+    const x = Math.max(0, Math.min(1, pos01)) * 2 - 1
+    const input = document.querySelector<HTMLInputElement>(`.dj-pitch[data-deck="${d}"]`)
+    if (input) {
+      input.value = String(x)
+      onPitchInput(input)
+      return
+    }
+    setDeckPct(d, posToPct(d, x))
+    sync(true)
+  },
+  setVolume: (d, v) => setVolumeLevel(d, v),
+  setCrossfader: (v) => setCrossfader(v),
+  setFilter: (d, bipolar) => setFilterLevel(d, bipolar),
+  setBrake: (d, v) => {
+    setBrake(d, Math.max(0, Math.min(1, v)))
+    sync()
+  },
+  setKey: (d, semis) => {
+    setKeyShift(d, clampKeyShift(semis))
+    sync()
+  },
+  setTrim: (d, v) => setVolumeLevel(d, v),
+  jogTouch: (d, down) => {
+    if (down) beginWaveformDrag(d)
+    else {
+      endWaveformDrag(d, (settle) => {
+        const eng = getEngine()
+        settleWaveformDrag(d, settle && eng ? eng.trackTime(d) : null)
+      })
+    }
+  },
+  jog: (d, ticks, scratch) => {
+    const deg = ticks * 2.4
+    if (scratch) {
+      moveWaveformDrag(d, deg)
+      return
+    }
+    const eng = getEngine()
+    if (eng && trackReady(d)) seekPlayhead(d, eng.trackTime(d) + ticks * 0.004)
+    else nudgePlatter(d, deg)
+  },
+  padDown: (d, pad) => {
+    setActive(d)
+    const el = document.querySelector<HTMLElement>(`.dj-pad[data-pad="${pad}"]`)
+    if (padMode === "slice") return sliceHit(d, pad, el)
+    if (padMode === "pitch") return pitchHit(d, pad, el)
+    if (rollHold) rollEnd()
+    rollStart(-2, d, pad)
+  },
+  padUp: () => {
+    if (padMode === "roll" || rollHold) rollEnd()
+  },
+  stem: (d, kind) => {
+    stemTap(d, kind)
+    sync()
+  },
+  fxOn: () => setFxOn(!fxOn),
+  setFxWet: (v) => {
+    fxWet = Math.round(Math.max(0, Math.min(1, v)) * 100)
+    applyFx()
+    sync()
+  },
+  nudgeFxWet: (ticks) => {
+    fxWet = Math.max(0, Math.min(100, fxWet + ticks))
+    applyFx()
+    sync()
+  },
+  nudgeFxBeat: (ticks) => {
+    fxBeat = Math.max(0, Math.min(BEATS.length - 1, fxBeat + Math.sign(ticks)))
+    fxSecOverride = null
+    applyFx()
+    sync()
+  },
+  nudgeFxPos: (ticks) => {
+    fxPos = Math.round(snap0(Math.max(-100, Math.min(100, fxPos + ticks))))
+    applyFx()
+    sync()
+  },
+  setFxType: (type) => {
+    fxType = (type as typeof fxType) || "reverb"
+    applyFx()
+    sync()
+  },
+  cycleFxDeck: () => {
+    setFxDeck(nextFxDeck(fxDeck))
+    sync()
+  },
+  rec: () => {
+    void import("./record.ts").then(async (m) => {
+      if (m.recState().recording) await m.stopRecording({ defer: true })
+      else await m.startRecording()
+      sync()
+    }).catch(() => {})
+  },
+  keyLock: (d) => {
+    setKeyLock(d, !getKeyLock(d))
+    sync()
+  },
+  slip: (d) => {
+    setSlip(d, !getSlip(d))
+    sync()
+  },
+  active: () => getActive(),
+  ledState: () => {
+    const padsOn = () =>
+      Array.from({ length: 8 }, (_, i) => {
+        const el = document.querySelector<HTMLElement>(`.dj-pad[data-pad="${i}"]`)
+        if (!el) return false
+        return el.getAttribute("aria-pressed") === "true" || el.classList.contains("is-now") || el.classList.contains("is-hit")
+      })
+    const stemLit = (d: Deck, k: StemKind) => stemView(d)[k] !== "on"
+    return {
+      play: { a: isPlaying("a"), b: isPlaying("b") },
+      cue: {
+        a: !!currentTrack("a") && !isPlaying("a") && cueWasSet("a"),
+        b: !!currentTrack("b") && !isPlaying("b") && cueWasSet("b")
+      },
+      sync: { a: linked && syncLead === "a", b: linked && syncLead === "b" },
+      pads: { a: padsOn(), b: padsOn() },
+      stems: {
+        a: { v: stemLit("a", "v"), d: stemLit("a", "d") },
+        b: { v: stemLit("b", "v"), d: stemLit("b", "d") }
+      },
+      fx: fxOn,
+      rec: document.querySelector(".dj-rec")?.getAttribute("aria-pressed") === "true"
+    }
+  }
+})
 

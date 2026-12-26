@@ -3791,6 +3791,27 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
+.dj-midi {
+  font-size: 0.65rem;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.dj-midi.is-live,
+.dj-midi.is-learn,
+.dj-midi[aria-pressed="true"] {
+  color: #ededed;
+}
+
+.is-midi-arm {
+  outline: 1px solid rgb(255 255 255 / 0.75);
+  outline-offset: 2px;
+}
+
+html.is-midi-learn .mixer {
+  cursor: crosshair;
+}
+
 
 /* Phones and tablets (< 64rem): fixed bottom sheet + dimmed backdrop. */
 @media (max-width: 63.999rem) {

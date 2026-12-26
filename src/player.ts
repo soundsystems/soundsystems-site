@@ -1391,6 +1391,11 @@ const onCueDown = (d: Deck): boolean => {
   return true
 }
 
+/** MIDI / hardware cue press. Same hold-to-preview path as the cue button. */
+export const cueHoldStart = (d: Deck) => onCueDown(d)
+/** Matching release for cueHoldStart. */
+export const cueHoldEnd = (d: Deck) => releaseHold(d)
+
 // Keyboard activation of the button (Enter or Space): the tap actions, not a
 // hold. The C key is what previews from a keyboard.
 const onCueTap = (d: Deck) => {
