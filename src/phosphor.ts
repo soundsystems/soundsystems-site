@@ -1,7 +1,7 @@
 // Channel peak meters sit above each mixer strip. The mixer center holds
 // the XY pad for the selected FX. A single phase canvas in the BPM strip shows
 // deck lock. The loop stops once audio is silent, trails have faded, and
-// the pad is idle.
+// the pad is idle or a latched glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -11,14 +11,17 @@ import {
   trackReady
 } from "./player.ts"
 import {
+  advancePadGlow,
   beatPhase,
   clipHot,
   dbLevel,
-  decay,
+  lightPadGlow,
   METER_COLS,
   METER_ROWS,
   meterZone,
   N,
+  padGlowAbove,
+  padTrailAbove,
   peakAbs,
   PHASE_LOCK,
   phaseDelta
@@ -33,13 +36,6 @@ const REDUCED_MS = 480
 const DEAD = 0.08
 const HOLD_FALL = 0.55
 const CLIP_HOLD = 0.7
-const SPLASH: ReadonlyArray<readonly [number, number, number]> = [
-  [0, 0, 1],
-  [1, 0, 0.4],
-  [-1, 0, 0.4],
-  [0, 1, 0.4],
-  [0, -1, 0.4]
-]
 const ZONE = {
   g: [62, 196, 92],
   y: [232, 188, 64],
@@ -212,15 +208,7 @@ const paintIdle = () => {
 }
 
 const paintTrail = (x: number, y: number, amt: number) => {
-  const col = Math.round(((x + 1) / 2) * (N - 1))
-  const row = Math.round((1 - y) * (N - 1))
-  for (const [dc, dr, k] of SPLASH) {
-    const cc = col + dc
-    const rr = row + dr
-    if (cc < 0 || cc >= N || rr < 0 || rr >= N) continue
-    const i = rr * N + cc
-    padGlow[i] = Math.max(padGlow[i]!, amt * k)
-  }
+  lightPadGlow(padGlow, x, y, amt)
 }
 
 type PadHandler = (x: number, y: number, active: boolean) => void
@@ -251,17 +239,22 @@ const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
 
 const padBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
 
+const padSnapping = () => !dragging && !latched && (Math.abs(snapX) > 0.001 || Math.abs(snapY - 0.5) > 0.001)
+
+/** Keep frames while the pad is moving, a trail is fading, or unlock is easing home. */
+const padNeedsFrames = () => {
+  if (dragging || padSnapping()) return true
+  if (latched) return padTrailAbove(padGlow, padX, padY, DECAY_EPS)
+  return padGlowAbove(padGlow, DECAY_EPS)
+}
+
 const tick = (nowMs: number, snap: boolean) => {
   const engine = getEngine()
   const dt = last ? Math.min(0.08, (nowMs - last) / 1000) : 1 / 60
   last = nowMs
   const now = nowMs / 1000
 
-  if (!snap) {
-    for (let i = 0; i < padGlow.length; i++) padGlow[i] = decay(padGlow[i]!, dt)
-  }
-
-  if (!dragging && !latched && (Math.abs(snapX) > 0.001 || Math.abs(snapY - 0.5) > 0.001)) {
+  if (padSnapping()) {
     const k = snap ? 1 : 1 - Math.exp(-dt / 0.07)
     snapX += (0 - snapX) * k
     snapY += (0.5 - snapY) * k
@@ -285,16 +278,20 @@ const tick = (nowMs: number, snap: boolean) => {
     if (peak > SILENT || level[d] > DECAY_EPS || peakHold[d] > DECAY_EPS || now < clipUntil[d]) live = true
   }
 
-  if (dragging) paintTrail(padX, padY, 1)
-  else if (snap && !padBusy()) padGlow.fill(0)
+  advancePadGlow(padGlow, dt, {
+    snap,
+    dragging,
+    latched,
+    x: padX,
+    y: padY,
+    clearIdle: !padBusy()
+  })
 
   for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
   drawXy()
   drawPhase()
   const both = isPlaying("a") && isPlaying("b")
-  let padLive = false
-  for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > DECAY_EPS) padLive = true
-  return live || both || padBusy() || padLive
+  return live || both || padNeedsFrames()
 }
 
 const stop = () => {
@@ -317,7 +314,7 @@ const loop = (now: number) => {
   }
   const keep = tick(now, still)
   if (!keep) {
-    if (still) paintIdle()
+    if (still && !latched) paintIdle()
     return
   }
   if (still) timer = window.setTimeout(() => loop(performance.now()), REDUCED_MS)

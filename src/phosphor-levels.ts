@@ -31,6 +31,78 @@ export const rowLit = (level: number, rowFromBottom: number) => level >= (rowFro
 
 export const decay = (value: number, dt: number, tau = TAU) => value * Math.exp(-dt / tau)
 
+/** Cross splash around the XY pad cell: full at the point, softer on the arms. */
+export const PAD_SPLASH: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 0, 1],
+  [1, 0, 0.4],
+  [-1, 0, 0.4],
+  [0, 1, 0.4],
+  [0, -1, 0.4]
+]
+
+export const padCellAt = (x: number, y: number) => ({
+  col: Math.round(((Math.max(-1, Math.min(1, x)) + 1) / 2) * (N - 1)),
+  row: Math.round((1 - Math.max(0, Math.min(1, y))) * (N - 1))
+})
+
+export const lightPadGlow = (glow: Float32Array, x: number, y: number, amt = 1) => {
+  const { col, row } = padCellAt(x, y)
+  for (const [dc, dr, k] of PAD_SPLASH) {
+    const cc = col + dc
+    const rr = row + dr
+    if (cc < 0 || cc >= N || rr < 0 || rr >= N) continue
+    const i = rr * N + cc
+    glow[i] = Math.max(glow[i]!, amt * k)
+  }
+}
+
+const padHoldIndex = (x: number, y: number) => {
+  const held = new Set<number>()
+  const { col, row } = padCellAt(x, y)
+  for (const [dc, dr] of PAD_SPLASH) {
+    const cc = col + dc
+    const rr = row + dr
+    if (cc < 0 || cc >= N || rr < 0 || rr >= N) continue
+    held.add(rr * N + cc)
+  }
+  return held
+}
+
+/** True when any cell still carries afterglow. */
+export const padGlowAbove = (glow: Float32Array, eps: number) => {
+  for (let i = 0; i < glow.length; i++) if (glow[i]! > eps) return true
+  return false
+}
+
+/** True when glow remains outside the latched splash, such as a fading trail. */
+export const padTrailAbove = (glow: Float32Array, x: number, y: number, eps: number) => {
+  const held = padHoldIndex(x, y)
+  for (let i = 0; i < glow.length; i++) {
+    if (!held.has(i) && glow[i]! > eps) return true
+  }
+  return false
+}
+
+export type PadGlowStep = {
+  snap: boolean
+  dragging: boolean
+  latched: boolean
+  x: number
+  y: number
+  clearIdle: boolean
+}
+
+/** Advance XY pad afterglow. A latched idle point stays lit after decay. */
+export const advancePadGlow = (glow: Float32Array, dt: number, state: PadGlowStep) => {
+  if (!state.snap) {
+    for (let i = 0; i < glow.length; i++) glow[i] = decay(glow[i]!, dt)
+  } else if (state.latched && !state.dragging) {
+    glow.fill(0)
+  }
+  if (state.dragging || state.latched) lightPadGlow(glow, state.x, state.y, 1)
+  else if (state.snap && state.clearIdle) glow.fill(0)
+}
+
 /** Peak absolute sample in a time-domain buffer, 0..1+. */
 export const peakAbs = (buf: Float32Array) => {
   let p = 0
