@@ -6,6 +6,8 @@ import {
   beginCensor,
   CENSOR_FALLBACK_SEC,
   censorBeatSeconds,
+  censorTrackSeconds,
+  censorWallSeconds,
   clampHead,
   stepCensor,
   type CensorHeads
@@ -29,6 +31,33 @@ test("one beat uses effective BPM and falls back when BPM is unknown", () => {
   assert.equal(censorBeatSeconds(null, 1), CENSOR_FALLBACK_SEC)
   assert.equal(censorBeatSeconds(0, 1), CENSOR_FALLBACK_SEC)
   assert.equal(censorBeatSeconds(100, 0), CENSOR_FALLBACK_SEC)
+})
+
+test("beat-grid rejoin uses remaining time, and a late tap extends one beat", () => {
+  const bpm = 100
+  const beat = 0.6
+  assert.equal(censorTrackSeconds(bpm, 0, 0), beat)
+  assert.equal(censorTrackSeconds(bpm, beat, 0), beat)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, 0.1, 0) ?? 0) - 0.5) < 1e-9)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, 0.4, 0) ?? 0) - 0.8) < 1e-9)
+  assert.equal(censorTrackSeconds(null, 0.2, 0), null)
+  assert.equal(censorTrackSeconds(0, 0.2, 0), null)
+})
+
+test("grid offset shifts the beat boundaries used for rejoin", () => {
+  const bpm = 100
+  const grid = 0.05
+  assert.ok(Math.abs((censorTrackSeconds(bpm, grid, grid) ?? 0) - 0.6) < 1e-9)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, grid + 0.1, grid) ?? 0) - 0.5) < 1e-9)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, grid + 0.4, grid) ?? 0) - 0.8) < 1e-9)
+})
+
+test("wall-clock censor length divides quantized track time by cruise", () => {
+  assert.equal(censorWallSeconds(100, 1, 0, 0), 0.6)
+  assert.equal(censorWallSeconds(100, 1.1, 0, 0), 0.6 / 1.1)
+  assert.equal(censorWallSeconds(100, 0.78, 0, 0), 0.6 / 0.78)
+  assert.equal(censorWallSeconds(null, 1, 0.2, 0), CENSOR_FALLBACK_SEC)
+  assert.equal(censorWallSeconds(100, 0, 0, 0), CENSOR_FALLBACK_SEC)
 })
 
 test("clampHead stays inside the buffer", () => {
@@ -101,8 +130,9 @@ const workletSource = () => {
   return code
 }
 
-const makeDeck = () => {
-  const sr = 48000
+const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?: number } = {}) => {
+  const sr = opts.sr ?? 48000
+  const seconds = opts.seconds ?? 4
   const code = workletSource()
   let Deck: any
   const messages: Array<Record<string, unknown>> = []
@@ -121,36 +151,76 @@ const makeDeck = () => {
       Deck = type
     }
   })
-  const deck = new Deck({ processorOptions: { voices: 1 } })
+  const deck = new Deck({ processorOptions: { voices: opts.stereo ? 2 : 1 } })
+  let rejoinPos: number | null = null
+  const innerPost = deck.port.postMessage.bind(deck.port)
+  deck.port.postMessage = (d: Record<string, unknown>) => {
+    innerPost(d)
+    if (d.censorDone === true) rejoinPos = deck.v[0].pos / deck.v[0].sr
+  }
   const send = (data: Record<string, unknown>) => deck.port.onmessage({ data })
-  const sine = new Float32Array(sr * 2)
-  for (let i = 0; i < sine.length; i++) sine[i] = Math.sin((2 * Math.PI * 440 * i) / sr)
-  send({ load: sine, sr })
+  const n = Math.round(sr * seconds)
+  const sine = new Float32Array(n)
+  const sineR = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    sine[i] = Math.sin((2 * Math.PI * 440 * i) / sr)
+    sineR[i] = Math.sin((2 * Math.PI * 660 * i) / sr)
+  }
+  send(opts.stereo ? { load: sine, loadR: sineR, sr, grid: opts.grid ?? 0 } : { load: sine, sr, grid: opts.grid ?? 0 })
   const render = (blocks: number, rate: number) => {
+    const left = new Float32Array(blocks * 128)
+    const right = new Float32Array(blocks * 128)
     for (let b = 0; b < blocks; b++) {
-      const buf = new Float32Array(256)
-      deck.process([], [[buf]], { rate: [rate] })
+      const buf = new Float32Array(128)
+      const bufR = new Float32Array(128)
+      deck.process([], [opts.stereo ? [buf, bufR] : [buf]], { rate: [rate], rateB: [rate] })
+      left.set(buf, b * 128)
+      right.set(opts.stereo ? bufR : buf, b * 128)
     }
+    return { left, right }
   }
   const lastPos = () => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const t = messages[i]?.t
       if (Array.isArray(t) && typeof t[0] === "number") return t[0]
     }
-    return 0
+    return deck.v[0].pos / deck.v[0].sr
   }
-  return { sr, send, render, lastPos, messages }
+  const posSec = () => deck.v[0].pos / deck.v[0].sr
+  const rateNow = () => deck.v[0].r as number
+  const rejoinAt = () => rejoinPos
+  return { sr, send, render, lastPos, posSec, rateNow, rejoinAt, messages, deck }
+}
+
+const nearestBeat = (pos: number, bpm: number, grid: number) => {
+  const beat = 60 / bpm
+  return grid + Math.round((pos - grid) / beat) * beat
+}
+
+const runUntilDone = (
+  render: (blocks: number, rate: number) => { left: Float32Array; right: Float32Array },
+  messages: Array<Record<string, unknown>>,
+  rate: number,
+  maxBlocks = 400
+) => {
+  const chunks: Float32Array[] = []
+  for (let b = 0; b < maxBlocks; b++) {
+    const out = render(1, rate)
+    chunks.push(out.left)
+    if (messages.some((m) => m.censorDone === true)) return chunks
+  }
+  throw new Error("censor did not finish")
 }
 
 test("worklet censor plays reverse for one beat then rejoins slip", () => {
-  const { sr, send, render, lastPos, messages } = makeDeck()
+  const { send, render, lastPos, messages } = makeDeck()
   render(40, 1)
   const before = lastPos()
   send({ censor: { on: true, dur: 0.05, cruise: 1 } })
   render(8, -1)
   const reversing = lastPos()
   assert.ok(reversing < before, `expected reverse, ${before} -> ${reversing}`)
-  const blocks = Math.ceil((0.05 * sr) / 256) + 16
+  const blocks = Math.ceil((0.05 * 48000) / 128) + 16
   render(blocks, 1)
   assert.ok(messages.some((m) => m.censorDone === true))
   const after = lastPos()
@@ -158,13 +228,13 @@ test("worklet censor plays reverse for one beat then rejoins slip", () => {
 })
 
 test("worklet double flip keeps the slip timeline", () => {
-  const { sr, send, render, lastPos } = makeDeck()
+  const { send, render, lastPos } = makeDeck()
   render(30, 1)
   const start = lastPos()
   send({ censor: { on: true, dur: 0.04, cruise: 1 } })
   render(6, -1)
   send({ censor: { on: true, dur: 0.04, cruise: 1 } })
-  const blocks = Math.ceil((0.04 * sr) / 256) + 16
+  const blocks = Math.ceil((0.04 * 48000) / 128) + 16
   render(blocks, 1)
   const after = lastPos()
   assert.ok(after > start, `slip should keep moving forward, ${start} -> ${after}`)
@@ -177,4 +247,95 @@ test("worklet censor clamps reverse at the start of the buffer", () => {
   send({ censor: { on: true, dur: 0.03, cruise: 1 } })
   render(20, -1)
   assert.ok(lastPos() >= 0)
+})
+
+const assertOnBeat = (pos: number, bpm: number, grid: number, sr: number) => {
+  const beat = nearestBeat(pos, bpm, grid)
+  const err = Math.abs(pos - beat)
+  assert.ok(err < 3 / sr, `rejoin ${pos} missed beat ${beat} by ${err}s`)
+}
+
+test("worklet quantized rejoin lands on the beat for on-beat, early, and late taps", () => {
+  const bpm = 100
+  const grid = 0.05
+  const cases = [
+    { name: "on-beat", seek: grid },
+    { name: "early", seek: grid + 0.1 },
+    { name: "late", seek: grid + 0.4 }
+  ]
+  for (const c of cases) {
+    const { sr, send, render, rejoinAt, messages } = makeDeck({ grid, seconds: 6 })
+    send({ seek: c.seek })
+    send({ censor: { on: true, cruise: 1, bpm, grid } })
+    runUntilDone(render, messages, -1)
+    assertOnBeat(rejoinAt() ?? -1, bpm, grid, sr)
+  }
+})
+
+test("worklet quantized rejoin still lands on the beat at pitched and 300-mode cruise", () => {
+  const bpm = 100
+  const grid = 0.02
+  for (const cruise of [1.1, 0.78]) {
+    const { sr, send, render, rejoinAt, messages } = makeDeck({ grid, seconds: 6 })
+    send({ seek: grid + 0.1 })
+    send({ censor: { on: true, cruise, bpm, grid } })
+    runUntilDone(render, messages, -cruise)
+    assertOnBeat(rejoinAt() ?? -1, bpm, grid, sr)
+  }
+})
+
+test("worklet retrigger keeps the slip head and snaps to the next beat", () => {
+  const bpm = 100
+  const grid = 0
+  const { sr, send, render, rejoinAt, deck, messages } = makeDeck({ grid, seconds: 6 })
+  send({ seek: 0.1 })
+  send({ censor: { on: true, cruise: 1, bpm, grid } })
+  render(8, -1)
+  const slipAtFlip = deck.v[0].bg / deck.v[0].sr
+  send({ censor: { on: true, cruise: 1, bpm, grid } })
+  assert.ok(Math.abs(deck.v[0].bg / deck.v[0].sr - slipAtFlip) < 1 / sr)
+  runUntilDone(render, messages, -1)
+  const landed = rejoinAt() ?? -1
+  assertOnBeat(landed, bpm, grid, sr)
+  assert.ok(landed > slipAtFlip, "rejoin should stay ahead of the retrigger slip head")
+})
+
+test("worklet resumes forward at +cruise on the rejoin sample even if params.rate is still reverse", () => {
+  const { send, render, posSec, rateNow, rejoinAt, messages, deck } = makeDeck({ seconds: 4 })
+  send({ seek: 0.2 })
+  send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  runUntilDone(render, messages, -1)
+  const rejoin = rejoinAt() ?? posSec()
+  assert.ok(rateNow() > 0.9, `rate after rejoin should be forward, got ${rateNow()}`)
+  render(6, -1)
+  const later = posSec()
+  assert.ok(later > rejoin, `must not reverse past the rejoin point, ${rejoin} -> ${later}`)
+  assert.ok(deck.v[0].r > 0.9, `held reverse param must not pull rate negative, got ${deck.v[0].r}`)
+})
+
+const finite = (buf: Float32Array) => buf.every((x) => Number.isFinite(x))
+const maxJump = (buf: Float32Array) => {
+  let m = 0
+  for (let i = 1; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i]! - buf[i - 1]!))
+  return m
+}
+
+test("censor audio stays finite and click-clean on mono and stereo voices", () => {
+  for (const stereo of [false, true]) {
+    const { send, render, messages } = makeDeck({ stereo, seconds: 4 })
+    const before = render(10, 1)
+    send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+    const chunks = [before.left, before.right]
+    for (let b = 0; b < 400; b++) {
+      const out = render(1, -1)
+      chunks.push(out.left, out.right)
+      if (messages.some((m) => m.censorDone === true)) break
+    }
+    const after = render(8, -1)
+    chunks.push(after.left, after.right)
+    for (const buf of chunks) {
+      assert.ok(finite(buf), `${stereo ? "stereo" : "mono"} censor produced NaN`)
+      assert.ok(maxJump(buf) < 0.45, `${stereo ? "stereo" : "mono"} censor click ${maxJump(buf)}`)
+    }
+  }
 })

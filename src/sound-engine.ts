@@ -63,7 +63,7 @@ class Deck extends AudioWorkletProcessor {
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
         // flip censor: reverse the audible head for a beat while bg keeps cruising
-        censor: false, censorLeft: 0,
+        censor: false, censorLeft: 0, censorResume: false,
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
         // sample is buf * gm + sv * gv + sd * gd (so "other" = mix - v - d), with
         // the gains slewed towards their targets (tm, tv, td) while st is set
@@ -93,6 +93,7 @@ class Deck extends AudioWorkletProcessor {
         one.waveformResume = null
         one.censor = false
         one.censorLeft = 0
+        one.censorResume = false
         one.ks = 0
         one.gon = false
         one.ka = 0
@@ -110,6 +111,7 @@ class Deck extends AudioWorkletProcessor {
         one.pr = false
         one.censor = false
         one.censorLeft = 0
+        one.censorResume = false
         one.ks = 0
         one.gon = false
         one.ka = 0
@@ -180,6 +182,7 @@ class Deck extends AudioWorkletProcessor {
           one.waveformResume = null
           one.censor = false
           one.censorLeft = 0
+          one.censorResume = false
         }
       } else if (d.waveformRelease) {
         if (one && one.len && one.waveformHold) {
@@ -195,6 +198,7 @@ class Deck extends AudioWorkletProcessor {
             one.bl = false
             one.censor = false
             one.censorLeft = 0
+            one.censorResume = false
           }
           // Resume at transport speed in the same worklet message as the
           // landing. A stale k-rate parameter must not nudge the new position.
@@ -215,6 +219,7 @@ class Deck extends AudioWorkletProcessor {
             v.bl = false
             v.censor = false
             v.censorLeft = 0
+            v.censorResume = false
           }
         }
       } else if (d.skip !== undefined) {
@@ -227,6 +232,7 @@ class Deck extends AudioWorkletProcessor {
           one.bl = false
           one.censor = false
           one.censorLeft = 0
+          one.censorResume = false
         }
       } else if (d.fx) {
         for (let i = 0; i < this.nv; i++) {
@@ -258,8 +264,12 @@ class Deck extends AudioWorkletProcessor {
             else if (!(one.slipOn && one.divert)) one.bg = one.pos
           }
           one.censor = true
-          one.censorLeft = Math.max(1, Math.round((d.censor.dur || 0.5) * sampleRate))
+          one.censorResume = false
           if (d.censor.cruise !== undefined) one.cruise = d.censor.cruise
+          one.censorLeft = this.censorSamples(one, d.censor.bpm, d.censor.grid, d.censor.dur)
+          // Reverse on this message so the tap is heard immediately, without
+          // waiting for the main-thread rate parameter to slew negative.
+          one.r = -Math.abs(one.cruise)
           one.bl = false
         } else if (one.censor) {
           this.dropCensor(one, true)
@@ -292,6 +302,7 @@ class Deck extends AudioWorkletProcessor {
           t.sa = false
           t.censor = false
           t.censorLeft = 0
+          t.censorResume = false
           t.ks = f.ks
           t.gon = false
           t.ka = 0
@@ -299,10 +310,32 @@ class Deck extends AudioWorkletProcessor {
       }
     }
   }
+  censorSamples(v, bpm, grid, fallbackDur) {
+    const cruise = Math.abs(v.cruise) || 1
+    const step = v.sr / sampleRate
+    if (!(typeof bpm === "number" && bpm > 0) || !(step > 0) || !(cruise > 0)) {
+      return Math.max(1, Math.round((fallbackDur || 0.5) * sampleRate))
+    }
+    const beatSec = 60 / bpm
+    const go = typeof grid === "number" ? grid : v.go
+    const posSec = v.bg / v.sr
+    let phase = (posSec - go) % beatSec
+    if (phase < 0) phase += beatSec
+    let rem = beatSec - phase
+    if (rem <= 1e-9) rem = beatSec
+    if (rem < 0.5 * beatSec) rem += beatSec
+    const targetBg = (posSec + rem) * v.sr
+    const samples = (targetBg - v.bg) / (cruise * step)
+    return Math.max(1, Math.round(samples))
+  }
   dropCensor(v, rejoin) {
     if (!v.censor) return
     v.censor = false
     v.censorLeft = 0
+    // Hold forward cruise until the main thread's rate parameter catches up.
+    // params.rate is still reverse for a few blocks after censorDone.
+    v.censorResume = true
+    v.r = Math.abs(v.cruise)
     if (!rejoin || !v.len) return
     if (v.rolling) {
       v.slip = v.bg
@@ -483,7 +516,7 @@ class Deck extends AudioWorkletProcessor {
     this.kL = outL
     this.kR = outR
   }
-  render(v, vi, target, L, R) {
+  render(v, vi, target, L, R, paramRate) {
     const n = L.length
     const resume = v.waveformResume
     if (resume) {
@@ -494,6 +527,7 @@ class Deck extends AudioWorkletProcessor {
         if (--resume.blocks === 0) v.waveformResume = null
       }
     }
+    let tgt = target
     const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
     const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
     const kk = 1 - Math.exp(-1 / (sampleRate * 0.008)) // key lock blend in and out
@@ -549,7 +583,15 @@ class Deck extends AudioWorkletProcessor {
     const gdepth = v.fd
     const gstep = v.fl * v.sr
     for (let i = 0; i < n; i++) {
-      v.r += (target - v.r) * k
+      if (v.censor) tgt = -Math.abs(v.cruise)
+      else if (v.censorResume) {
+        if (paramRate < 0) tgt = Math.abs(v.cruise)
+        else {
+          v.censorResume = false
+          tgt = paramRate
+        }
+      } else if (!v.waveformResume) tgt = paramRate
+      v.r += (tgt - v.r) * k
       if (v.st) {
         // stem gains glide (no clicks); every read below (main, slip, declick) uses them
         v.gm += (v.tm - v.gm) * k
@@ -561,8 +603,8 @@ class Deck extends AudioWorkletProcessor {
           v.st = false
         }
       }
-      const r = v.r
-      const adv = r * step
+      let r = v.r
+      let adv = r * step
       let p = v.pos + adv
       if (v.rolling) {
         v.slip += v.censor ? v.cruise * step : adv
@@ -606,7 +648,7 @@ class Deck extends AudioWorkletProcessor {
         p = len - 1
         // Reaching the tail under a waveform pointer is not a completed
         // track: the DJ can still pull that same audio back into the mix.
-        if (!v.ended && !v.waveformHold && target > 0) {
+        if (!v.ended && !v.waveformHold && tgt > 0) {
           v.ended = true
           this.port.postMessage({ ended: true, voice: vi })
         }
@@ -659,6 +701,10 @@ class Deck extends AudioWorkletProcessor {
         if (v.censorLeft > 0) v.censorLeft--
         if (v.censorLeft <= 0) {
           this.dropCensor(v, true)
+          tgt = Math.abs(v.cruise)
+          v.r = tgt
+          r = tgt
+          adv = r * step
           p = v.pos
           this.port.postMessage({ censorDone: true, voice: vi })
         }
@@ -752,8 +798,9 @@ class Deck extends AudioWorkletProcessor {
         continue
       }
       any = true
-      const target = v.censor ? -Math.abs(v.cruise) : vi === 0 ? params.rate[0] : params.rateB[0]
-      this.render(v, vi, target, L, R)
+      const paramRate = vi === 0 ? params.rate[0] : params.rateB[0]
+      const target = v.censor ? -Math.abs(v.cruise) : v.censorResume && paramRate < 0 ? Math.abs(v.cruise) : paramRate
+      this.render(v, vi, target, L, R, paramRate)
     }
     if (any && ++this.blocks % 8 === 0) {
       this.port.postMessage({
@@ -1023,8 +1070,8 @@ export type Engine = {
   /** Slip mode per deck: on, whether the audible playhead is being diverted
    * (scratch, hold, brake or pause) and the cruise rate of the hidden one. */
   setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number }): void
-  /** Reverse the audible head for `dur` seconds while the slip head cruises. */
-  censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number }): void
+  /** Reverse the audible head while the slip head cruises, then rejoin on the beat. */
+  censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number; bpm?: number; grid?: number }): void
   onCensorDone(cb: (deck: DeckId) => void): void
   driveRates(a: number, b: number, tau: number): void
   /** iOS background: send the output through a media element instead of
