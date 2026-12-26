@@ -1,12 +1,31 @@
 # Changelog
 
 ## Unreleased
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:13:00+00:00" -->
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:28:00+00:00" -->
+
+### wordmark
+
+- while music plays, the **sound systems** wordmark grows much larger, then settles back when playback stops. reduce motion keeps it still.
+- dragging or tapping the wordmark no longer highlights the letters.
 
 ### player and mixer
 
 - on wide screens, **deck B** now sits above the mixer and mirrors **deck A** around the stacked waveforms. deck B's controls sit above its platter.
 - the mixer play button stays in the phone mixer sheet. on wide screens both decks already show play, so that extra button is hidden and the rest of the mixer row stays centered.
+
+## 0.15.74 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->
+
+### player and mixer
+
+- play, pause, mute, playlist and mixer icons morph between their two states.
+
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+### player and mixer
+
+- the playlist shows a crate of records. sift with a hover, a swipe or the arrow keys, then load a record onto deck A or deck B. tap a record or its title to open the song on soundcloud.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->

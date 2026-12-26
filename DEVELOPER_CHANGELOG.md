@@ -1,10 +1,21 @@
 # Developer Changelog
 
 ## Unreleased
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:13:00+00:00" -->
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:28:00+00:00" -->
 
+- Keep the home wordmark at its resting size and zoom it with a composite `transform` on `.cc-word-text` while a deck is playing. The zoom follows the stronger deck's motor envelope, so pressing play reaches the full size even with the crossfader centred: rest stays 1, cruise reaches 1.66 below 48rem and 3.33 from 48rem, then clamps and shifts so the scaled mark stays inside the padded viewport. `prefers-reduced-motion` keeps the zoom at rest. The h1 and its letters use `user-select: none` and a default cursor, with pointer only while the palette tap target is active.
 - From 64rem, the home `.cd-section` grid places `.dj-disc-col` on row 5 and the inline mixer on row 6, so the stacked order is deck A, waveforms and BPM, deck B, then the mixer. `.dj-disc-col` uses `flex-direction: column-reverse` at that breakpoint so deck B's cue, play and next sit above the platter and mirror deck A. Below 64rem the phone and tablet sheet layout is unchanged, including deck B platter then controls and the docked speaker.
 - Hide `.mixer-tools .dj-play` from 64rem up with `display: none`. Rec, link, range and sync keep the existing flex gap and stay centered. The mixer sheet still shows the play button below 64rem, where it covers the deck transports.
+
+## 0.15.74 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->
+
+- Add `morphicons` 2.0.2 and lazy-load `src/morph-icons.ts` after hydrate. Bind `morphicons/dom` `createMorph` to deck A/B and mixer play/pause, the speaker mute overlays (including the mini player), and the playlist/mixer triggers so they morph to close while those sheets are open. Keep the original 24×24 SVG boxes, `currentColor`, and CSS display-swap as the pre-JS fallback. `reducedMotion: "user"` jumps; the shared spring is `smooth`. Filled play/pause and mixed playlist/mixer icons load the region chunk on idle.
+
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+- Playlist record crate in `src/crate.ts`, mounted from the lazy `src/queue.ts` dialog. Fixed hit bands map pointer x to a sleeve so a standing record cannot slide out from under the pointer. Each sleeve runs lift, lean and shift springs on rAF, staggered 40ms outward from the active index; `prefers-reduced-motion` snaps. The rAF loop writes transform only: width and height are set on mount and resize, z-index only when the active index changes, and the loop, ResizeObserver and pointer work pause while the dialog is closed. Crate order stays stable for the session. A/B buttons reuse the existing deck load path, and `loadTrackOnDeck` covers a record already sitting on the other deck. A tap that is not a scrub, or the metadata title, opens the track SoundCloud page in a new tab. `/api/playlist` passes through a snapshot `link` when it is a SoundCloud URL; the current eight tracks fall back to their public pages. The crate lives in the queue chunk, so first paint is unchanged.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->

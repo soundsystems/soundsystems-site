@@ -83,13 +83,24 @@
    starts 0.137em below the top. The canvas follows the same line layout as
    the text, which still works before the first frame and without JavaScript. */
 .cc-word {
+  position: relative;
+  z-index: 1;
   white-space: nowrap;
   font-size: min(3.75rem, calc((100vw - 3rem) / 6.9));
   line-height: 1;
+  cursor: default;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cc-word * {
+  -webkit-user-select: none;
+  user-select: none;
 }
 .cc-word-text {
   position: relative;
   display: inline-block;
+  transform-origin: center center;
 }
 @media (width < 48rem) {
   .cc-word-text {
@@ -152,6 +163,9 @@
   .cc-palette {
     transform: none;
     transition: none;
+  }
+  .cc-word-text {
+    transform: none !important;
   }
 }
 .cc-palette[data-name]::after {
@@ -1063,6 +1077,14 @@ html {
   display: inline;
 }
 
+.cd-play.is-morph .cd-btn-icon path,
+.deck-play.is-morph .cd-btn-icon path,
+.dj-play.is-morph .cd-btn-icon path,
+.cd-queue.is-morph .cd-btn-icon path,
+.cd-mixer.is-morph .cd-btn-icon path {
+  display: inline;
+}
+
 .deck-play {
   color: #ededed;
 }
@@ -1176,6 +1198,13 @@ html {
 
 .cd-sound[aria-pressed="true"] .snd-on {
   display: inline;
+}
+
+.cd-sound.is-morph .cd-sound-icon path,
+.mini-sound.is-morph .mini-icon path {
+  display: inline;
+  opacity: 1;
+  transform: none;
 }
 
 /* WebKit paints the away-facing back face even with backface-visibility:
@@ -2329,6 +2358,7 @@ html.queue-open {
   min-height: 0;
   max-height: inherit;
   padding: 0.5rem 0.75rem 0.75rem;
+  overflow: visible;
 }
 
 .queue-head {
@@ -2455,6 +2485,7 @@ html.queue-open {
   white-space: nowrap;
   font-size: 0.8rem;
   color: #d6d6d6;
+  text-decoration: none;
 }
 
 .queue-state {
@@ -2563,6 +2594,154 @@ html.queue-open {
   white-space: nowrap;
 }
 
+.crate {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0.55rem 0 0.15rem;
+  outline: none;
+  overflow: visible;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.crate[hidden] {
+  display: none;
+}
+
+.crate:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+.crate-tray {
+  position: relative;
+  box-sizing: border-box;
+  height: 10.6rem;
+  padding: 1.85rem 0.7rem 0.4rem;
+  overflow: visible;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.crate-sleeves,
+.crate-hits {
+  position: absolute;
+  inset: 0;
+}
+
+.crate-sleeves {
+  pointer-events: none;
+}
+
+.crate-hits {
+  display: flex;
+  z-index: 80;
+}
+
+.crate-hit {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.crate-sleeve {
+  position: absolute;
+  left: 0;
+  bottom: 0.4rem;
+  transform-origin: 50% 100%;
+  border-radius: 0.28rem;
+  background: #141414;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  overflow: visible;
+  will-change: transform;
+}
+
+.crate-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.crate-art[hidden] {
+  display: none;
+}
+
+.crate-vinyl {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.35rem;
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #1c1c1c 0 12%, #101010 13%);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  z-index: -1;
+}
+
+.crate-badge {
+  position: absolute;
+  top: 0.28rem;
+  left: 0.28rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.18rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.72);
+  color: #ededed;
+  font-size: 0.62rem;
+  line-height: 1.05rem;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.crate-badge[hidden] {
+  display: none;
+}
+
+.crate-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 0.15rem 0 0.35rem;
+}
+
+.crate-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.8rem;
+  color: #d6d6d6;
+  text-decoration: none;
+}
+
+.crate-bpm {
+  flex: none;
+  min-width: 2.6rem;
+  font-size: 0.68rem;
+  color: #8a8a8a;
+  text-align: right;
+}
+
+.crate-loads {
+  display: flex;
+  gap: 0.35rem;
+  flex: none;
+}
+
+.crate-load:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .queue-dialog[open] {
     animation: none;
@@ -2570,6 +2749,11 @@ html.queue-open {
 
   .queue-row {
     transition: none;
+  }
+
+  .crate-sleeve,
+  .crate-vinyl {
+    will-change: auto;
   }
 }
 
@@ -2977,6 +3161,10 @@ button:focus:not(:focus-visible),
 }
 
 .dj-play.is-playing .ic-pause {
+  display: inline;
+}
+
+.dj-play.is-morph .cd-btn-icon path {
   display: inline;
 }
 
