@@ -1867,7 +1867,7 @@ const loadPlaylist = async () => {
 
 // ---- Mini player (the floating pill in the layout, see MiniPlayer in App.ts)
 // Away from home it shows whenever there is music. On home it stays folded
-// into a round play/pause button while the transport row (the decks) is in
+// into a round speaker button while the transport row (the decks) is in
 // view, and unfolds to the track pill once that row is out of view
 // (an IntersectionObserver on it: no scroll listeners). Folded while nothing
 // plays, unfolded (disc + song name) while it does. .mini-sound is always

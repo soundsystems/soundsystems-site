@@ -309,9 +309,10 @@ const TrackLine = AppDef.fragment((h) =>
 
 // Mini player: a small floating pill. It lives in the layout (outside the
 // routed page), so it is never remounted by navigation. src/player.ts keeps it
-// folded into a round play/pause button on home while the decks are in view,
+// folded into a round speaker button on home while the decks are in view,
 // and unfolds it (disc + song name) once they scroll away or on other pages.
-// .mini-sound is always vinyl-brake play/pause. Its state is
+// .mini-sound is always vinyl-brake play/pause; the icon is speaker on/off
+// (waves while playing, mute X while paused), matching .cd-sound. Its state is
 // data-mini="off|fold|full", set from JS.
 const MiniPlayer = AppDef.fragment((h) =>
   h.div
@@ -323,8 +324,26 @@ const MiniPlayer = AppDef.fragment((h) =>
           h.svg
             .attrs({ viewBox: "0 0 24 24", class: "mini-icon", "aria-hidden": "true" })
             .children(
-              h.path.attrs({ class: "mini-play", d: "M8.5 5.5v13l10.5-6.5z", fill: "currentColor" }),
-              h.path.attrs({ class: "mini-pause", d: "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z", fill: "currentColor" })
+              h.path.attrs({
+                d: "M4 9.5v5h3.5L12.5 19V5L7.5 9.5H4z",
+                fill: "currentColor"
+              }),
+              h.path.attrs({
+                class: "mini-off",
+                d: "M16.5 9.5l5 5M21.5 9.5l-5 5",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": "1.7",
+                "stroke-linecap": "round"
+              }),
+              h.path.attrs({
+                class: "mini-on",
+                d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": "1.7",
+                "stroke-linecap": "round"
+              })
             )
         ),
       h.a

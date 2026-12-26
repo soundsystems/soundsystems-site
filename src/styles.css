@@ -4460,7 +4460,7 @@ button.dj-track-btn::before {
 }
 
 /* Mini player: a small floating pill in the layout (MiniPlayer in App.ts, state
-   in src/player.ts). data-mini="off" is hidden, "fold" is the round play/pause
+   in src/player.ts). data-mini="off" is hidden, "fold" is the round speaker
    button, "full" unfolds to the button, a spinning disc and the song name.
    On home it stays folded while the decks are in view. It grows to the left
    from the bottom right corner. */
@@ -4657,15 +4657,26 @@ button.dj-track-btn::before {
   height: 22px;
 }
 
-/* Play/pause fallback until morphicons binds. Both paths share the same
-   22px box so folded/full and playing/paused never shift layout. */
-.mini-sound .mini-pause,
-.mini-sound.is-on .mini-play {
+/* Speaker fallback until morphicons binds. Waves stay hidden while paused;
+   the mute X stays hidden while playing. Both overlays share the 22px box
+   so folded/full and playing/paused never shift layout. */
+.mini-sound .mini-on,
+.mini-sound.is-on .mini-off {
   display: none;
 }
 
-.mini-sound.is-on .mini-pause {
+.mini-sound.is-on .mini-on {
   display: inline;
+}
+
+/* After morphicons binds it keeps the cone and swaps in one overlay path.
+   Hide any leftover fallback states so they cannot paint over the morph.
+   These selectors beat .mini-sound.is-morph .mini-icon path. */
+.mini-sound.is-morph .mini-icon path.mini-off,
+.mini-sound.is-morph .mini-icon path.mini-on,
+.mini-sound.is-morph.is-on .mini-icon path.mini-off,
+.mini-sound.is-morph.is-on .mini-icon path.mini-on {
+  display: none;
 }
 
 .mini-home {

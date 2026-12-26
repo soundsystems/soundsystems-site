@@ -6,7 +6,7 @@ export type MiniMode = "off" | "fold" | "full"
 /**
  * Home keeps the pill folded while the decks (transport row) are in view.
  * Away from that row, or on any other page, it unfolds to the track pill
- * while something plays and stays a round play/pause button while paused.
+ * while something plays and stays a round speaker button while paused.
  */
 export const miniPlayerMode = (input: {
   hasTrack: boolean
