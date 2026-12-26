@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "laptop-play-wordmark-scroll",
+      "date": "2026-12-26",
+      "version": "0.15.78",
+      "kind": "release",
+      "title": "Play wordmark scroll and laptop size",
+      "summary": "While music plays, the home page still scrolls with the large wordmark, and laptop screens keep a smaller play size than wide desktops. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "viewport-play-wordmark",
       "date": "2026-12-26",
       "version": "0.15.77",

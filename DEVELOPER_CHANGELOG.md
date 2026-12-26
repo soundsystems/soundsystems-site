@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.78 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:42:04+00:00" -->
+
+- Play-scale clearance now measures the header, wordmark, tagline and selected works in document coordinates, and recovers rest layout by subtracting the current `--cc-play-pad-top` and `--cc-play-pad-bottom` instead of collapsing those pads every frame. Viewport `getBoundingClientRect` tops made `playScaleClearancePads` and `shiftY` grow with `scrollY`, so the hero kept expanding under the gesture and desktop scrolling fought the zoomed mark. Pads are rounded to 0.01px and rewritten only when they change. The 3.33 tier now starts at 1728px (108rem), so 1440 and 1512 stay at 2.22, still clamped to the padded viewport width. Phone 1.66 below 768px is unchanged.
+
 ## 0.15.77 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T03:10:00+00:00" -->
 
