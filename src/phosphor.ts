@@ -13,18 +13,26 @@ import {
 import {
   advancePadGlow,
   beatPhase,
+  channelMeterLive,
   clipHot,
   dbLevel,
   lightPadGlow,
   METER_COLS,
   METER_ROWS,
+  METER_SETTLE,
+  meterDelta,
+  meterLedAmount,
+  meterLedFillPx,
   meterZone,
   N,
+  newChannelMeter,
   padGlowAbove,
   padTrailAbove,
   peakAbs,
   PHASE_LOCK,
-  phaseDelta
+  phaseDelta,
+  stepChannelMeter,
+  type ChannelMeterState
 } from "./phosphor-levels.ts"
 import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
 
@@ -34,7 +42,6 @@ const SILENT = 0.008
 const DECAY_EPS = 0.02
 const REDUCED_MS = 480
 const DEAD = 0.08
-const HOLD_FALL = 0.55
 const CLIP_HOLD = 0.7
 const ZONE = {
   g: [62, 196, 92],
@@ -68,9 +75,11 @@ let meterWatched: Element | null = null
 let padWatched: Element | null = null
 let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
-const level: Record<Deck, number> = { a: 0, b: 0 }
-const peakHold: Record<Deck, number> = { a: 0, b: 0 }
+const channelMeter: Record<Deck, ChannelMeterState> = { a: newChannelMeter(), b: newChannelMeter() }
 const clipUntil: Record<Deck, number> = { a: 0, b: 0 }
+const meterCtx = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>()
+const METER_CSS_W = 15
+const METER_CSS_H = 36
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
 
 const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
@@ -130,36 +139,59 @@ const drawXy = () => {
   }
 }
 
+const meterContext = (c: HTMLCanvasElement) => {
+  let ctx = meterCtx.get(c)
+  if (!ctx) {
+    ctx = c.getContext("2d") ?? undefined
+    if (ctx) meterCtx.set(c, ctx)
+  }
+  return ctx ?? null
+}
+
 const drawMeter = (c: HTMLCanvasElement, deck: Deck, now: number) => {
-  const ctx = c.getContext("2d")
+  const ctx = meterContext(c)
   if (!ctx) return
-  const dpr = fit(c, 15, 36)
+  const dpr = fit(c, METER_CSS_W, METER_CSS_H)
   const w = c.width
   const h = c.height
   ctx.clearRect(0, 0, w, h)
   const pitchX = w / METER_COLS
   const pitchY = h / METER_ROWS
-  const r = Math.max(1, Math.min(pitchX, pitchY) * 0.28)
-  const litRows = Math.round(level[deck] * METER_ROWS)
-  const holdRow = Math.max(0, Math.min(METER_ROWS - 1, Math.round(peakHold[deck] * (METER_ROWS - 1))))
+  const insetX = Math.max(1, Math.round(dpr * 0.45))
+  const insetY = Math.max(1, Math.round(dpr * 0.35))
+  const rw = Math.max(1, Math.round(pitchX - insetX * 2))
+  const rh = Math.max(1, Math.round(pitchY - insetY * 2))
+  const meter = channelMeter[deck]
   const clipped = now < clipUntil[deck]
+  const feather = Math.max(1, dpr * 0.7)
   for (let row = 0; row < METER_ROWS; row++) {
     const fromBottom = METER_ROWS - 1 - row
-    const on = fromBottom < litRows
+    const amt = clipped && fromBottom === METER_ROWS - 1 ? 1 : meterLedAmount(meter.level, fromBottom)
     const zone = meterZone(fromBottom)
     const rgb = ZONE[clipped && fromBottom === METER_ROWS - 1 ? "r" : zone]
-    const a = on || (clipped && fromBottom === METER_ROWS - 1) ? LIT : IDLE
-    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)})`
+    const y = Math.round(row * pitchY + insetY)
+    const fillH = clipped && fromBottom === METER_ROWS - 1 ? rh : meterLedFillPx(meter.level, fromBottom, rh)
     for (let col = 0; col < METER_COLS; col++) {
-      ctx.beginPath()
-      ctx.arc((col + 0.5) * pitchX, (row + 0.5) * pitchY, r, 0, Math.PI * 2)
-      ctx.fill()
+      const x = Math.round(col * pitchX + insetX)
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${IDLE})`
+      ctx.fillRect(x, y, rw, rh)
+      if (fillH <= 0) continue
+      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${LIT})`
+      ctx.fillRect(x, y + rh - fillH, rw, fillH)
+      if (amt > 0 && amt < 1) {
+        const fade = Math.min(feather, Math.max(0, rh - fillH))
+        if (fade > 0) {
+          ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(IDLE + (LIT - IDLE) * 0.38).toFixed(3)})`
+          ctx.fillRect(x, Math.max(y, y + rh - fillH - fade), rw, fade)
+        }
+      }
     }
   }
-  if (peakHold[deck] > 0.02) {
-    const y = (METER_ROWS - 1 - holdRow + 0.5) * pitchY
+  if (meter.peak > METER_SETTLE) {
+    const thick = Math.max(1, Math.round(dpr))
+    const y = Math.max(0, Math.min(h - thick, Math.round((1 - meter.peak) * h - thick / 2)))
     ctx.fillStyle = "rgba(255,255,255,0.92)"
-    ctx.fillRect(pitchX * 0.15, y - Math.max(1, dpr) / 2, w - pitchX * 0.3, Math.max(1, dpr))
+    ctx.fillRect(Math.round(pitchX * 0.2), y, Math.max(1, w - Math.round(pitchX * 0.4)), thick)
   }
 }
 
@@ -193,8 +225,8 @@ const drawPhase = () => {
 }
 
 const restMeters = () => {
-  level.a = level.b = 0
-  peakHold.a = peakHold.b = 0
+  channelMeter.a.level = channelMeter.a.peak = channelMeter.a.peakHoldUntil = 0
+  channelMeter.b.level = channelMeter.b.peak = channelMeter.b.peakHoldUntil = 0
   clipUntil.a = clipUntil.b = 0
 }
 
@@ -250,7 +282,7 @@ const padNeedsFrames = () => {
 
 const tick = (nowMs: number, snap: boolean) => {
   const engine = getEngine()
-  const dt = last ? Math.min(0.08, (nowMs - last) / 1000) : 1 / 60
+  const dt = meterDelta(nowMs, last)
   last = nowMs
   const now = nowMs / 1000
 
@@ -269,13 +301,9 @@ const tick = (nowMs: number, snap: boolean) => {
   for (const d of ["a", "b"] as const) {
     const peak = muted ? 0 : readPeak(engine?.channelAnalyser(d), d)
     const next = dbLevel(peak)
-    if (snap) level[d] = next
-    else if (next >= level[d]) level[d] = next
-    else level[d] = Math.max(next, level[d] - dt * 2.4)
-    if (next >= peakHold[d]) peakHold[d] = next
-    else peakHold[d] = Math.max(next, peakHold[d] - dt * HOLD_FALL)
+    channelMeter[d] = stepChannelMeter(channelMeter[d], next, dt, now, snap)
     if (clipHot(peak) || peak >= 1) clipUntil[d] = now + CLIP_HOLD
-    if (peak > SILENT || level[d] > DECAY_EPS || peakHold[d] > DECAY_EPS || now < clipUntil[d]) live = true
+    if (channelMeterLive(channelMeter[d], peak, now, clipUntil[d], SILENT)) live = true
   }
 
   advancePadGlow(padGlow, dt, {
@@ -314,6 +342,9 @@ const loop = (now: number) => {
   }
   const keep = tick(now, still)
   if (!keep) {
+    restMeters()
+    const t = now / 1000
+    for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", t)
     if (still && !latched) paintIdle()
     return
   }
