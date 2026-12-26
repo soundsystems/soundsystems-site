@@ -1,7 +1,9 @@
 // Mobile MP3 decode worker. MPEGDecoder runs here so the UI thread never holds
 // a full-track Float32 AudioBuffer. No SharedArrayBuffer, no COOP/COEP.
 
+import { MPEGDecoder } from "mpg123-decoder"
 import { decodeMp3Streamed } from "./mp3-stream-decode.ts"
+import { buildPackedOverview } from "./wave-overview.ts"
 
 type DecodeReq = {
   id: number
@@ -9,17 +11,40 @@ type DecodeReq = {
   mono: boolean
   chunkSize: number
 }
+type WarmReq = { id: number; warm: true }
 
 const reply = (msg: unknown, transfer: Transferable[] = []) => {
   ;(self as unknown as Worker).postMessage(msg, transfer)
 }
 
-self.onmessage = (ev: MessageEvent<DecodeReq>) => {
-  const { id, bytes, mono, chunkSize } = ev.data
+const warmDecoder = async () => {
+  const dec = new MPEGDecoder()
+  try {
+    await dec.ready
+  } finally {
+    try {
+      dec.free()
+    } catch {}
+  }
+}
+
+self.onmessage = (ev: MessageEvent<DecodeReq | WarmReq>) => {
+  const data = ev.data
+  if ("warm" in data && data.warm) {
+    void warmDecoder()
+      .then(() => reply({ id: data.id, ok: true, warm: true }))
+      .catch((err: unknown) => {
+        reply({ id: data.id, ok: false, error: err instanceof Error ? err.message : "warm" })
+      })
+    return
+  }
+  const { id, bytes, mono, chunkSize } = data as DecodeReq
   void decodeMp3Streamed(bytes, { mono, chunkSize })
     .then((out) => {
       const transfer: Transferable[] = [out.l.buffer]
       if (out.r) transfer.push(out.r.buffer)
+      const overview = mono ? null : buildPackedOverview(out.l, out.sampleRate, out.r)
+      if (overview) transfer.push(overview.mix.buffer)
       reply(
         {
           id,
@@ -28,7 +53,17 @@ self.onmessage = (ev: MessageEvent<DecodeReq>) => {
           r: out.r ? out.r.buffer : null,
           sampleRate: out.sampleRate,
           channels: out.channels,
-          samples: out.l.length
+          samples: out.l.length,
+          overview: overview
+            ? {
+                hop: overview.hop,
+                sr: overview.sr,
+                n: overview.n,
+                scale: overview.scale,
+                mix: overview.mix.buffer,
+                duration: overview.duration
+              }
+            : null
         },
         transfer
       )
