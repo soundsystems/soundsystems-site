@@ -1574,7 +1574,7 @@ html {
   gap: 0.6rem;
   min-width: 0;
   /* The BPM readout and deck B's title moved up under deck A's title, so
-     they no longer size this column: keep deck B's disc at its 10.5rem. */
+     they no longer size this column. Phones keep the compact 10.5rem disc. */
   width: min(100%, 10.5rem);
 }
 
@@ -3587,11 +3587,17 @@ button:focus:not(:focus-visible),
   }
 
   /* Deck B above the mixer: controls first, then the platter, so the two
-     decks mirror around the stacked waveforms. */
+     decks mirror around the stacked waveforms. Match deck A's platter so
+     the mirrored pair stays balanced in the desktop column. */
   .dj-disc-col {
     grid-row: 5;
     flex-direction: column-reverse;
     margin-top: 0.75rem;
+    width: min(88vw, 30rem);
+  }
+
+  .dj-disc {
+    width: min(100%, 30rem);
   }
 
   .dj-deck-ctl {
