@@ -6,6 +6,7 @@
 
 import type { Deck } from "./cd-drag.ts"
 import { getEngine } from "./sound.ts"
+import { heardCamelot, KEY_SHIFT_MAX, KEY_SHIFT_MIN } from "./key-shift.ts"
 import {
   deckGainDb,
   allTracks,
@@ -16,7 +17,10 @@ import {
   deckCruise,
   deckInfo,
   getKeyLock,
+  getKeyShift,
   getPitch,
+  heardKey,
+  setKeyShift,
   getBrake,
   setBrake,
   gridOffset,
@@ -119,14 +123,6 @@ const waitPlaylist = async () => {
   for (let i = 0; i < 100 && !playlistReady(); i++) await new Promise((r) => setTimeout(r, 100))
 }
 
-// Camelot code after a pitch change with key lock off: speed moves the key.
-// One semitone up is 7 steps round the wheel.
-const shiftKey = (key: string | null, pct: number) => {
-  const m = key?.match(/^(\d+)([AB])$/)
-  if (!m) return null
-  const semis = Math.round(12 * Math.log2(1 + pct / 100))
-  return ((((Number(m[1]) - 1 + 7 * semis) % 12) + 12) % 12) + 1 + m[2]!
-}
 const round = (v: number, n = 2) => Math.round(v * 10 ** n) / 10 ** n
 
 type Section = NonNullable<NonNullable<ReturnType<typeof currentTrack>>["sections"]>[number]
@@ -163,7 +159,8 @@ const deckView = (d: Deck, mix: Mix) => {
     title: t?.title ?? null,
     key,
     keyLock: getKeyLock(d),
-    keyNow: getKeyLock(d) ? key : shiftKey(key, (deckCruise(d) - 1) * 100),
+    keyShift: getKeyShift(d),
+    keyNow: heardKey(d) ?? heardCamelot(key, getKeyShift(d), getKeyLock(d), deckCruise(d)),
     bpm: bpm === null ? null : round(bpm, 3),
     gridOffset: t?.grid ? t.grid.offset : null,
     tempo: bpm ? round(bpm * deckCruise(d)) : null,
@@ -216,7 +213,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems, sections: the current bar, the section it is in and the next section with bars until it), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key shift in semitones, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems, sections: the current bar, the section it is in and the next section with bars until it), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state
@@ -279,6 +276,19 @@ const tools: Tool[] = [
       setKeyLock(d, a.on)
       const s = (await state())[d]
       return { keyLock: s.keyLock, keyNow: s.keyNow }
+    }
+  },
+  {
+    name: "set_key_shift",
+    description: "Shift a deck's key by whole semitones from -11 to +11 without changing tempo. 0 is the track's own key. A new track on that deck resets the shift. Returns the shift and the Camelot key heard now.",
+    inputSchema: { type: "object", properties: { deck: DECK, semitones: { type: "integer", minimum: KEY_SHIFT_MIN, maximum: KEY_SHIFT_MAX } }, required: ["deck", "semitones"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const n = num(a, "semitones", KEY_SHIFT_MIN, KEY_SHIFT_MAX)!
+      await dj()
+      setKeyShift(d, n)
+      const s = (await state())[d]
+      return { keyShift: s.keyShift, keyNow: s.keyNow }
     }
   },
   {

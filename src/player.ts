@@ -17,6 +17,7 @@ import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
+import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { loadRoll, readText, setTitle } from "./roll.ts"
 import { fitStem, stemLag, takeProbe, type StemProbe } from "./stem-align.ts"
@@ -176,6 +177,25 @@ export const setKeyLock = (d: Deck, on: boolean) => {
   } catch {}
   pushKeyLock()
   syncUi()
+}
+
+// Key shift per deck, integer semitones. Resets when a new track loads
+// (Serato). Instant doubles copy the source deck. Not persisted.
+const keyShift: Record<Deck, number> = { a: KEY_SHIFT_DEFAULT, b: KEY_SHIFT_DEFAULT }
+const pushKeyShift = () => {
+  const eng = getEngine()
+  for (const d of ["a", "b"] as const) eng?.setKeyShift(d, keyShift[d])
+}
+export const getKeyShift = (d: Deck) => keyShift[d]
+export const setKeyShift = (d: Deck, n: number) => {
+  keyShift[d] = clampKeyShift(n)
+  pushKeyShift()
+  syncUi()
+}
+const resetKeyShift = (d: Deck) => {
+  if (keyShift[d] === KEY_SHIFT_DEFAULT) return
+  keyShift[d] = KEY_SHIFT_DEFAULT
+  getEngine()?.setKeyShift(d, KEY_SHIFT_DEFAULT)
 }
 
 export type StemKind = "v" | "d"
@@ -488,6 +508,9 @@ export const currentBpm = (d: Deck = active): number | null => {
 /** First downbeat of a deck's track in seconds (0 when it has no grid). */
 export const gridOffset = (d: Deck = active) => decks[d].track?.grid?.offset ?? 0
 export const currentKey = (d: Deck = active): string | null => decks[d].track?.key ?? null
+/** Camelot key heard now: track key, key shift, then vinyl pitch if unlocked. */
+export const heardKey = (d: Deck = active): string | null =>
+  heardCamelot(currentKey(d), keyShift[d], keyLock[d], deckCruise(d))
 export const bpmIsManual = (d: Deck = active) => typeof decks[d].track?.bpm === "number"
 /** The deck's track is decoded and in the engine. */
 export const trackReady = (d: Deck = active) =>
@@ -594,6 +617,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     cueHolds[d] = 0
     cueLatch[d] = false
     pushKeyLock()
+    pushKeyShift()
     // Loaded before the stems check: a stem tapped while the track was still
     // decoding (or before the first play) loads now instead of never.
     st.loadedId = t.id
@@ -653,6 +677,7 @@ const assign = (d: Deck, t: Track, back: "front" | "end" | "swap") => {
     cuePoint[d] = 0
     cueHolds[d] = 0
     cueLatch[d] = false
+    resetKeyShift(d)
   }
   if (old && old.id !== t.id && old.id !== decks[other(d)].track?.id && !upNext.some((x) => x.id === old.id)) {
     const at = back === "front" ? 0 : back === "end" ? upNext.length : Math.max(0, idx)
@@ -817,6 +842,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   decks[to].seq++
   decks[to].loading = false
   pitch[to] = pitch[from]
+  keyShift[to] = keyShift[from]
   decks[to].len = src.len
   decks[to].sr = src.sr
   decks[to].probe = src.probe
@@ -826,6 +852,7 @@ export const doubleDeck = (from: Deck, to: Deck = other(from)) => {
   cueLatch[to] = false
   waveApi?.copyDeckWave(from, to)
   pushKeyLock()
+  pushKeyShift()
   // The engine copies the stems it has; ones still loading load again here.
   stem[to] = { ...stem[from], loading: false, lvl: stem[from].lvl && { ...stem[from].lvl } }
   if (!stem[to].ready && stemsWanted(stem[to])) void loadStems(to)
@@ -849,6 +876,8 @@ export const syncDeck = (from: Deck, to: Deck = other(from), limit = 0.33) => {
     matchPlatter(from, to)
     cuePoint[to] = cuePoint[from]
     pitch[to] = Math.max(-limit, Math.min(limit, pitch[from]))
+    keyShift[to] = keyShift[from]
+    pushKeyShift()
     dst.mode = src.mode === "idle" ? "paused" : src.mode
     applyTransport()
     syncUi()
@@ -2008,6 +2037,8 @@ export const installPlayer = () => {
   onSoundChange(() => {
     slipSent.a = slipSent.b = ""
     updateSlip()
+    pushKeyLock()
+    pushKeyShift()
     syncUi()
   })
   onPlatterWork(updateSlip)

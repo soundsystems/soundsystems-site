@@ -600,6 +600,39 @@ const filterKnob = (h: H, deck: "a" | "b") =>
 const brakeKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
 
+// Notched key shift: one detent per semitone, -11..+11, centre at 0.
+const KEY_SHIFT_TICKS = [-11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const
+const keyTickAngle = (semitones: number) => -135 + (270 * (semitones + 11)) / 22
+const KeyDial = (h: H, deck: "a" | "b") =>
+  h.div.attrs({ class: "dj-knob-wrap dj-key-shift" }).children(
+    h.div
+      .attrs({
+        class: "dj-knob dj-key-dial",
+        "data-deck": deck,
+        role: "slider",
+        tabindex: "0",
+        "aria-label": `Deck ${deck.toUpperCase()} key shift`,
+        "aria-valuemin": "-11",
+        "aria-valuemax": "11",
+        "aria-valuenow": "0",
+        "aria-valuetext": "0 semitones",
+        "aria-orientation": "vertical",
+        title: `key ${deck}`
+      })
+      .children(
+        ...KEY_SHIFT_TICKS.map((n) =>
+          h.span.attrs({
+            class: n === 0 ? "dj-key-tick is-zero" : "dj-key-tick",
+            "data-shift": String(n),
+            style: `--tick:${keyTickAngle(n)}deg`,
+            "aria-hidden": "true"
+          })
+        ),
+        h.span.class("dj-knob-dot").attr("aria-hidden", "true")
+      ),
+    h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children("0")
+  )
+
 // Stem toggles (a mic and a snare): tap mutes, hold or double tap solos.
 // Always rendered (hidden until the deck's track has stems), so nothing moves.
 const STEM_ICONS = {
@@ -648,6 +681,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
     deck === "a"
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
+    h.div.class("mixer-key").children(KeyDial(h, deck)),
     StemButtons(h, deck),
     // Key lock sits under the pitch fader side (outer edge), slip inside.
     deck === "a"

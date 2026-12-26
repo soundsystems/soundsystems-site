@@ -52,7 +52,8 @@ class Deck extends AudioWorkletProcessor {
         go: 0,
         // key lock: wanted (kl), blend into the stretched signal (kw), two
         // overlapping grains (read head gp, age ga; gn = the newer one), active (gon)
-        kl: false, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
+        // key shift: integer semitones (ks), -11..+11, 0 = off
+        kl: false, ks: 0, kw: 0, gp: new Float64Array(2), ga: new Float64Array(2), gn: 0, gon: false, ka: 0,
         // slice pads: queued slice (sq, -1 none), seconds per beat (sb), domain beats (sd),
         // last slice cell seen (sc), playing a slice (sa) with the timeline head (sh)
         // running on to the domain end (se)
@@ -87,6 +88,9 @@ class Deck extends AudioWorkletProcessor {
         one.waveformResume = null
         one.censor = false
         one.censorLeft = 0
+        one.ks = 0
+        one.gon = false
+        one.ka = 0
         this.noStems(one)
       } else if (d.unload) {
         if (!one) return
@@ -100,6 +104,9 @@ class Deck extends AudioWorkletProcessor {
         one.pr = false
         one.censor = false
         one.censorLeft = 0
+        one.ks = 0
+        one.gon = false
+        one.ka = 0
       } else if (d.stems) {
         if (!one || !one.buf) return
         // same length as the track (a decoder can pad or trim a few samples)
@@ -119,6 +126,15 @@ class Deck extends AudioWorkletProcessor {
         one.st = true
       } else if (d.keyLock !== undefined) {
         if (one) one.kl = !!d.keyLock
+      } else if (d.keyShift !== undefined) {
+        if (one) {
+          const next = Math.max(-11, Math.min(11, d.keyShift | 0))
+          if (next !== one.ks) {
+            one.ks = next
+            one.gon = false
+            one.ka = 0
+          }
+        }
       } else if (d.roll) {
         if (!one) return
         one.pr = !!d.roll.on
@@ -263,6 +279,9 @@ class Deck extends AudioWorkletProcessor {
           t.sa = false
           t.censor = false
           t.censorLeft = 0
+          t.ks = f.ks
+          t.gon = false
+          t.ka = 0
         }
       }
     }
@@ -391,6 +410,12 @@ class Deck extends AudioWorkletProcessor {
   klNext(v, p, r, step) {
     const N = 2 * Math.round(v.sr * 0.06)
     const H = N / 2
+    // Grain read ratio: key lock holds the track pitch (then key shift);
+    // vinyl follows the platter, then key shift. Tempo stays on the playhead.
+    const OCT = 6 + 6
+    const kr = v.ks ? Math.pow(2, v.ks / OCT) : 1
+    const pr = v.kl ? kr : r * kr
+    const gstep = pr * step
     if (!v.gon) {
       v.gon = true
       v.gp[0] = p
@@ -402,11 +427,11 @@ class Deck extends AudioWorkletProcessor {
     if (v.ga[g] >= H) {
       const o = 1 - g
       const lead = v.ga[g] - H
-      const cand = this.wrapRoll(v, p + (r - 1) * H)
-      // Near 1x (the fader back at 0, or crossing it) grains start right on
-      // the playhead, no search: two hops later the stretch is sample for
-      // sample the plain signal, so handing back to it has nothing to cancel.
-      if (Math.abs(r - 1) < 0.002) {
+      const cand = this.wrapRoll(v, p + (r - pr) * H)
+      // Near 1x with no key shift (the fader back at 0, or crossing it) grains
+      // start right on the playhead, no search: two hops later the stretch is
+      // sample for sample the plain signal, so handing back has nothing to cancel.
+      if (Math.abs(r - 1) < 0.002 && Math.abs(pr - 1) < 0.002) {
         v.gp[o] = cand
         v.ka++
       } else {
@@ -421,7 +446,7 @@ class Deck extends AudioWorkletProcessor {
       const a = v.ga[k]
       if (a >= N) continue
       out += (0.5 - 0.5 * Math.cos((6.283185307179586 * a) / N)) * this.cubic(v, this.wrapRoll(v, v.gp[k]))
-      const nextGp = v.gp[k] + step
+      const nextGp = v.gp[k] + gstep
       v.gp[k] = this.wrapRoll(v, nextGp)
       if (v.rolling && Math.abs(v.gp[k] - nextGp) > 1) v.tn = Math.max(v.tn, Math.max(16, Math.round(sampleRate * 0.003)))
       v.ga[k] = a + step
@@ -612,8 +637,11 @@ class Deck extends AudioWorkletProcessor {
       // lock so a pitched deck does not jump to needle pitch; scratches,
       // brakes and slices still use the plain needle (blended, no clicks).
       // Back at 1x it lets go only once its grains sit on the playhead.
-      const klOk = v.kl && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
-      const kwant = klOk && (Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
+      // A key shift always stretches: tempo stays on the grid, pitch moves
+      // by the dial even when key lock is off.
+      const shifted = (v.ks | 0) !== 0
+      const klOk = (v.kl || shifted) && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
+      const kwant = klOk && (shifted || Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
       let s = 0
@@ -921,6 +949,8 @@ export type Engine = {
   }): void
   /** Key lock (master tempo) per deck: tempo changes keep the track's pitch. */
   setKeyLock(deck: DeckId, on: boolean): void
+  /** Per-deck key shift in semitones, -11..+11. Tempo stays on the beat grid. */
+  setKeyShift(deck: DeckId, semitones: number): void
   /** Roll pad: hold a loop of `seconds` (track time) that starts on the beat
    * grid; the deck rejoins the running timeline (slip) on release. Call again
    * while held to change the size. */
@@ -1529,6 +1559,10 @@ export const createEngine = async (
     },
     setKeyLock(deck, on) {
       track.port.postMessage({ keyLock: on, voice: deck === "b" ? 1 : 0 })
+    },
+    setKeyShift(deck, semitones) {
+      const n = Math.max(-11, Math.min(11, Math.round(semitones) || 0))
+      track.port.postMessage({ keyShift: n, voice: deck === "b" ? 1 : 0 })
     },
     roll(deck, on, seconds) {
       if (!loaded[deck]) return

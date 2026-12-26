@@ -2975,6 +2975,53 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
+.mixer-key {
+  display: flex;
+  justify-content: center;
+}
+
+.dj-key-shift {
+  width: 44px;
+}
+
+.dj-key-dial .dj-key-tick {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 3px;
+  margin: -21px 0 0 -0.5px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.22);
+  transform-origin: 50% 21px;
+  transform: rotate(var(--tick, 0deg));
+  pointer-events: none;
+}
+
+.dj-key-dial .dj-key-tick.is-zero {
+  height: 5px;
+  margin-top: -22px;
+  background: rgb(255 255 255 / 0.4);
+}
+
+.dj-key-dial .dj-key-tick.is-on {
+  background: rgb(255 255 255 / 0.78);
+}
+
+.dj-key-dial.is-on::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.42), 0 2px 5px rgb(0 0 0 / 0.6);
+}
+
+.dj-key-shift .dj-knob-val {
+  color: #9a9a9a;
+}
+
+.dj-key-dial.is-on + .dj-knob-val,
+.dj-key-shift:has(.dj-key-dial.is-on) .dj-knob-val {
+  color: #ededed;
+}
+
 /* Up-fader: same hardware as the pitch fader, but up is louder, so the low
    end of the range is at the bottom. */
 .dj-vol {
@@ -3931,12 +3978,14 @@ button:focus:not(:focus-visible),
 
   /* Keep brake/filter and key/slip under the faders now that 33/66 sits outside. */
   .mixer-chan[data-deck="a"] .mixer-knobs,
-  .mixer-chan[data-deck="a"] .mixer-pills {
+  .mixer-chan[data-deck="a"] .mixer-pills,
+  .mixer-chan[data-deck="a"] .mixer-key {
     padding-left: calc(44px + 0.25rem);
   }
 
   .mixer-chan[data-deck="b"] .mixer-knobs,
-  .mixer-chan[data-deck="b"] .mixer-pills {
+  .mixer-chan[data-deck="b"] .mixer-pills,
+  .mixer-chan[data-deck="b"] .mixer-key {
     padding-right: calc(44px + 0.25rem);
   }
 }
@@ -4745,6 +4794,10 @@ html.has-mini footer {
 .dj-tempo-row .dj-key {
   text-align: right;
   color: #8a8a8a;
+}
+
+.dj-tempo-row .dj-key.is-shifted {
+  color: #ededed;
 }
 
 .dj-scope {

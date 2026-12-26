@@ -20,6 +20,9 @@ import {
   brakeSeconds,
   currentBpm,
   currentKey,
+  getKeyShift,
+  heardKey,
+  setKeyShift,
   deckCruise,
   gridOffset,
   currentTrack,
@@ -47,6 +50,14 @@ import {
   type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import {
+  formatKeyShift,
+  heardCamelot,
+  KEY_SHIFT_DEFAULT,
+  KEY_SHIFT_MAX,
+  KEY_SHIFT_MIN,
+  keyShiftAngle
+} from "./key-shift.ts"
 import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
 import { mapXyToFx, xyPadLiveWet } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
@@ -475,6 +486,29 @@ const knobSet = (el: HTMLElement, v: number) => {
   sync()
 }
 
+const keyDialDeck = (el: HTMLElement): Deck => (el.dataset.deck === "b" ? "b" : "a")
+const setKeyShiftDial = (d: Deck, n: number) => {
+  setKeyShift(d, n)
+  sync()
+}
+const setKeyDialEl = (el: HTMLElement) => {
+  const d = keyDialDeck(el)
+  const v = getKeyShift(d)
+  el.style.setProperty("--knob", `${keyShiftAngle(v)}deg`)
+  el.setAttribute("aria-valuemin", String(KEY_SHIFT_MIN))
+  el.setAttribute("aria-valuemax", String(KEY_SHIFT_MAX))
+  el.setAttribute("aria-valuenow", String(v))
+  const heard = heardCamelot(currentKey(d), v, getKeyLock(d), deckCruise(d))
+  const shift = formatKeyShift(v)
+  el.setAttribute("aria-valuetext", heard ? `${shift} semitones, ${heard}` : `${shift} semitones`)
+  el.classList.toggle("is-on", v !== 0)
+  const val = el.parentElement?.querySelector(".dj-knob-val")
+  if (val && val.textContent !== shift) val.textContent = shift
+  el.querySelectorAll<HTMLElement>(".dj-key-tick").forEach((tick) => {
+    tick.classList.toggle("is-on", Number(tick.dataset.shift) === v)
+  })
+}
+
 const setKnobEl = (el: HTMLElement, k: Knob) => {
   const v = k.get()
   const frac = (v - k.min) / (k.max - k.min)
@@ -604,8 +638,9 @@ const sync = (force = false) => {
       }
       const keyEl = document.querySelector<HTMLElement>(`.dj-key[data-deck="${d}"]`)
       if (keyEl) {
-        const text = currentKey(d) ?? "--"
+        const text = heardKey(d) ?? "--"
         if (readText(keyEl) !== text) setText(keyEl, text)
+        keyEl.classList.toggle("is-shifted", getKeyShift(d) !== 0)
       }
     }
     const tempo = document.querySelector<HTMLElement>(".dj-tempo")
@@ -686,6 +721,10 @@ const sync = (force = false) => {
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
     root.querySelectorAll<HTMLElement>(".dj-knob").forEach((el) => {
+      if (el.classList.contains("dj-key-dial")) {
+        setKeyDialEl(el)
+        return
+      }
       const k = knobOf(el)?.k
       if (k) setKnobEl(el, k)
     })
@@ -1110,10 +1149,10 @@ const canTakeScroll = (el: HTMLElement, deltaY: number) => {
 // so the page does not scroll from them, and cancelling the touch would
 // swallow the gesture.
 const touchOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .mixer-grab, .dj-pad, .dj-pads, .dj-waves, .dj-wave-scrub")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .dj-key-dial, .mixer-grab, .dj-pad, .dj-pads, .dj-waves, .dj-wave-scrub")
 
 const wheelOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .dj-key-dial")
 
 const onLockTouchStart = (e: TouchEvent) => {
   touchOriginX = e.touches[0]?.clientX ?? 0
@@ -1168,7 +1207,7 @@ const onLockKey = (e: KeyboardEvent) => {
     return
   }
   // Knobs handle their own arrows.
-  if (t instanceof Element && t.closest(".dj-knob, .dj-slice-dial")) return
+  if (t instanceof Element && t.closest(".dj-knob, .dj-slice-dial, .dj-key-dial")) return
   if (t instanceof Element && t.closest(".dj-wave-scrub[aria-disabled='false']") &&
       (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End")) return
   const scroller = t instanceof Element ? t.closest<HTMLElement>(".mixer") : null
@@ -1348,6 +1387,18 @@ export const installDj = () => {
       sync(true)
       return
     }
+    if (el?.classList.contains("dj-key-dial")) {
+      const d = keyDialDeck(el)
+      const key = e.key
+      const dir = key === "ArrowUp" || key === "ArrowRight" || key === "PageUp" ? 1 : key === "ArrowDown" || key === "ArrowLeft" || key === "PageDown" ? -1 : 0
+      if (key === "Home") setKeyShiftDial(d, KEY_SHIFT_MIN)
+      else if (key === "End") setKeyShiftDial(d, KEY_SHIFT_MAX)
+      else if (key === "0") setKeyShiftDial(d, KEY_SHIFT_DEFAULT)
+      else if (dir) setKeyShiftDial(d, getKeyShift(d) + dir)
+      else return
+      e.preventDefault()
+      return
+    }
     if (el?.classList.contains("dj-slice-dial")) {
       if (padMode !== "slice") return
       const key = e.key
@@ -1446,11 +1497,68 @@ export const installDj = () => {
     { passive: false }
   )
 
+  // Key shift dial: notched vertical drag, wheel, keys; 0 / double-tap resets.
+  let keyDrag: { el: HTMLElement; id: number; y: number; start: number; moved: boolean } | null = null
+  document.addEventListener("pointerdown", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-key-dial")
+    if (!el || (e.pointerType === "mouse" && e.button !== 0)) return
+    e.preventDefault()
+    el.focus({ preventScroll: true })
+    try {
+      el.setPointerCapture(e.pointerId)
+    } catch {}
+    keyDrag = { el, id: e.pointerId, y: e.clientY, start: getKeyShift(keyDialDeck(el)), moved: false }
+  })
+  document.addEventListener("pointermove", (e) => {
+    if (!keyDrag || e.pointerId !== keyDrag.id) return
+    const dy = keyDrag.y - e.clientY
+    if (Math.abs(dy) > 3) keyDrag.moved = true
+    const steps = Math.trunc(dy / 11)
+    setKeyShiftDial(keyDialDeck(keyDrag.el), keyDrag.start + steps)
+  })
+  const endKeyDrag = (e: PointerEvent) => {
+    if (keyDrag && e.pointerId === keyDrag.id) keyDrag = null
+  }
+  document.addEventListener("pointerup", endKeyDrag)
+  document.addEventListener("pointercancel", endKeyDrag)
+  document.addEventListener("dblclick", (e) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-key-dial")
+    if (el) setKeyShiftDial(keyDialDeck(el), KEY_SHIFT_DEFAULT)
+  })
+  let keyTap = { t: 0, el: null as Element | null, x: 0, y: 0 }
+  document.addEventListener("pointerup", (e) => {
+    const el = (e.target as Element | null)?.closest?.(".dj-key-dial")
+    if (!(el instanceof HTMLElement)) return
+    const now = performance.now()
+    if (keyTap.el === el && now - keyTap.t < 320 && Math.hypot(e.clientX - keyTap.x, e.clientY - keyTap.y) < 24) {
+      setKeyShiftDial(keyDialDeck(el), KEY_SHIFT_DEFAULT)
+      keyTap = { t: 0, el: null, x: 0, y: 0 }
+    } else {
+      keyTap = { t: now, el, x: e.clientX, y: e.clientY }
+    }
+  })
+  let keyWheelAcc = 0
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-key-dial")
+      if (!el) return
+      e.preventDefault()
+      keyWheelAcc += e.deltaY
+      while (Math.abs(keyWheelAcc) >= 25) {
+        const d = keyDialDeck(el)
+        setKeyShiftDial(d, getKeyShift(d) + (keyWheelAcc > 0 ? -1 : 1))
+        keyWheelAcc -= Math.sign(keyWheelAcc) * 25
+      }
+    },
+    { passive: false }
+  )
+
   // Knobs: drag up/down, or the wheel; double-click resets.
   let drag: { el: HTMLElement; id: number; y: number; start: number } | null = null
   document.addEventListener("pointerdown", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
-    if (el?.classList.contains("dj-slice-dial")) return
+    if (el?.classList.contains("dj-slice-dial") || el?.classList.contains("dj-key-dial")) return
     const k = knobOf(el ?? null)?.k
     if (!el || !k) return
     e.preventDefault()
@@ -1472,7 +1580,7 @@ export const installDj = () => {
   document.addEventListener("pointercancel", endDrag)
   document.addEventListener("dblclick", (e) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
-    if (el?.classList.contains("dj-slice-dial")) return
+    if (el?.classList.contains("dj-slice-dial") || el?.classList.contains("dj-key-dial")) return
     const k = knobOf(el ?? null)?.k
     if (el && k) knobSet(el, k.def)
   })
@@ -1481,6 +1589,7 @@ export const installDj = () => {
     "wheel",
     (e) => {
       const el = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-knob")
+      if (el?.classList.contains("dj-key-dial")) return
       const k = knobOf(el ?? null)?.k
       if (!el || !k) return
       e.preventDefault()
