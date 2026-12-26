@@ -4265,7 +4265,7 @@ button:focus:not(:focus-visible),
   color: #9a9a9a;
   cursor: pointer;
   isolation: isolate;
-  touch-action: manipulation;
+  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;

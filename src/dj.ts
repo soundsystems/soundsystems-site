@@ -52,6 +52,7 @@ import {
   type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
+import { STEM_DOUBLE_MS, STEM_HOLD_MS, stemHoldStillActive, stemMovedTooFar, stemReleaseAction } from "./stem-press.ts"
 import {
   formatKeyShift,
   heardCamelot,
@@ -691,9 +692,15 @@ const syncStems = () => {
   })
 }
 // Tap mutes; a hold (or a second tap right after) solos.
-const STEM_HOLD_MS = 420
-const STEM_DOUBLE_MS = 300
-let stemPress: { id: number; btn: HTMLButtonElement; timer: number; held: boolean } | null = null
+let stemPress: {
+  id: number
+  btn: HTMLButtonElement
+  timer: number
+  held: boolean
+  x: number
+  y: number
+  t: number
+} | null = null
 let stemLast: { btn: HTMLButtonElement; at: number } | null = null
 const stemOf = (b: HTMLElement) => ({ d: (b.dataset.deck === "b" ? "b" : "a") as Deck, k: (b.dataset.stem === "d" ? "d" : "v") as StemKind })
 const installStems = () => {
@@ -701,29 +708,46 @@ const installStems = () => {
     const btn = (e.target as Element | null)?.closest?.<HTMLButtonElement>(".dj-stem")
     if (!btn || btn.hasAttribute("data-off") || e.button > 0) return
     if (stemPress) window.clearTimeout(stemPress.timer)
-    const press = { id: e.pointerId, btn, held: false, timer: 0 }
+    try {
+      btn.setPointerCapture(e.pointerId)
+    } catch {}
+    const press = { id: e.pointerId, btn, held: false, timer: 0, x: e.clientX, y: e.clientY, t: performance.now() }
     press.timer = window.setTimeout(() => {
+      if (!stemHoldStillActive(stemPress, press)) return
       press.held = true
       const { d, k } = stemOf(btn)
       stemSolo(d, k)
     }, STEM_HOLD_MS)
     stemPress = press
   })
+  document.addEventListener("pointermove", (e) => {
+    const p = stemPress
+    if (!p || p.id !== e.pointerId || p.held) return
+    if (!stemMovedTooFar(e.clientX - p.x, e.clientY - p.y)) return
+    window.clearTimeout(p.timer)
+    stemPress = null
+  })
   const end = (e: PointerEvent, cancel: boolean) => {
     const p = stemPress
     if (!p || p.id !== e.pointerId) return
     stemPress = null
     window.clearTimeout(p.timer)
-    if (p.held || cancel) return
     const { d, k } = stemOf(p.btn)
     const now = performance.now()
-    if (stemLast && stemLast.btn === p.btn && now - stemLast.at < STEM_DOUBLE_MS) {
+    const action = stemReleaseAction({
+      held: p.held,
+      cancel,
+      elapsed: now - p.t,
+      doubleTap: !!(stemLast && stemLast.btn === p.btn && now - stemLast.at < STEM_DOUBLE_MS)
+    })
+    if (action === "none") return
+    if (action === "solo") {
       stemLast = null
       stemSolo(d, k)
-    } else {
-      stemLast = { btn: p.btn, at: now }
-      stemTap(d, k)
+      return
     }
+    stemLast = { btn: p.btn, at: now }
+    stemTap(d, k)
   }
   document.addEventListener("pointerup", (e) => end(e, false))
   document.addEventListener("pointercancel", (e) => end(e, true))
@@ -1295,7 +1319,7 @@ const canTakeScroll = (el: HTMLElement, deltaY: number) => {
 // so the page does not scroll from them, and cancelling the touch would
 // swallow the gesture.
 const touchOwned = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .dj-key-dial, .mixer-grab, .dj-pad, .dj-pads, .dj-waves, .dj-wave-scrub")
+  target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .dj-key-dial, .mixer-grab, .dj-pad, .dj-pads, .dj-waves, .dj-wave-scrub, .dj-stem")
 
 const wheelOwned = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("input, textarea, select, .dj-knob, .dj-slice-dial, .dj-key-dial")

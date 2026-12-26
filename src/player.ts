@@ -205,12 +205,31 @@ export type StemMode = "on" | "mute" | "solo"
 // lvl: levels set by an agent (set_stems), 0..1 each for vocals, drums and
 // "other"; null means the tap/solo modes decide.
 export type StemLevels = { v: number; d: number; o: number }
-type StemState = { id: string | null; v: StemMode; d: StemMode; ready: boolean; loading: boolean; lvl: StemLevels | null }
-const freshStem = (id: string | null = null): StemState => ({ id, v: "on", d: "on", ready: false, loading: false, lvl: null })
+type StemState = {
+  id: string | null
+  v: StemMode
+  d: StemMode
+  ready: boolean
+  loading: boolean
+  lvl: StemLevels | null
+  abort: AbortController | null
+}
+const freshStem = (id: string | null = null): StemState => ({
+  id,
+  v: "on",
+  d: "on",
+  ready: false,
+  loading: false,
+  lvl: null,
+  abort: null
+})
 const stem: Record<Deck, StemState> = { a: freshStem(), b: freshStem() }
 const stemFor = (d: Deck) => {
   const id = decks[d].track?.id ?? null
-  if (stem[d].id !== id) stem[d] = freshStem(id)
+  if (stem[d].id !== id) {
+    stem[d].abort?.abort()
+    stem[d] = freshStem(id)
+  }
   return stem[d]
 }
 const stemsWanted = (s: StemState) => s.v !== "on" || s.d !== "on" || !!s.lvl
@@ -232,9 +251,12 @@ const applyStems = (d: Deck) => {
   eng.setStemGains(d, g)
   waveApi?.setWaveStemGains(d, g)
 }
+const YIELD_STRIDE = 1 << 16
+const yieldMain = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+
 // A stem decoded at another rate than its track (a decoder fell back to the
 // audio context's rate) is resampled onto the track's timeline.
-const resample = (a: Int16Array, from: number, to: number) => {
+const resample = async (a: Int16Array, from: number, to: number) => {
   if (from === to) return a
   const n = Math.round((a.length * to) / from)
   const out = new Int16Array(n)
@@ -246,23 +268,29 @@ const resample = (a: Int16Array, from: number, to: number) => {
     const f = x - j
     const y0 = a[Math.min(j, last)]!
     out[i] = y0 + (a[Math.min(j + 1, last)]! - y0) * f
+    if (i > 0 && (i & (YIELD_STRIDE - 1)) === 0) await yieldMain()
   }
   return out
 }
-const loadStems = async (d: Deck) => {
+// One stem decode pipeline at a time, including across decks. Two overlapping
+// decodeAudioData calls is where phones (especially Low Power Mode) fall over.
+let stemGate: Promise<void> = Promise.resolve()
+const loadStemsNow = async (d: Deck) => {
   const st = decks[d]
   const t = st.track
   const s = stemFor(d)
   const eng = getEngine()
   if (!eng || !t?.stems || s.ready || s.loading || st.loadedId !== t.id || !getEngine()?.hasTrack(d)) return
   const seq = st.seq
+  const ac = new AbortController()
+  s.abort = ac
   s.loading = true
   syncUi()
   try {
     // Both download at once, but decode one after the other: two decodes at
     // a time is where phones fall over (memory, or a decoder that bails).
     const files = [t.stems.vocals, t.stems.drums].map(async (u) => {
-      const r = await fetch(u)
+      const r = await fetch(u, { signal: ac.signal })
       if (!r.ok) throw new Error(String(r.status))
       return r.arrayBuffer()
     })
@@ -273,31 +301,54 @@ const loadStems = async (d: Deck) => {
       // leave the stem buttons dead
       for (let tries = 0; ; tries++) {
         try {
-          const data = tries ? await (await fetch(i ? t.stems.drums : t.stems.vocals)).arrayBuffer() : await f
+          if (ac.signal.aborted || seq !== st.seq || stem[d] !== s) return
+          const data = tries
+            ? await (await fetch(i ? t.stems.drums : t.stems.vocals, { signal: ac.signal })).arrayBuffer()
+            : await f
           const out = await decode(data, eng.ctx)
-          pcm.push(resample(out.pcm, out.sr, st.sr))
+          pcm.push(await resample(out.pcm, out.sr, st.sr))
           break
         } catch (e) {
+          if (ac.signal.aborted || seq !== st.seq || stem[d] !== s) return
           if (tries > 0) throw e
         }
       }
     }
     const [v, dr] = pcm as [Int16Array, Int16Array]
     if (seq !== st.seq || stem[d] !== s) return
-    const lag = stemLag(st.probe, v, dr, st.sr)
+    const lag = await stemLag(st.probe, v, dr, st.sr, yieldMain)
+    if (seq !== st.seq || stem[d] !== s) return
     const fv = fitStem(v, st.len, lag)
     const fd = fitStem(dr, st.len, lag)
-    // The visual is optional; don't wait for its chunk before loading audio.
-    withWave((wave) => wave.setDeckWaveStems(d, fv, fd))
+    // Measure the visual first, while the buffers are still on this thread.
+    // loadStems transfers them to the worklet and detaches the arrays.
+    if (waveApi) {
+      try {
+        await waveApi.setDeckWaveStems(d, fv, fd)
+      } catch {
+        // A visual-only failure must not block the audio buffer transfer.
+      }
+    }
+    if (seq !== st.seq || stem[d] !== s) return
     eng.loadStems(d, fv, fd)
     s.ready = true
     applyStems(d)
   } catch {
-    if (stem[d] === s) stem[d] = freshStem(s.id)
+    // Keep mute / solo so the next tap can retry instead of looking like the
+    // button undid itself after a decoder or memory hiccup.
   } finally {
+    if (s.abort === ac) s.abort = null
     s.loading = false
     syncUi()
   }
+}
+const loadStems = (d: Deck) => {
+  const run = stemGate.then(() => loadStemsNow(d), () => loadStemsNow(d))
+  stemGate = run.then(
+    () => {},
+    () => {}
+  )
+  return run
 }
 // The engine drops a deck's stems when a track is (re)loaded onto it.
 const stemsReloaded = (d: Deck) => {
@@ -561,12 +612,22 @@ const withTimeout = <T>(p: Promise<T>, ms: number) =>
     )
   })
 
-const decode = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
+// decodeAudioData is serialized: a track load and a stem tap must not decode
+// together on a phone. Conversion to Int16 yields so a long buffer cannot
+// freeze the mixer or turn a stem tap into a stuck hold.
+let decodeGate: Promise<void> = Promise.resolve()
+let decodeOffline: OfflineAudioContext | null = null
+const decodeOfflineCtx = () => {
+  if (!decodeOffline) decodeOffline = new OfflineAudioContext(1, 1, DECODE_RATE)
+  return decodeOffline
+}
+const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
   const copy = data.slice(0)
   let audio: AudioBuffer
   try {
-    audio = await withTimeout(new OfflineAudioContext(1, 1, DECODE_RATE).decodeAudioData(data), 45000)
+    audio = await withTimeout(decodeOfflineCtx().decodeAudioData(data), 45000)
   } catch {
+    decodeOffline = null
     audio = await withTimeout(ctx.decodeAudioData(copy), 45000)
   }
   const n = audio.length
@@ -578,8 +639,17 @@ const decode = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
     for (let c = 0; c < chans; c++) v += planes[c][i]
     v /= chans
     out[i] = v < -1 ? -32768 : v > 1 ? 32767 : Math.round(v * 32767)
+    if (i > 0 && (i & (YIELD_STRIDE - 1)) === 0) await yieldMain()
   }
   return { pcm: out, sr: audio.sampleRate }
+}
+const decode = (data: ArrayBuffer, ctx: BaseAudioContext) => {
+  const run = decodeGate.then(() => decodeNow(data, ctx), () => decodeNow(data, ctx))
+  decodeGate = run.then(
+    () => {},
+    () => {}
+  )
+  return run
 }
 
 const loadDeck = async (d: Deck): Promise<boolean> => {
@@ -588,6 +658,7 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
   if (!t) return false
   if (d === "a") endDeckACensor(false)
   const seq = ++st.seq
+  stem[d].abort?.abort()
   st.loading = true
   st.failed = false
   withWave((wave) => wave.clearDeckWave(d))

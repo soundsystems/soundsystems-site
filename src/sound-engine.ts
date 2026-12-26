@@ -112,15 +112,19 @@ class Deck extends AudioWorkletProcessor {
         if (!one || !one.buf) return
         // same length as the track (a decoder can pad or trim a few samples)
         const fit = (a) => {
+          if (!a || !a.length) return null
           if (a.length === one.len) return a
           const o = new Int16Array(one.len)
           o.set(a.subarray(0, one.len))
           return o
         }
-        one.sv = fit(d.stems.v)
-        one.sd = fit(d.stems.d)
+        const sv = fit(d.stems.v)
+        const sd = fit(d.stems.d)
+        if (!sv || !sd) return
+        one.sv = sv
+        one.sd = sd
       } else if (d.stemGain) {
-        if (!one || !one.sv) return
+        if (!one || !one.sv || !one.sd) return
         one.tm = d.stemGain.m
         one.tv = d.stemGain.v
         one.td = d.stemGain.d
@@ -322,8 +326,11 @@ class Deck extends AudioWorkletProcessor {
     } else if (i < 0 || i >= n) {
       return 0
     }
-    if (!v.st) return v.buf[i] * v.scale
-    return (v.buf[i] * v.gm + v.sv[i] * v.gv + v.sd[i] * v.gd) * v.scale
+    if (!v.st || !v.sv || !v.sd) return v.buf[i] * v.scale
+    const sv = v.sv[i]
+    const sd = v.sd[i]
+    if (sv === undefined || sd === undefined) return v.buf[i] * v.scale
+    return (v.buf[i] * v.gm + sv * v.gv + sd * v.gd) * v.scale
   }
   cubic(v, p) {
     const i0 = Math.floor(p)
