@@ -3476,10 +3476,18 @@ button:focus:not(:focus-visible),
 
 .mixer-tools {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.2rem;
   margin-top: 0.25rem;
+}
+
+.mixer-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
 }
 
 
@@ -3834,8 +3842,11 @@ button:focus:not(:focus-visible),
   }
 
   .mixer-tools {
+    max-width: 100%;
+  }
+
+  .mixer-tools-row {
     flex-wrap: wrap;
-    justify-content: center;
     gap: 0.25rem;
     max-width: 100%;
   }
@@ -3886,48 +3897,52 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Mix recorder in the mixer tools row: same pill as slip/key, with a fixed
-   time column so starting a take doesn't shift the tools. */
-.dj-rec-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-width: 7.8rem;
+/* Mix recorder: a tool-sized icon in the centered row. Timer and wav / small
+   sit in a compact pill under the five buttons, and take no space while idle. */
+.dj-rec-icon {
+  overflow: visible;
 }
 
-.dj-rec-slot {
-  position: relative;
-  display: block;
-  width: 4.6rem;
-  height: 32px;
+.dj-rec-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dj-rec[aria-pressed="true"] {
+  color: #e44545;
+}
+
+.dj-rec-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 0.15rem;
+}
+
+.dj-rec-meta[hidden],
+.dj-rec-time[hidden],
+.dj-rec-pick[hidden] {
+  display: none;
 }
 
 .dj-rec-time {
-  position: absolute;
-  top: 0;
-  left: 0;
-  line-height: 32px;
-  color: #8a8a8a;
+  color: #e44545;
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 28px;
 }
 
-/* After a take: wav (full quality) or small (compressed), in the time's slot. */
 .dj-rec-pick {
-  position: absolute;
-  inset: 0;
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.dj-rec-pick[hidden] {
-  display: none;
-}
-
 .dj-rec-save {
-  height: 32px;
-  padding: 0 0.3rem;
+  height: 28px;
+  padding: 0 0.4rem;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -3949,42 +3964,35 @@ button:focus:not(:focus-visible),
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .dj-rec-pick {
-    animation: dj-rec-pick-in 0.18s ease-out;
+  .dj-rec-meta:not([hidden]) {
+    animation: dj-rec-meta-in 0.16s ease-out;
+  }
+
+  .dj-rec[aria-pressed="true"] .dj-rec-dot {
+    animation: dj-rec-pulse 1.1s ease-in-out infinite;
   }
 }
 
-@keyframes dj-rec-pick-in {
+@keyframes dj-rec-meta-in {
   from {
     opacity: 0;
+    translate: 0 -3px;
   }
   to {
     opacity: 1;
-  }
-}
-
-.dj-rec[aria-pressed="true"] {
-  color: #0a0a0a;
-}
-
-.dj-rec[aria-pressed="true"]::before {
-  background: #e8e8e8;
-  box-shadow: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .dj-rec[aria-pressed="true"]::before {
-    animation: dj-rec-pulse 1.4s ease-in-out infinite;
+    translate: 0 0;
   }
 }
 
 @keyframes dj-rec-pulse {
   0%,
   100% {
-    background: #e8e8e8;
+    opacity: 1;
+    transform: scale(1);
   }
   50% {
-    background: #fff;
+    opacity: 0.55;
+    transform: scale(0.86);
   }
 }
 

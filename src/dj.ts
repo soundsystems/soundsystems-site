@@ -5,8 +5,8 @@
 // the instant doubles). The mixer drawer (a native <dialog> bottom sheet, see
 // MixerDrawer in App.ts) holds, per channel, an up-fader (volume before the
 // crossfader), the pitch fader, a filter knob and a brake knob; one shared FX
-// block (type, dry/wet, step, filter position, on/off); pitch link, the 33/66
-// range and sync; and the crossfader along the bottom.
+// block (type, dry/wet, step, filter position, on/off); rec, pitch link, the
+// 33/66 range and sync; and the crossfader along the bottom.
 
 import { syncCoverTint } from "./color-cycle-art.ts"
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
@@ -606,7 +606,6 @@ const sync = (force = false) => {
       b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
     })
     document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
-      if (b.classList.contains("dj-rec")) return
       const d: Deck = b.dataset.deck === "b" ? "b" : "a"
       const on = b.classList.contains("dj-keylock") ? getKeyLock(d) : getSlip(d)
       b.setAttribute("aria-pressed", on ? "true" : "false")
@@ -1675,12 +1674,13 @@ const syncRec = () => {
       b.setAttribute("aria-label", st.recording ? "Stop recording" : "Record the mix")
       b.title = st.recording ? "stop rec" : "rec"
     })
+    document.querySelectorAll<HTMLElement>(".dj-rec-meta").forEach((el) => {
+      el.hidden = !st.recording && !st.pending
+    })
     document.querySelectorAll<HTMLElement>(".dj-rec-time").forEach((el) => {
       el.hidden = !st.recording
       if (st.recording) el.textContent = fmtRec(st.elapsed)
     })
-    // The time and the wav / small choice share one fixed slot, so neither
-    // showing up moves the tools.
     document.querySelectorAll<HTMLElement>(".dj-rec-pick").forEach((el) => {
       el.hidden = st.recording || !st.pending
     })
