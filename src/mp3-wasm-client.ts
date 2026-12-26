@@ -30,11 +30,20 @@ export type DecodedTrackPcm = StreamedPcm & { overview?: PackedOverview }
 
 let worker: Worker | null = null
 let seq = 0
-const pending = new Map<number, { resolve: (v: DecodedTrackPcm) => void; reject: (e: Error) => void }>()
+export const MP3_WORKER_DECODE_MS = 45000
+type PendingDecode = {
+  resolve: (v: DecodedTrackPcm) => void
+  reject: (e: Error) => void
+  timer: ReturnType<typeof setTimeout>
+}
+const pending = new Map<number, PendingDecode>()
 const warming = new Map<number, { resolve: () => void; reject: (e: Error) => void }>()
 
 const failAll = (err: Error) => {
-  for (const p of pending.values()) p.reject(err)
+  for (const p of pending.values()) {
+    clearTimeout(p.timer)
+    p.reject(err)
+  }
   pending.clear()
   for (const p of warming.values()) p.reject(err)
   warming.clear()
@@ -68,6 +77,7 @@ const ensureWorker = () => {
     const wait = pending.get(msg.id)
     if (!wait) return
     pending.delete(msg.id)
+    clearTimeout(wait.timer)
     if (!msg.ok) {
       wait.reject(new Error(msg.error || "decode"))
       return
@@ -112,7 +122,11 @@ export const warmMp3Worker = (): Promise<void> => {
 
 /** Decode an MP3 on the WASM worker. Transfers `data`; the caller must not reuse it.
  * Rejects so the caller can fall back (re-fetch if the buffer was transferred). */
-export const decodeMp3OnWorker = (data: ArrayBuffer, mono: boolean): Promise<DecodedTrackPcm> => {
+export const decodeMp3OnWorker = (
+  data: ArrayBuffer,
+  mono: boolean,
+  opts: { timeoutMs?: number; stem?: boolean } = {}
+): Promise<DecodedTrackPcm> => {
   if (!looksLikeMp3(data)) return Promise.reject(new Error("not mp3"))
   let w: Worker
   try {
@@ -121,12 +135,20 @@ export const decodeMp3OnWorker = (data: ArrayBuffer, mono: boolean): Promise<Dec
     return Promise.reject(err instanceof Error ? err : new Error("no worker"))
   }
   const id = ++seq
+  const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : MP3_WORKER_DECODE_MS
   return new Promise<DecodedTrackPcm>((resolve, reject) => {
-    pending.set(id, { resolve, reject })
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) return
+      pending.delete(id)
+      reject(new Error("timeout"))
+      resetMp3Worker()
+    }, timeoutMs)
+    pending.set(id, { resolve, reject, timer })
     try {
-      w.postMessage({ id, bytes: data, mono, chunkSize: MP3_STREAM_CHUNK }, [data])
+      w.postMessage({ id, bytes: data, mono, stem: !!opts.stem, chunkSize: MP3_STREAM_CHUNK }, [data])
     } catch (err) {
       pending.delete(id)
+      clearTimeout(timer)
       reject(err instanceof Error ? err : new Error("decode"))
     }
   })

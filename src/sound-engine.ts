@@ -116,22 +116,30 @@ class Deck extends AudioWorkletProcessor {
         one.gon = false
         one.ka = 0
       } else if (d.stems) {
-        if (!one || !one.buf) return
-        // Main thread already fitted the stems. Copying a full track on the
-        // audio thread while the other voice is playing glitches iOS.
-        const sv = d.stems.v
-        const sd = d.stems.d
-        if (!sv || !sd || sv.length !== one.len || sd.length !== one.len) return
-        const svR = d.stems.vR
-        const sdR = d.stems.dR
-        if (one.bufR) {
-          if (svR && svR.length !== one.len) return
-          if (sdR && sdR.length !== one.len) return
+        let ok = false
+        if (one && one.buf) {
+          // Main thread already fitted the stems. Copying a full track on the
+          // audio thread while the other voice is playing glitches iOS.
+          const sv = d.stems.v
+          const sd = d.stems.d
+          if (sv && sd && sv.length === one.len && sd.length === one.len) {
+            const svR = d.stems.vR
+            const sdR = d.stems.dR
+            let good = true
+            if (one.bufR) {
+              if (svR && svR.length !== one.len) good = false
+              if (sdR && sdR.length !== one.len) good = false
+            }
+            if (good) {
+              one.sv = sv
+              one.sd = sd
+              one.svR = one.bufR && svR && svR.length === one.len ? svR : null
+              one.sdR = one.bufR && sdR && sdR.length === one.len ? sdR : null
+              ok = true
+            }
+          }
         }
-        one.sv = sv
-        one.sd = sd
-        one.svR = one.bufR && svR && svR.length === one.len ? svR : null
-        one.sdR = one.bufR && sdR && sdR.length === one.len ? sdR : null
+        this.port.postMessage({ stemsLoaded: true, voice: d.voice || 0, ok })
       } else if (d.stemGain) {
         if (!one || !one.sv || !one.sd) return
         one.tm = d.stemGain.m
@@ -1008,7 +1016,7 @@ export type Engine = {
   /** Auto gain for the deck's track in dB (0 = as is), glided over ~50 ms. */
   setTrackGain(deck: DeckId, db: number): void
   /** Vocals and drums stems for the deck's loaded track (same length and rate). */
-  loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array, vocalsR?: Int16Array | null, drumsR?: Int16Array | null): void
+  loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array, vocalsR?: Int16Array | null, drumsR?: Int16Array | null): Promise<boolean>
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
   setStemGains(deck: DeckId, g: { m: number; v: number; d: number }): void
   /** Per-deck echo, sent after the channel fader and returned after the
@@ -1427,13 +1435,15 @@ export const createEngine = async (
   let blipUntil = 0
   const loaded = { a: false, b: false }
   const trackLen = { a: 0, b: 0 }
+  const trackSamples = { a: 0, b: 0 }
+  const stemAck: Record<DeckId, ((ok: boolean) => void) | null> = { a: null, b: null }
   const pos = { a: 0, b: 0 }
   const rollAhead = { a: 0, b: 0 } // a roll's hidden playhead, ahead of pos
   const barRepeats: Record<DeckId, number | null> = { a: null, b: null }
   let endedCb: ((deck: DeckId) => void) | null = null
   let censorCb: ((deck: DeckId) => void) | null = null
   track.port.onmessage = (e) => {
-    const d = e.data as { t?: number[]; r?: number[]; b?: Array<number | null>; ended?: boolean; censorDone?: boolean; voice?: number }
+    const d = e.data as { t?: number[]; r?: number[]; b?: Array<number | null>; ended?: boolean; censorDone?: boolean; voice?: number; stemsLoaded?: boolean; ok?: boolean }
     if (d.t) {
       pos.a = d.t[0] ?? 0
       pos.b = d.t[1] ?? 0
@@ -1444,6 +1454,12 @@ export const createEngine = async (
     }
     if (d.ended) endedCb?.(d.voice === 1 ? "b" : "a")
     if (d.censorDone) censorCb?.(d.voice === 1 ? "b" : "a")
+    if (d.stemsLoaded) {
+      const deck: DeckId = d.voice === 1 ? "b" : "a"
+      const wait = stemAck[deck]
+      stemAck[deck] = null
+      wait?.(!!d.ok)
+    }
   }
 
   // Crossfader. Both decks are open at the centre (each a little under full
@@ -1570,6 +1586,7 @@ export const createEngine = async (
     loadTrack(deck, samples, sr, grid = 0, samplesR = null) {
       pos[deck] = 0
       trackLen[deck] = samples.length / sr
+      trackSamples[deck] = samples.length
       const right = samplesR && samplesR.length === samples.length ? samplesR : null
       const transfer = right ? [samples.buffer, right.buffer] : [samples.buffer]
       track.port.postMessage({ load: samples, loadR: right, sr, loop: false, start: 0, grid, voice: deck === "b" ? 1 : 0 }, transfer)
@@ -1580,12 +1597,20 @@ export const createEngine = async (
       strips[deck].trim.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
     },
     loadStems(deck, v, d, vR = null, dR = null) {
+      if (!loaded[deck] || !v.length || v.length !== d.length || v.length !== trackSamples[deck]) {
+        return Promise.resolve(false)
+      }
       const rightV = vR && vR.length === v.length ? vR : null
       const rightD = dR && dR.length === d.length ? dR : null
       const transfer = [v.buffer, d.buffer]
       if (rightV) transfer.push(rightV.buffer)
       if (rightD) transfer.push(rightD.buffer)
-      track.port.postMessage({ stems: { v, d, vR: rightV, dR: rightD }, voice: deck === "b" ? 1 : 0 }, transfer)
+      return new Promise<boolean>((resolve) => {
+        const prev = stemAck[deck]
+        stemAck[deck] = resolve
+        prev?.(false)
+        track.port.postMessage({ stems: { v, d, vR: rightV, dR: rightD }, voice: deck === "b" ? 1 : 0 }, transfer)
+      })
     },
     setEcho(deck, e) {
       const t = ctx.currentTime
@@ -1602,6 +1627,10 @@ export const createEngine = async (
       loaded[deck] = false
       pos[deck] = 0
       trackLen[deck] = 0
+      trackSamples[deck] = 0
+      const wait = stemAck[deck]
+      stemAck[deck] = null
+      wait?.(false)
     },
     seekTrack(s, deck) {
       track.port.postMessage({ seek: s, voice: deck === "b" ? 1 : 0 })
@@ -1636,6 +1665,7 @@ export const createEngine = async (
       loaded[to] = true
       pos[to] = pos[from]
       trackLen[to] = trackLen[from]
+      trackSamples[to] = trackSamples[from]
       rS[to] = rS[from]
     },
     setXfade(x) {
