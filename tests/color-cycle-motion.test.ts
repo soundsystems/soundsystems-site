@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
   const opacity = (speeds: number[]) => speeds.map((omega) => deckMotion(true, omega, 0, 0.8).color)
@@ -65,13 +65,14 @@ test("play zoom uses phone, tablet and wide desktop tiers", () => {
 })
 
 test("play zoom padding clears the header above and the copy below", () => {
+  assert.equal(WORDMARK_PLAY_CLEARANCE, 11)
   const rest = { left: 352.5, top: 110.73, right: 758.38, bottom: 230.39 }
   const visual = scalePlayBox(rest, 555.44, 170.56, 3.33)
   const pads = playScaleClearancePads(visual, 88, 252)
   assert.ok(pads.top > 0)
   assert.ok(pads.bottom > 0)
-  assert.ok(visual.top + pads.top >= 88 + 12 - 1e-6)
-  assert.ok(visual.bottom + pads.top + 12 <= 252 + pads.top + pads.bottom + 1e-6)
+  assert.ok(visual.top + pads.top >= 88 + 11 - 1e-6)
+  assert.ok(visual.bottom + pads.top + 11 <= 252 + pads.top + pads.bottom + 1e-6)
 })
 
 test("play zoom clamps to the padded viewport and shifts back on screen", () => {

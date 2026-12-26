@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.15.80 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
+
+- Play-state clearance is 11px above the header and below the tagline and selected works. `WORDMARK_PLAY_CLEARANCE` is the shared gap used by `playScaleClearancePads` and the extra bottom pad after a vertical shift.
+- While a deck plays, the wordmark y-axis follows the post-limiter master bus. `masterAnalyser` RMS feeds a fast-attack, musical-release envelope, normalized against a running average peak seeded for a typical mix. Quiet passages keep only the lower rows bright; a level near that average peak fills the top rows. Unlit upper dots stay at a dim floor so the letters remain readable. Rest, pause, and `prefers-reduced-motion` keep the full still wordmark. Play-scale tiers, document-coordinate pads, centering, and overflow clamps are unchanged.
+
 ## 0.15.79 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:12:55+00:00" -->
 

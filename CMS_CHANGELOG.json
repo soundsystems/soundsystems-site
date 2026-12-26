@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "titlemark-volume-yaxis",
+      "date": "2026-12-26",
+      "version": "0.15.80",
+      "kind": "release",
+      "title": "Wordmark lights with the mix",
+      "summary": "While music plays, the home wordmark now lights from the bottom with the mix and rises as the track gets louder. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "centered-play-wordmark",
       "date": "2026-12-26",
       "version": "0.15.79",
