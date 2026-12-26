@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { BANDS, N, TAU, bandLevel, decay, rowLit } from "../src/phosphor-levels.ts"
+import { BANDS, CLIP, N, TAU, bandLevel, beatPhase, clipHot, decay, lvlColumn, meterLevel, phaseDelta, rowLit } from "../src/phosphor-levels.ts"
 
 test("seven log bands run from sub to air", () => {
   assert.equal(BANDS.length, N)
@@ -36,4 +36,20 @@ test("afterglow decays toward zero over the phosphor tau", () => {
   const half = decay(1, TAU)
   assert.ok(half < 0.38 && half > 0.36)
   assert.ok(decay(1, TAU * 4) < 0.02)
+})
+
+test("beat phase wraps and lock delta stays signed", () => {
+  assert.equal(beatPhase(0.5, 120, 0), 0)
+  assert.ok(Math.abs(beatPhase(0.25, 120, 0) - 0.5) < 1e-9)
+  assert.ok(Math.abs(phaseDelta(0.02, 0.98) - 0.04) < 1e-9)
+  assert.ok(phaseDelta(0.1, 0.1) === 0)
+})
+
+test("level columns split A, master and B, and clip sits above -1 dBFS", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(lvlColumn), ["a", "a", "m", "m", "m", "b", "b"])
+  assert.ok(CLIP > 0.89 && CLIP < 0.90)
+  assert.equal(clipHot(0.5), false)
+  assert.equal(clipHot(0.95), true)
+  assert.ok(meterLevel(0.06) > 0.3)
+  assert.equal(meterLevel(1), 1)
 })

@@ -30,3 +30,42 @@ export const bandLevel = (freq: Uint8Array, sampleRate: number, fftSize: number,
 export const rowLit = (level: number, rowFromBottom: number) => level >= (rowFromBottom + 0.35) / N
 
 export const decay = (value: number, dt: number, tau = TAU) => value * Math.exp(-dt / tau)
+
+/** Peak absolute sample in a time-domain buffer, 0..1+. */
+export const peakAbs = (buf: Float32Array) => {
+  let p = 0
+  for (let i = 0; i < buf.length; i++) {
+    const v = buf[i]!
+    const a = v < 0 ? -v : v
+    if (a > p) p = a
+  }
+  return p
+}
+
+/** -1 dBFS: the limiter is being pushed. */
+export const CLIP = 10 ** (-1 / 20)
+
+export const clipHot = (peak: number) => peak > CLIP
+
+/** Map a linear peak onto the 7-row meter. Quiet program still lights a few rows. */
+export const meterLevel = (peak: number) => Math.min(1, Math.max(0, peak) * 6.5)
+
+/** Beat phase 0..1 from track time, BPM and first-downbeat offset. */
+export const beatPhase = (time: number, bpm: number, offset: number) => {
+  if (!(bpm > 0)) return 0
+  const beats = (time - offset) / (60 / bpm)
+  return ((beats % 1) + 1) % 1
+}
+
+/** Signed phase error in beats, wrapped to -0.5..0.5. */
+export const phaseDelta = (a: number, b: number) => {
+  let d = a - b
+  if (d > 0.5) d -= 1
+  if (d < -0.5) d += 1
+  return d
+}
+
+export const PHASE_LOCK = 0.045
+
+/** LVL columns: 0-1 deck A, 2-4 master, 5-6 deck B. */
+export const lvlColumn = (col: number): "a" | "m" | "b" => (col < 2 ? "a" : col < 5 ? "m" : "b")

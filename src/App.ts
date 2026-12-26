@@ -414,7 +414,14 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             )
           ),
           h.div.attrs({ class: "dj-tempo font-mono", role: "group", "aria-label": "Tempo" }).children(
-            h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
+            h.div.attrs({ class: "dj-phos", "data-mode": "flt" }).children(
+              h.canvas.attrs({ class: "dj-phosphor", width: "35", height: "35", "aria-hidden": "true" }),
+              h.div.class("dj-phos-keys").children(
+                h.button.attrs({ type: "button", class: "dj-phos-mode font-mono", "data-mode": "flt", "aria-pressed": "true", "aria-label": "Filter pad" }).children("flt"),
+                h.button.attrs({ type: "button", class: "dj-phos-mode font-mono", "data-mode": "lvl", "aria-pressed": "false", "aria-label": "Level meter" }).children("lvl"),
+                h.button.attrs({ type: "button", class: "dj-phos-latch font-mono", "aria-pressed": "false", "aria-label": "Latch filter" }).children("l")
+              )
+            ),
             ...(["a", "b"] as const).map((d) =>
               h.div.class("dj-tempo-row").children(
                 h.span.class("dj-tempo-deck").children(d),
@@ -423,6 +430,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
                 h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
               )
             ),
+            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" }),
             h.span.class("dj-tempo-unit").attr("aria-hidden", "true").children("bpm")
           ),
           h.button

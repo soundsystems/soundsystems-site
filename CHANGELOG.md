@@ -7,7 +7,7 @@
 
 ### player and mixer
 
-- a small phosphor meter beside the tempo readout follows the master mix. peaks linger and fade, and it rests when the mix is silent.
+- a small phosphor pad beside the tempo readout filters the master mix or meters deck and master levels. two beat ticks meet when the decks lock.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->

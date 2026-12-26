@@ -4147,6 +4147,7 @@ html.has-mini footer {
 /* Two tempo lines, one per deck, each with its tiny scope; one "bpm" unit to
    the right, centred across both lines. */
 .dj-tempo {
+  position: relative;
   display: grid;
   /* Equal side columns keep the two deck lines centred on the page; the
      "bpm" unit sits in the right one. */
@@ -4157,15 +4158,77 @@ html.has-mini footer {
   width: 100%;
 }
 
-.dj-phosphor {
+.dj-phos {
   grid-column: 1;
   grid-row: 1 / span 2;
   justify-self: end;
   align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 35px;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dj-phosphor {
   display: block;
   width: 35px;
   height: 35px;
   flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.dj-phos[data-mode="lvl"] .dj-phosphor {
+  cursor: default;
+}
+
+.dj-phos-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.7fr;
+  gap: 1px;
+  height: 9px;
+}
+
+.dj-phos-mode,
+.dj-phos-latch {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6a6a6a;
+  font-size: 7px;
+  line-height: 9px;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dj-phos-mode[aria-pressed="true"],
+.dj-phos-latch[aria-pressed="true"] {
+  color: #ededed;
+}
+
+.dj-phos[data-mode="lvl"] .dj-phos-latch {
+  visibility: hidden;
+}
+
+.dj-phase {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 10px;
+  margin: -5px 0 0 -16px;
+  pointer-events: none;
 }
 
 .dj-tempo-row {
@@ -4230,7 +4293,7 @@ html.has-mini footer {
   row-gap: 0.3rem;
 }
 
-.dj-tempo.is-tp-dock .dj-phosphor {
+.dj-tempo.is-tp-dock .dj-phos {
   grid-column: 1;
   grid-row: 1 / span 3;
   justify-self: center;
