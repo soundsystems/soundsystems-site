@@ -62,7 +62,7 @@ the browser's web audio engine.
   fast. centre detent, double-tap to reset. pitch link (off by default) moves
   both pitch faders together; it doesn't link scratching.
 - equal-power crossfader, centred with both decks open. beat jump back and
-  forward by 1/8, 1/4 or 1/2 beat on the last touched deck, to nudge tracks
+  forward by 1/4, 1/2 or 1 beat on the last touched deck, to nudge tracks
   into line for beat matching. sync snaps the other deck onto the same spot
   when both have the same track, or matches its tempo by pitch when they
   differ (half or double time if that fits the range). space, the jump

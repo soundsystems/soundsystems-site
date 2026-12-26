@@ -890,14 +890,14 @@ const DjPanel = AppDef.fragment((h) =>
         })
         .children("a"),
       h.button
-        .attrs({ type: "button", class: "dj-tool dj-skip-back", "aria-label": "Jump back 1/4 beat", title: "back 1/4 beat", disabled: "" })
+        .attrs({ type: "button", class: "dj-tool dj-skip-back", "aria-label": "Jump back 1/2 beat", title: "back 1/2 beat", disabled: "" })
         .children(strokeIcon(h, "M11.5 7l-5 5 5 5M18 7l-5 5 5 5")),
       h.button
-        .attrs({ type: "button", class: "dj-tool dj-skip-fwd", "aria-label": "Jump forward 1/4 beat", title: "forward 1/4 beat", disabled: "" })
+        .attrs({ type: "button", class: "dj-tool dj-skip-fwd", "aria-label": "Jump forward 1/2 beat", title: "forward 1/2 beat", disabled: "" })
         .children(strokeIcon(h, "M6 7l5 5-5 5M12.5 7l5 5-5 5")),
       h.button
-        .attrs({ type: "button", class: "dj-tool dj-interval", "aria-label": "Jump size: 1/4 beat. Tap to change", title: "jump 1/4 beat" })
-        .children(h.span.class("dj-frac font-mono").children("1/4")),
+        .attrs({ type: "button", class: "dj-tool dj-interval", "aria-label": "Jump size: 1/2 beat. Tap to change", title: "jump 1/2 beat" })
+        .children(h.span.class("dj-frac font-mono").children("1/2")),
       // Instant doubles: two records and an arrow from the source deck to the other.
       ...(["a", "b"] as const).map((from) =>
         h.button

@@ -86,12 +86,12 @@ const BEATS = [
   { v: 32, label: "32" }
 ] as const
 const INTERVALS = [
-  { v: 1 / 8, label: "1/8" },
   { v: 1 / 4, label: "1/4" },
-  { v: 1 / 2, label: "1/2" }
+  { v: 1 / 2, label: "1/2" },
+  { v: 1, label: "1" }
 ] as const
 
-let iv = 1
+let iv = 1 // default 1/2 beat; tap cycles 1/2 -> 1 -> 1/4 -> 1/2
 // Each deck has its own pitch fader range. The shared 33/66 button in the
 // mixer tools row toggles the selected (last touched / chip-selected) deck.
 const rangeIx: Record<Deck, number> = { a: 0, b: 0 }

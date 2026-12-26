@@ -1372,7 +1372,7 @@ html {
    Layout: deck A is the big disc above. Below it a compact strip:
      [pitch A]  [deck B disc + tempo]  [pitch B]
                [ a ---crossfader--- b ]
-               [  <<   >>   1/4   sync ]
+               [  <<   >>   1/2   sync ]
    Same arrangement at every width; it is ~17rem wide and fits 320px. */
 .dj {
   display: flex;
