@@ -4226,15 +4226,15 @@ button:focus:not(:focus-visible),
   display: flex;
   justify-content: space-between;
   width: 100%;
-  max-width: 18rem;
+  max-width: 16rem;
   margin-top: -0.25rem;
 }
 
-/* Page slip toggles name the deck so A and B stay distinct outside the mixer. */
+/* Page slip toggles sit under each side of the crossfader. */
 .dj-slip-main {
-  width: auto;
+  width: 44px;
   min-width: 44px;
-  padding: 0 0.4rem;
+  padding: 0;
   white-space: nowrap;
 }
 
