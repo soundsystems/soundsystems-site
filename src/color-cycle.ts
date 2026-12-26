@@ -122,6 +122,7 @@ type Word = {
   barRepeats: number | null // counted repeats reported by the audio clock
 }
 let palette = loadPalette()
+export const currentPaletteChoice = () => palette
 const fixedRamp = () => buildPalette(palette === "track" ? FALLBACK : palette)
 const newWord = (): Word => {
   const r = fixedRamp()
@@ -264,10 +265,8 @@ const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | un
   }
 }
 
-const applyDblcupPalette = () => {
-  dblcupUnlocked = true
-  persistDblcupUnlock()
-  palette = DBLCUP_PALETTE
+const applyPaletteChoice = (next: Choice) => {
+  palette = next
   for (const d of DECKS) word[d].art = null
   pickRamps(true)
   try {
@@ -275,6 +274,18 @@ const applyDblcupPalette = () => {
   } catch {}
   label()
   redraw()
+}
+
+const applyDblcupPalette = () => {
+  dblcupUnlocked = true
+  persistDblcupUnlock()
+  applyPaletteChoice(DBLCUP_PALETTE)
+}
+
+export const setPaletteForTest = (next: Choice) => {
+  if (next !== "track" && !(paletteNames() as string[]).includes(next) && next !== DBLCUP_PALETTE) return
+  if (next === DBLCUP_PALETTE) dblcupUnlocked = true
+  applyPaletteChoice(next)
 }
 
 const maybeUnlockDblcup = () => {
@@ -289,14 +300,26 @@ const maybeUnlockDblcup = () => {
 }
 
 let mode300PaletteArmed = false
+let mode300ReturnPalette: Choice | null = null
 const maybeActivateMode300Dblcup = () => {
   const on = getMode300()
   if (on && !mode300PaletteArmed) {
+    mode300ReturnPalette = palette === DBLCUP_PALETTE ? "track" : palette
     applyDblcupPalette()
     mode300PaletteArmed = true
     return
   }
-  if (!on) mode300PaletteArmed = false
+  if (!on && mode300PaletteArmed) {
+    const restore = mode300ReturnPalette && mode300ReturnPalette !== DBLCUP_PALETTE ? mode300ReturnPalette : "track"
+    mode300ReturnPalette = null
+    mode300PaletteArmed = false
+    applyPaletteChoice(restore)
+    return
+  }
+  if (!on) {
+    mode300PaletteArmed = false
+    mode300ReturnPalette = null
+  }
 }
 
 const retarget = () => {
@@ -331,14 +354,7 @@ const syncPalette = () => {
 const nextPalette = () => {
   if (!document.querySelector(".cc-palette:not(:disabled)")) return
   const names = paletteNames()
-  palette = names[(names.indexOf(palette) + 1) % names.length]!
-  for (const d of DECKS) word[d].art = null
-  pickRamps(true)
-  try {
-    localStorage.setItem(STORE, palette)
-  } catch {}
-  label()
-  redraw()
+  applyPaletteChoice(names[(names.indexOf(palette) + 1) % names.length]!)
 }
 
 const parseColor = (css: string): RGB => {
