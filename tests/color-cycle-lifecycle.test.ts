@@ -6,7 +6,7 @@ import * as motion from "../src/color-cycle-motion.ts"
 import * as volume from "../src/color-cycle-volume.ts"
 import * as geometry from "../src/color-cycle-word.ts"
 
-const canvasFixture = (position = 0, channel = 1) => {
+const canvasFixture = (position = 0, channel = 1, silent = false) => {
   let running = true
   let frame: ((ms: number) => void) | null = null
   let intersection: ((entries: { isIntersecting: boolean }[]) => void) | undefined
@@ -53,10 +53,11 @@ const canvasFixture = (position = 0, channel = 1) => {
       barLoopRepeats: () => null,
       scopeAnalyser: () => ({
         getFloatFrequencyData: (a: Float32Array) => a.fill(-Infinity),
+        getFloatTimeDomainData: (a: Float32Array) => a.fill(running && !silent ? 0.2 : 0),
         frequencyBinCount: 1024, context: {sampleRate: 48000}, fftSize: 2048
       }),
       masterAnalyser: () => ({
-        getFloatTimeDomainData: (a: Float32Array) => a.fill(0),
+        getFloatTimeDomainData: (a: Float32Array) => a.fill(running && !silent ? 0.2 : 0),
         fftSize: 2048
       })
     })
@@ -85,6 +86,14 @@ test("cue flashes for a loaded deck after the motor stops, but never for a muted
     assert.equal(c.rows(), 1)
     assert.equal(c.scheduled(), false)
   }
+})
+
+test("a cruising platter stays plain until the deck is actually audible", () => {
+  const c = canvasFixture(0, 1, true)
+  c.step(100)
+  c.step(140)
+  c.step(180)
+  assert.equal(c.rows(), 1)
 })
 
 test("an offscreen stop between painted frames repaints the word flat on return", () => {
