@@ -12,7 +12,6 @@ import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { BlobNotFoundError, del, head, list, put } from "@vercel/blob"
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
-import { cleanArtist } from "./track-artist"
 
 type Req = IncomingMessage & {
   body?: unknown
@@ -271,6 +270,12 @@ export const publicView = (t: Track) => ({
 const cleanTitle = (v: unknown, fallback: string) => {
   const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 120) : ""
   return s || fallback
+}
+
+/** Optional per-track artist. Empty / missing stays unset (backwards compatible). */
+const cleanArtist = (v: unknown): string | null => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 120) : ""
+  return s || null
 }
 
 const checkBlob = async (url: unknown, kind: "audio" | "art" | "stem") => {

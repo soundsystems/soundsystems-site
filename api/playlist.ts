@@ -3,7 +3,6 @@
 // no playlist yet (or no Blob token), so the site just hides the player.
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { BlobNotFoundError, head, list } from "@vercel/blob"
-import { cleanArtist } from "./track-artist"
 
 type Res = ServerResponse & { status(code: number): Res; json(body: unknown): void }
 
@@ -20,6 +19,12 @@ export type Track = {
   loudness?: { lufs: number; peak: number } | null
   sections?: unknown[] | null
   stems?: { vocals: string; drums: string } | null
+}
+
+/** Optional per-track artist. Empty / missing stays unset (backwards compatible). */
+export const cleanArtist = (v: unknown): string | null => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 120) : ""
+  return s || null
 }
 
 /** Public playlist row. Missing artist stays null so older snapshots still play. */

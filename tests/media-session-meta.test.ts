@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { publicView } from "../api/admin.ts"
-import { toPublicPlaylistTrack } from "../api/playlist.ts"
-import { cleanArtist } from "../api/track-artist.ts"
+import { cleanArtist, toPublicPlaylistTrack } from "../api/playlist.ts"
 import { parseAudioTags } from "../src/audio-tags.ts"
 import { mediaSessionMeta } from "../src/media-session-meta.ts"
 
