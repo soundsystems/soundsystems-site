@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+- Playlist record crate in `src/crate.ts`, mounted from the lazy `src/queue.ts` dialog. Fixed hit bands map pointer x to a sleeve so a standing record cannot slide out from under the pointer. Each sleeve runs lift, lean and shift springs on rAF, staggered 40ms outward from the active index; `prefers-reduced-motion` snaps. The rAF loop writes transform only: width and height are set on mount and resize, z-index only when the active index changes, and the loop, ResizeObserver and pointer work pause while the dialog is closed. Crate order stays stable for the session. A/B buttons reuse the existing deck load path, and `loadTrackOnDeck` covers a record already sitting on the other deck. A tap that is not a scrub, or the metadata title, opens the track SoundCloud page in a new tab. `/api/playlist` passes through a snapshot `link` when it is a SoundCloud URL; the current eight tracks fall back to their public pages. The crate lives in the queue chunk, so first paint is unchanged.
+
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
 

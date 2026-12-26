@@ -3,6 +3,18 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "playlist-record-crate",
+      "date": "2026-12-26",
+      "version": "0.15.73",
+      "kind": "release",
+      "title": "Playlist record crate",
+      "summary": "The playlist now includes a crate of records that can be loaded onto deck A or deck B, and opened on SoundCloud.",
+      "changes": [
+        "Listeners can sift records in the playlist, load them onto either deck, and open a record on SoundCloud. Playlist order in the CMS is unchanged.",
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "pnpm-installer-patch",
       "date": "2026-12-23",
       "version": "0.15.72",
