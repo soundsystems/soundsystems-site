@@ -441,6 +441,27 @@ const strokeIcon = (h: H, d: string) =>
       })
     )
 
+// Unlocked / locked shackles for the XY pad latch. Same stroke as the mixer icons.
+const latchStroke = (h: H, d: string, cls: string) =>
+  h.svg
+    .attrs({ viewBox: "0 0 24 24", class: `dj-icon ${cls}`, "aria-hidden": "true" })
+    .children(
+      h.path.attrs({
+        d,
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "1.8",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round"
+      })
+    )
+
+const latchLockIcon = (h: H) =>
+  h.span.class("dj-xy-lock").children(
+    latchStroke(h, "M8 11V8a4 4 0 0 1 7.5-1.9M6 11h11v8H6z", "dj-xy-lock-open"),
+    latchStroke(h, "M8 11V8a4 4 0 0 1 8 0v3M6 11h11v8H6z", "dj-xy-lock-shut")
+  )
+
 const PitchFader = (h: H, deck: "a" | "b") =>
   h.div.class("dj-fader").children(
     h.span.class("dj-fader-end").attr("aria-hidden", "true").children("\u2212"),
@@ -622,7 +643,7 @@ const MixerDrawer = (h: H) =>
         h.div.class("mixer-fx").children(
           h.div.class("dj-xy").children(
             h.canvas.attrs({ class: "dj-xy-pad", width: "120", height: "120", "aria-hidden": "true" }),
-            h.button.attrs({ type: "button", class: "dj-xy-latch font-mono", "aria-pressed": "false", "aria-label": "Latch effect" }).children("l")
+            h.button.attrs({ type: "button", class: "dj-xy-latch", "aria-pressed": "false", "aria-label": "Latch effect" }).children(latchLockIcon(h))
           ),
           h.div.class("mixer-layers").children(
             h.div.attrs({ class: "mixer-layer", "data-layer": "fx" }).children(

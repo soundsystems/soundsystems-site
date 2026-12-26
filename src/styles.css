@@ -3038,6 +3038,8 @@ button:focus:not(:focus-visible),
 
 .dj-xy-latch {
   appearance: none;
+  display: grid;
+  place-items: center;
   margin: 0;
   padding: 0;
   width: 1.4rem;
@@ -3045,15 +3047,36 @@ button:focus:not(:focus-visible),
   border: 0;
   background: transparent;
   color: #6a6a6a;
-  font-size: 0.62rem;
-  line-height: 1.1rem;
-  letter-spacing: 0.04em;
   cursor: pointer;
   touch-action: none;
 }
 
+.dj-xy-lock {
+  display: grid;
+  place-items: center;
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.dj-xy-latch .dj-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.dj-xy-latch .dj-xy-lock-shut {
+  display: none;
+}
+
 .dj-xy-latch[aria-pressed="true"] {
   color: #ededed;
+}
+
+.dj-xy-latch[aria-pressed="true"] .dj-xy-lock-open {
+  display: none;
+}
+
+.dj-xy-latch[aria-pressed="true"] .dj-xy-lock-shut {
+  display: block;
 }
 
 .mixer-types {
