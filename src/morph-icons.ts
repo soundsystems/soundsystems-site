@@ -11,6 +11,8 @@ const PLAY: IconInput = [["path", { d: "M8.5 5.5v13l10.5-6.5z", fill: "currentCo
 const PAUSE: IconInput = [["path", { d: "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z", fill: "currentColor" }]]
 const MUTE: IconInput = "M16.5 9.5l5 5M21.5 9.5l-5 5"
 const UNMUTE: IconInput = "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8"
+const CHIP_MUTE: IconInput = "M7.5 7.5l9 9M16.5 7.5l-9 9"
+const CHIP_LIVE: IconInput = "M8.5 9.4a3.6 3.6 0 0 1 0 5.2M11.2 7.2a6.6 6.6 0 0 1 0 9.6"
 const MINI_UNMUTE: IconInput = "M16 9.2a4.2 4.2 0 0 1 0 5.6M18.8 6.5a8 8 0 0 1 0 11"
 const CLOSE: IconInput = "M6 6l12 12M18 6L6 18"
 const MIXER: IconInput = [
@@ -93,6 +95,15 @@ const syncMini = () => {
   })
 }
 
+const syncChipMute = () => {
+  document.querySelectorAll<HTMLButtonElement>(".dj-chip").forEach((btn) => {
+    const svg = btn.querySelector<SVGSVGElement>("svg.dj-chip-mute")
+    if (!svg) return
+    const muted = btn.classList.contains("is-muted")
+    ensure(btn, svg, muted ? CHIP_MUTE : CHIP_LIVE, muted ? "mute" : "live", 1.7, "1.7")
+  })
+}
+
 const mixerOpen = () => document.documentElement.classList.contains("mixer-open")
 
 const syncSheet = (sel: string, open: boolean, idle: IconInput, idleKey: string, strokeWidth: number) => {
@@ -107,6 +118,7 @@ const sync = () => {
   syncPlay()
   syncSound()
   syncMini()
+  syncChipMute()
   syncSheet(".cd-mixer", mixerOpen(), MIXER, "mixer", 1.6)
 }
 

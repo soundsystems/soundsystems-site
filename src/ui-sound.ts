@@ -109,7 +109,13 @@ const onPress = (el: HTMLElement, event: Event) => {
     return
   }
   if (el.matches(TOGGLE)) {
-    play(el.matches(".dj-chip") ? "select" : toggleCue(el), el, event)
+    if (el.matches(".dj-chip")) {
+      if (el.classList.contains("is-muted")) play("toggle-on", el, event)
+      else if (el.getAttribute("aria-pressed") === "true") play("toggle-off", el, event)
+      else play("select", el, event)
+      return
+    }
+    play(toggleCue(el), el, event)
     return
   }
   if (el.matches(".cd-mixer")) {

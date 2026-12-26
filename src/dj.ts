@@ -53,6 +53,7 @@ import {
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
 import { STEM_DOUBLE_MS, STEM_HOLD_MS, stemHoldStillActive, stemMovedTooFar, stemReleaseAction } from "./stem-press.ts"
+import { CHIP_MUTE_FADE_S, chipMuteLabel, chipMuteTitle, chipTap } from "./chip-mute.ts"
 import {
   formatKeyShift,
   heardCamelot,
@@ -148,6 +149,7 @@ let fxDepth = 0.5
 let padHold: { x: number; y: number } | null = null
 const PAD_BPM = 110
 const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
+const muted: Record<Deck, boolean> = { a: false, b: false } // chip mute, independent of vol
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
 let xf = 0.5
@@ -496,6 +498,7 @@ const applyMixer = () => {
   mixChanged()
   for (const d of ["a", "b"] as const) {
     e.setVolume(d, vol[d])
+    e.setMute(d, muted[d], muted[d] ? CHIP_MUTE_FADE_S : 0)
     e.setChannelFilter(d, chanFilter[d] / 100)
   }
   applyFx()
@@ -797,7 +800,11 @@ const sync = (force = false) => {
       if (chip) {
         const selected = target === d
         chip.classList.toggle("is-target", selected)
+        chip.classList.toggle("is-muted", muted[d])
         chip.setAttribute("aria-pressed", selected ? "true" : "false")
+        const label = chipMuteLabel(d, selected, muted[d])
+        if (chip.getAttribute("aria-label") !== label) chip.setAttribute("aria-label", label)
+        chip.title = chipMuteTitle(d, selected, muted[d])
         syncCoverTint(chip, selected ? currentTrack(d)?.art ?? "" : "", "data-cover-tint")
       }
       const bpmEl = document.querySelector<HTMLElement>(`.dj-bpm[data-deck="${d}"]`)
@@ -941,6 +948,20 @@ const setLinked = (on: boolean) => {
 const setTarget = (d: Deck) => {
   setActive(d)
   sync()
+}
+
+const applyDeckMute = (d: Deck) => {
+  getEngine()?.setMute(d, muted[d], CHIP_MUTE_FADE_S)
+  mixChanged()
+}
+
+const onChipTap = (d: Deck) => {
+  const next = chipTap({ deck: d, selected: getActive(), muted: muted[d] })
+  if (next.mute !== muted[d]) {
+    muted[d] = next.mute
+    applyDeckMute(d)
+  }
+  setTarget(next.select)
 }
 
 const jump = (dir: 1 | -1) => {
@@ -1956,20 +1977,23 @@ export const installDj = () => {
       if (Math.abs(getPitch(to)) > lim) setPitch(to, Math.max(-lim, Math.min(lim, getPitch(to))))
       sync()
     } else if (btn.classList.contains("dj-aim")) setTarget(getActive() === "a" ? "b" : "a")
-    else if (btn.classList.contains("dj-chip")) setTarget(btn.dataset.deck === "b" ? "b" : "a")
+    else if (btn.classList.contains("dj-chip")) onChipTap(btn.dataset.deck === "b" ? "b" : "a")
   })
 
-  // Touching anything in a channel (faders, knobs, slip, the chip), or a slip
+  // Touching anything in a channel (faders, knobs, slip), or a slip
   // button on the page, selects that deck; the mixer's play button acts on the selected deck.
+  // Chip taps decide select vs mute on click, so they skip this early select.
   document.addEventListener(
     "pointerdown",
     (e) => {
+      if ((e.target as Element | null)?.closest?.(".dj-chip")) return
       const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck],.dj-slip[data-deck],.dj-stem[data-deck]")
       if (chan) setTarget(chan.dataset.deck === "b" ? "b" : "a")
     },
     true
   )
   document.addEventListener("focusin", (e) => {
+    if ((e.target as Element | null)?.closest?.(".dj-chip")) return
     const chan = (e.target as Element | null)?.closest?.<HTMLElement>(".mixer-chan[data-deck]")
     if (chan) setTarget(chan.dataset.deck === "b" ? "b" : "a")
   })
