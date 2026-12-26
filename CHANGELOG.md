@@ -2,12 +2,19 @@
 
 ## Unreleased
 
-## 0.15.73 - 2026-12-26
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:30:20+00:00" -->
+## 0.15.74 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->
 
 ### player and mixer
 
 - play, pause, mute, playlist and mixer icons morph between their two states.
+
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+### player and mixer
+
+- the playlist shows a crate of records. sift with a hover, a swipe or the arrow keys, then load a record onto deck A or deck B. tap a record or its title to open the song on soundcloud.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
