@@ -14,8 +14,9 @@ the browser's web audio engine.
   under a needle.
 - one revolution is 1.8s, the same as 33 1/3 rpm, so platter degrees map
   straight onto the playhead: rate = degrees per second / 200.
-- tracks are decoded to mono 22.05khz int16 (about 2.6mb per minute) to keep
-  memory small on phones.
+- tracks decode to stereo 44.1 kHz int16. desktop uses native `decodeAudioData`;
+  phones stream MP3 through a WASM worker so iOS never holds a full-track
+  float buffer. mono stems stay one int16 plane.
 - the scratch sound is synthesized in code: formant "ahh" and "ohh" stabs over a
   quiet bed, one turn of "record", plus surface noise. no audio samples are
   committed.

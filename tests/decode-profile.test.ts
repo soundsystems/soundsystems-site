@@ -7,7 +7,7 @@ import {
 } from "../src/decode-profile.ts"
 import { convertDecodedPlanes, monoSample } from "../src/pcm-convert.ts"
 
-test("desktop browsers keep stereo 44.1 kHz", () => {
+test("desktop browsers keep native stereo 44.1 kHz", () => {
   const desk = pickDecodeProfile({
     ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
     platform: "MacIntel",
@@ -20,6 +20,7 @@ test("desktop browsers keep stereo 44.1 kHz", () => {
   assert.equal(desk.channels, 2)
   assert.equal(desk.sampleRate, DESKTOP_DECODE_RATE)
   assert.equal(desk.sampleRate, 44100)
+  assert.equal(desk.streamedWasm, false)
 
   const win = pickDecodeProfile({
     ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
@@ -29,6 +30,7 @@ test("desktop browsers keep stereo 44.1 kHz", () => {
   })
   assert.equal(win.stereo, true)
   assert.equal(win.sampleRate, 44100)
+  assert.equal(win.streamedWasm, false)
 
   const linux = pickDecodeProfile({
     ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
@@ -36,33 +38,37 @@ test("desktop browsers keep stereo 44.1 kHz", () => {
     maxTouchPoints: 0
   })
   assert.equal(linux.channels, 2)
+  assert.equal(linux.streamedWasm, false)
 })
 
-test("iPhone, iPad, iPadOS, and Android phones stay on compact mono 22.05 kHz", () => {
+test("iPhone, iPad, iPadOS, and Android phones take streamed WASM stereo 44.1 kHz", () => {
   const iphone = pickDecodeProfile({
     ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
     platform: "iPhone",
     maxTouchPoints: 5
   })
-  assert.equal(iphone.stereo, false)
-  assert.equal(iphone.channels, 1)
+  assert.equal(iphone.stereo, true)
+  assert.equal(iphone.channels, 2)
   assert.equal(iphone.sampleRate, MOBILE_DECODE_RATE)
-  assert.equal(iphone.sampleRate, 22050)
+  assert.equal(iphone.sampleRate, 44100)
+  assert.equal(iphone.streamedWasm, true)
 
   const ipad = pickDecodeProfile({
     ua: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
     platform: "iPad",
     maxTouchPoints: 5
   })
-  assert.equal(ipad.sampleRate, 22050)
+  assert.equal(ipad.sampleRate, 44100)
+  assert.equal(ipad.streamedWasm, true)
 
   const ipados = pickDecodeProfile({
     ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
     platform: "MacIntel",
     maxTouchPoints: 5
   })
-  assert.equal(ipados.channels, 1)
-  assert.equal(ipados.sampleRate, 22050)
+  assert.equal(ipados.channels, 2)
+  assert.equal(ipados.sampleRate, 44100)
+  assert.equal(ipados.streamedWasm, true)
 
   const android = pickDecodeProfile({
     ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
@@ -71,11 +77,12 @@ test("iPhone, iPad, iPadOS, and Android phones stay on compact mono 22.05 kHz", 
     coarsePointer: true,
     hoverNone: true
   })
-  assert.equal(android.stereo, false)
-  assert.equal(android.sampleRate, 22050)
+  assert.equal(android.stereo, true)
+  assert.equal(android.sampleRate, 44100)
+  assert.equal(android.streamedWasm, true)
 })
 
-test("coarse-pointer mobile devices and low deviceMemory stay mono", () => {
+test("coarse-pointer mobile devices and low deviceMemory take the WASM path", () => {
   const coarse = pickDecodeProfile({
     ua: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
     platform: "Linux armv8l",
@@ -84,7 +91,8 @@ test("coarse-pointer mobile devices and low deviceMemory stay mono", () => {
     hoverNone: true,
     deviceMemory: 8
   })
-  assert.equal(coarse.channels, 1)
+  assert.equal(coarse.channels, 2)
+  assert.equal(coarse.streamedWasm, true)
 
   const lowMem = pickDecodeProfile({
     ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
@@ -94,8 +102,9 @@ test("coarse-pointer mobile devices and low deviceMemory stay mono", () => {
     hoverNone: false,
     deviceMemory: 4
   })
-  assert.equal(lowMem.stereo, false)
-  assert.equal(lowMem.sampleRate, 22050)
+  assert.equal(lowMem.stereo, true)
+  assert.equal(lowMem.sampleRate, 44100)
+  assert.equal(lowMem.streamedWasm, true)
 })
 
 test("stereo conversion keeps L/R and duplicates a mono source", () => {
@@ -113,7 +122,7 @@ test("stereo conversion keeps L/R and duplicates a mono source", () => {
   assert.equal(monoSrc.l[2], monoSrc.r![2])
 })
 
-test("mobile conversion folds stereo to one plane and resamples in the same pass", () => {
+test("native fallback conversion can fold a stem to one plane", () => {
   const left = new Float32Array([1, 0, -1, 0])
   const right = new Float32Array([-1, 0, 1, 0])
   const mono = convertDecodedPlanes([left, right], 4, 44100, 44100, false)
