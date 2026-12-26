@@ -5,9 +5,10 @@
 // the instant doubles). The mixer drawer (a native <dialog> bottom sheet, see
 // MixerDrawer in App.ts) holds, per channel, an up-fader (volume before the
 // crossfader), the pitch fader, a filter knob and a brake knob; one shared FX
-// block (type, dry/wet, step, filter position, on/off); rec, pitch link, the
+// block (type, dry/wet, step, filter position, on/off); rec, play, pitch link, the
 // 33/66 range (per deck beside the pitch fader on wide screens, shared in the
-// tools row below 64rem) and sync; and the crossfader along the bottom.
+// tools row below 64rem), per-deck pitch sync on wide screens, and beat sync;
+// and the crossfader along the bottom.
 
 import { syncCoverTint } from "./color-cycle-art.ts"
 import { nudgePlatter, onPlatterTouch, type Deck } from "./cd-drag.ts"
@@ -33,6 +34,7 @@ import {
   getActive,
   getBrake,
   getKeyLock,
+  getMode300,
   getPitch,
   getSlip,
   isPlaying,
@@ -88,6 +90,13 @@ import {
   stepSliceDomain,
   type SliceDomainBeats
 } from "./slice-domain.ts"
+import {
+  clampPitchPct,
+  pitchSyncRange,
+  pitchSyncTap,
+  startPitchGlide,
+  type DeckId
+} from "./pitch-sync.ts"
 
 // Stacked waveforms live with the tempo readout. On phones they take no space
 // there; while the sheet is open they sit in .dj-waves-slot, above the controls.
@@ -152,8 +161,11 @@ const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
 const muted: Record<Deck, boolean> = { a: false, b: false } // chip mute, independent of vol
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
+let syncLead: Deck | null = null // deck the follower matched when pitch sync locked
 let xf = 0.5
 let installed = false
+let seenMode300 = false
+let pitchGlideCancel: (() => void) | null = null
 
 // ---- pad layers ----------------------------------------------------------
 // One chip cycles what the FX block shows: the effect dials, hold-to-roll pads,
@@ -870,6 +882,16 @@ const sync = (force = false) => {
       link.setAttribute("aria-pressed", linked ? "true" : "false")
       link.title = linked ? "pitch linked (tap to unlink)" : "pitch unlinked (tap to link)"
     }
+    root.querySelectorAll<HTMLButtonElement>(".dj-sync-deck").forEach((btn) => {
+      const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+      const follow = linked && syncLead !== null && other(syncLead) === d
+      const lead = linked && syncLead === d
+      btn.setAttribute("aria-pressed", follow ? "true" : "false")
+      if (follow) btn.dataset.sync = "follow"
+      else if (lead) btn.dataset.sync = "lead"
+      else delete btn.dataset.sync
+      btn.title = linked ? `unsync ${d}` : `sync ${d}`
+    })
     // Shared mixer-tools 33/66 follows the selected deck. Per-deck buttons
     // beside each pitch fader always show that channel's own range.
     root.querySelectorAll<HTMLButtonElement>(".dj-range").forEach((rg) => {
@@ -935,14 +957,65 @@ const sync = (force = false) => {
   })
 }
 
+const cancelPitchGlide = () => {
+  pitchGlideCancel?.()
+  pitchGlideCancel = null
+}
+
+const writeDeckPitch = (d: Deck, pct: number) => {
+  setPitch(d, clampPct(d, pct) / 100)
+  sync(true)
+}
+
+const glideDeckPitch = (d: Deck, targetPct: number) => {
+  cancelPitchGlide()
+  const to = clampPct(d, targetPct)
+  pitchGlideCancel = startPitchGlide({
+    from: getPitch(d) * 100,
+    to,
+    reduced: reducedMotion(),
+    clock: {
+      now: () => performance.now(),
+      raf: (fn) => requestAnimationFrame(fn),
+      caf: (id) => cancelAnimationFrame(id)
+    },
+    onFrame: (pct) => writeDeckPitch(d, pct),
+    onDone: () => {
+      pitchGlideCancel = null
+      writeDeckPitch(d, to)
+    }
+  })
+}
+
+const unlockPitch = () => {
+  cancelPitchGlide()
+  linked = false
+  syncLead = null
+  sync()
+}
+
 const setLinked = (on: boolean) => {
+  cancelPitchGlide()
   linked = on
   // Linking: the other deck takes the touched deck's pitch.
   if (on) {
     const from = getActive()
+    syncLead = from
     setPitch(other(from), clampPct(other(from), getPitch(from) * 100) / 100)
-  }
+  } else syncLead = null
   sync()
+}
+
+// Tapped deck follows the other, then both faders stay locked until unsync.
+const tapPitchSync = (d: Deck) => {
+  const tap = pitchSyncTap(d as DeckId, linked)
+  if (tap.action === "unlock") return unlockPitch()
+  const leadPct = getPitch(tap.lead) * 100
+  rangeIx[tap.follow] = pitchSyncRange(range(tap.follow) as 33 | 66, leadPct) === 66 ? 1 : rangeIx[tap.follow]
+  linked = true
+  syncLead = tap.lead
+  sync()
+  glideDeckPitch(tap.follow, clampPitchPct(range(tap.follow) as 33 | 66, leadPct))
 }
 
 const setTarget = (d: Deck) => {
@@ -978,6 +1051,7 @@ const jump = (dir: 1 | -1) => {
 // Sync: the other deck follows the last touched one. Same track: snapped onto
 // its playhead and speed. Different tracks: pitch tempo matched (needs BPMs).
 const resync = () => {
+  cancelPitchGlide()
   const from = getActive()
   syncDeck(from, other(from), range(other(from)) / 100)
   sync()
@@ -994,6 +1068,7 @@ const setDeckPct = (d: Deck, pct: number) => {
 const toggleRange = (d: Deck) => {
   // Same pitch in the new range, clamped if it doesn't fit. The other deck
   // keeps its range and pitch.
+  cancelPitchGlide()
   rangeIx[d] = 1 - rangeIx[d]
   setPitch(d, clampPct(d, getPitch(d) * 100) / 100)
 }
@@ -1009,6 +1084,7 @@ const syncSoon = () => {
 }
 
 const onPitchInput = (input: HTMLInputElement) => {
+  cancelPitchGlide()
   const d: Deck = input.dataset.deck === "b" ? "b" : "a"
   let x = Number(input.value)
   if (!Number.isFinite(x)) x = 0
@@ -1552,6 +1628,7 @@ const blockControlSelection = (event: Event) => {
 export const installDj = () => {
   if (installed) return
   installed = true
+  seenMode300 = getMode300()
   installScope()
   installPhosphor()
   setXyPadHandler(setXyPad)
@@ -1572,6 +1649,7 @@ export const installDj = () => {
       const step = k === "PageUp" ? 1 : k === "PageDown" ? -1 : k === "ArrowUp" || k === "ArrowRight" ? 0.1 : k === "ArrowDown" || k === "ArrowLeft" ? -0.1 : 0
       if (!step && k !== "Home" && k !== "End") return
       e.preventDefault()
+      cancelPitchGlide()
       const cur = getPitch(d) * 100
       setDeckPct(d, k === "Home" ? -range(d) : k === "End" ? range(d) : cur + step)
       setTarget(d)
@@ -1793,6 +1871,10 @@ export const installDj = () => {
     { passive: false }
   )
 
+  document.addEventListener("pointerdown", (e) => {
+    if ((e.target as Element | null)?.closest?.(".dj-pitch")) cancelPitchGlide()
+  })
+
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLElement | null
     if (el instanceof HTMLInputElement && el.classList.contains("dj-pitch")) onPitchInput(el)
@@ -1884,7 +1966,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-sync-deck,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
     )
     if (!btn) return
     if (btn.classList.contains("dj-fx-deck")) {
@@ -1949,6 +2031,10 @@ export const installDj = () => {
       return
     }
     if (btn.classList.contains("dj-link")) return setLinked(!linked)
+    if (btn.classList.contains("dj-sync-deck")) {
+      tapPitchSync(btn.dataset.deck === "b" ? "b" : "a")
+      return
+    }
     if (btn.classList.contains("dj-range")) {
       const d: Deck = btn.classList.contains("dj-range-deck")
         ? (btn.dataset.deck === "b" ? "b" : "a")
@@ -2082,6 +2168,11 @@ export const installDj = () => {
     syncXfade()
   })
   onPlayerChange(() => {
+    const mode300 = getMode300()
+    if (mode300 !== seenMode300) {
+      seenMode300 = mode300
+      cancelPitchGlide()
+    }
     applyFxSoon()
     sync()
   })
@@ -2134,6 +2225,7 @@ export const mixState = () => ({
   filter: { a: chanFilter.a / 100, b: chanFilter.b / 100 },
   pitchRange: { a: range("a"), b: range("b") },
   linked,
+  syncLead,
   // pending = waiting for wind-up / next bar; running = the fader is moving
   crossfading: xfRun ? { to: xfRun.to, bars: xfRun.bars, phase: xfRun.phase } : null,
   lastCrossfade: xfLast
@@ -2175,6 +2267,7 @@ export const setFilterLevel = (d: Deck, k: number) => {
 /** Pitch in percent. Widens the deck to the +/-66 range when the value needs it,
  * so a screw down to -44% is reachable without changing the default fine range. */
 export const setPitchPercent = (d: Deck, pct: number) => {
+  cancelPitchGlide()
   if (Math.abs(pct) > range(d) && range(d) < 66) rangeIx[d] = 1
   if (linked && Math.abs(pct) > range(other(d)) && range(other(d)) < 66) rangeIx[other(d)] = 1
   setDeckPct(d, clampPct(d, pct))
@@ -2184,6 +2277,7 @@ export const setPitchPercent = (d: Deck, pct: number) => {
 
 /** Set the pitch fader range for a deck to 33 or 66. */
 export const setPitchRange = (d: Deck, pct: 33 | 66) => {
+  cancelPitchGlide()
   rangeIx[d] = pct === 66 ? 1 : 0
   setPitch(d, clampPct(d, getPitch(d) * 100) / 100)
   sync(true)

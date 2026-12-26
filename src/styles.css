@@ -2978,6 +2978,13 @@ button:focus:not(:focus-visible),
   min-width: 0;
 }
 
+.mixer-chan-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .dj-ch-meter {
   display: block;
   width: 15px;
@@ -2991,10 +2998,54 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Per-deck 33/66 sits outside the pitch fader on wide screens only. */
+/* Per-deck 33/66 and pitch sync sit outside the pitch fader on wide screens only. */
+.mixer-outer-tools {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  flex: none;
+}
+
 .mixer-faders .dj-range-deck {
   display: none;
   flex: none;
+}
+
+.dj-sync-deck {
+  position: relative;
+  isolation: isolate;
+}
+
+.dj-sync-deck::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  z-index: -1;
+}
+
+.dj-sync-deck[data-sync="follow"] {
+  color: #0a0a0a;
+}
+
+.dj-sync-deck[data-sync="follow"]::before {
+  background: #d6d6d6;
+  box-shadow: none;
+}
+
+.dj-sync-deck[data-sync="lead"] {
+  color: #d6d6d6;
+}
+
+.dj-sync-deck[data-sync="lead"]::before {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+}
+
+.dj-sync-deck[data-sync="lead"] .dj-icon {
+  opacity: 0.72;
 }
 
 .mixer-knobs {
@@ -4081,21 +4132,28 @@ button:focus:not(:focus-visible),
     max-width: 100%;
   }
 
+  .mixer-outer-tools {
+    display: flex;
+  }
+
   .mixer-faders .dj-range-deck {
     display: inline-grid;
   }
 
-  .mixer-tools .dj-range {
+  .mixer-tools .dj-range,
+  .mixer-tools .dj-link {
     display: none;
   }
 
-  /* Keep brake/filter and key/slip under the faders now that 33/66 sits outside. */
+  /* Keep chip/meter, brake/filter and key/slip on the pitch+volume centre now that 33/66 sits outside. */
+  .mixer-chan[data-deck="a"] .mixer-chan-head,
   .mixer-chan[data-deck="a"] .mixer-knobs,
   .mixer-chan[data-deck="a"] .mixer-pills,
   .mixer-chan[data-deck="a"] .mixer-key {
     padding-left: calc(44px + 0.25rem);
   }
 
+  .mixer-chan[data-deck="b"] .mixer-chan-head,
   .mixer-chan[data-deck="b"] .mixer-knobs,
   .mixer-chan[data-deck="b"] .mixer-pills,
   .mixer-chan[data-deck="b"] .mixer-key {
