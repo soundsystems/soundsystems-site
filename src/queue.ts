@@ -8,12 +8,34 @@
 
 import type { Deck } from "./cd-drag.ts"
 import { syncCoverTint } from "./color-cycle-art.ts"
-import { getQueue, loadToDeck, moveNext, onPlayerChange, type Track } from "./player.ts"
+import { mountCrate, type CrateHandle, type CrateItem } from "./crate.ts"
+import { allTracks, getQueue, loadToDeck, loadTrackOnDeck, moveNext, onPlayerChange, trackBpm, type Track } from "./player.ts"
 
 let dialog: HTMLDialogElement | null = null
 let opener: HTMLElement | null = null
 let dragging = false
 let wired = false
+let crate: CrateHandle | null = null
+let crateOrder: string[] = []
+
+// Current playlist snapshot has no SoundCloud field. These are the public
+// pages for the tracks on sndsys.co; a snapshot `link` wins when present.
+const SOUNDCLOUD: Record<string, string> = {
+  "82773766": "https://soundcloud.com/xantonio/left-alone",
+  "2081b6e4": "https://soundcloud.com/xantonio/antonio-bummer-prod-by-woodpecker",
+  "7b649227": "https://soundcloud.com/xantonio/constantine-prod-by-snowee-masn",
+  cdbf2eff: "https://soundcloud.com/saveher/int0y0u",
+  "1000d4f7": "https://soundcloud.com/saveher/dreamland",
+  "6cb33142": "https://soundcloud.com/2seat/feelnothing",
+  "346f80d3": "https://soundcloud.com/2seat/dontwakemeup",
+  "086f270f": "https://soundcloud.com/saveher/still"
+}
+
+const trackLink = (t: Track) => {
+  const raw = typeof t.link === "string" ? t.link.trim() : ""
+  if (/^https:\/\/([a-z0-9-]+\.)?soundcloud\.com\//i.test(raw)) return raw
+  return SOUNDCLOUD[t.id] ?? ""
+}
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -96,9 +118,39 @@ const selectorFor = (n: Element | null) => {
   if (!n || !dialog?.contains(n)) return null
   const row = n.closest<HTMLElement>(".queue-row")
   if (n.classList.contains("queue-grip") && row?.dataset.id) return `.queue-row[data-id="${CSS.escape(row.dataset.id)}"] .queue-grip`
+  if (n.classList.contains("crate-load") && n instanceof HTMLElement)
+    return `.crate-load[data-deck="${n.dataset.deck}"]`
   if (n.classList.contains("queue-load") && n instanceof HTMLElement)
     return `.queue-load[data-deck="${n.dataset.deck}"][data-i="${n.dataset.i}"]`
+  if (n.classList.contains("crate")) return ".crate"
   return null
+}
+
+const crateItems = (): CrateItem[] => {
+  const q = getQueue()
+  const byId = new Map(allTracks().map((t) => [t.id, t]))
+  const next = crateOrder.filter((id) => byId.has(id))
+  for (const t of allTracks()) if (!next.includes(t.id)) next.push(t.id)
+  crateOrder = next
+  return next.flatMap((id) => {
+    const t = byId.get(id)
+    if (!t) return []
+    const decks: Array<"a" | "b"> = []
+    if (q.a?.id === t.id) decks.push("a")
+    if (q.b?.id === t.id) decks.push("b")
+    return [{ id: t.id, title: t.title, art: t.art ?? "", bpm: trackBpm(t), link: trackLink(t), decks }]
+  })
+}
+
+const loadCrate = (id: string, d: Deck) => {
+  const q = getQueue()
+  if ((d === "a" ? q.a : q.b)?.id === id) return
+  const title = allTracks().find((t) => t.id === id)?.title ?? ""
+  focusAfter = { sel: `.crate-load[data-deck="${d}"]` }
+  if (q.next.some((t) => t.id === id)) loadToDeck(id, d)
+  else void loadTrackOnDeck(id, d)
+  say(`Loaded ${title} onto deck ${d.toUpperCase()}`)
+  render()
 }
 const render = () => {
   if (!dialog || dragging) return
@@ -120,7 +172,10 @@ const render = () => {
       title: "drag to reorder"
     })
     grip.appendChild(gripIcon())
-    const title = el("span", "queue-title", undefined, t.title)
+    const href = trackLink(t)
+    const title = href
+      ? el("a", "queue-title", { href, target: "_blank", rel: "noopener noreferrer" }, t.title)
+      : el("span", "queue-title", undefined, t.title)
     title.title = t.title
     li.append(grip, title, loadButton(t, i, "a"), loadButton(t, i, "b"))
     list.appendChild(li)
@@ -128,6 +183,7 @@ const render = () => {
   list.scrollTop = keep
   dialog.querySelector<HTMLElement>(".queue-empty")!.hidden = q.next.length > 0
   list.hidden = q.next.length === 0
+  crate?.sync(crateItems())
   if (restore) {
     const n = dialog.querySelector<HTMLElement>(restore) ?? dialog.querySelector<HTMLElement>(".queue-close")
     n?.focus({ preventScroll: false })
@@ -243,6 +299,13 @@ const wire = (dlg: HTMLDialogElement) => {
     const t = e.target as Element | null
     if (t === dlg) return close() // backdrop
     if (t?.closest(".queue-close")) return close()
+    const crateLoad = t?.closest<HTMLElement>(".crate-load")
+    if (crateLoad) {
+      const id = crateLoad.dataset.id
+      if (!id) return
+      loadCrate(id, crateLoad.dataset.deck === "b" ? "b" : "a")
+      return
+    }
     const load = t?.closest<HTMLElement>(".queue-load")
     if (load) {
       const li = load.closest<HTMLElement>(".queue-row")
@@ -258,6 +321,7 @@ const wire = (dlg: HTMLDialogElement) => {
   })
 
   dlg.addEventListener("keydown", (e) => {
+    if ((e.target as Element | null)?.closest(".crate") && e.key !== "Tab") return
     const grip = (e.target as Element | null)?.closest<HTMLElement>(".queue-grip")
     if (grip && (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Home" || e.key === "End")) {
       const li = grip.closest<HTMLElement>(".queue-row")!
@@ -294,6 +358,7 @@ const wire = (dlg: HTMLDialogElement) => {
   dlg.addEventListener("close", () => {
     endDrag(false)
     if (!dlg.open) dlg.querySelectorAll<HTMLElement>(".queue-deck").forEach((row) => syncCoverTint(row, ""))
+    crate?.pause()
     document.documentElement.classList.remove("queue-open")
     if (opener?.isConnected) opener.focus({ preventScroll: true })
     opener = null
@@ -315,6 +380,9 @@ const build = () => {
   const decks = el("ol", "queue-decks", { "aria-label": "On the decks" })
   decks.append(deckRow("a"), deckRow("b"))
   panel.appendChild(decks)
+  const crateHost = el("div", "crate")
+  panel.appendChild(crateHost)
+  crate = mountCrate(crateHost, loadCrate)
   panel.appendChild(el("h3", "queue-sub font-mono", undefined, "up next"))
   panel.appendChild(el("p", "queue-empty font-mono", undefined, "nothing else queued"))
   const list = el("ol", "queue-list", { "aria-label": "Up next" })
@@ -350,6 +418,7 @@ export const openQueue = (from?: HTMLElement | null) => {
   opener = from ?? (document.activeElement as HTMLElement | null)
   render()
   if (!dialog.open) dialog.showModal()
+  crate?.resume()
   document.documentElement.classList.add("queue-open")
   // First focus: the close button, so Esc / Enter dismisses without surprises.
   dialog.querySelector<HTMLElement>(".queue-close")?.focus({ preventScroll: true })

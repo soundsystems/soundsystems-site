@@ -2,13 +2,24 @@
 
 ## Unreleased
 
-## 0.15.73 - 2026-12-26
-<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:40:00+00:00" -->
+## 0.15.75 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:35:00+00:00" -->
 
+- Keep the home wordmark at its resting size and zoom it with a composite `transform` on `.cc-word-text` while a deck is playing. The zoom follows the stronger deck's motor envelope, so pressing play reaches the full size even with the crossfader centred: rest stays 1, cruise reaches 1.66 below 48rem and 3.33 from 48rem, then clamps and shifts so the scaled mark stays inside the padded viewport. `prefers-reduced-motion` keeps the zoom at rest. The h1 and its letters use `user-select: none` and a default cursor, with pointer only while the palette tap target is active.
 - Add a listen-only `AnalyserNode` on the post-limiter master bus (`Engine.masterAnalyser`). The tap has no downstream connection, so speakers, `tapMaster` recording, `connectMasterTap`, and the iOS background media-element route stay on the same limiter output.
 - Remove the 35 px meter from the BPM strip and restore that readout to its centered layout. A single `.dj-phase` canvas stays in the strip and draws two ticks from each deck's track time, BPM and grid offset.
 - Add a 3-by-9 green/amber/red peak meter above each mixer channel chip. `Engine.channelAnalyser` taps each deck after the up-fader and before the crossfader, so a cut deck still meters. Peaks come from `getFloatTimeDomainData` and map through a -36 dB to 0 dB scale. The previous BPM meter felt dull because it read the post-crossfader scope tap and then multiplied the linear peak by 6.5, which either sat low or slammed full. Peak-hold falls slowly, and the top row holds red for 700 ms after a clip. Meters go dark when the deck is paused or sound is muted.
-- Put a dedicated 7.5 rem XY master-filter pad at the top of `.mixer-fx`, between the two channels. X sweeps low-pass to high-pass around a center bypass, Y sets resonance. Pointer capture keeps the drag alive outside the pad. Unlatched release snaps back to bypass; the `l` latch holds the last point, and a center tap or unlatch resets it. The engine inserts wide-open high-pass then low-pass after master gain and before the limiter, and glides cutoff and Q with `setTargetAtTime`. Idle is a dim still grid. The animation frame loop stops once the mix is silent, trails have faded, both decks are not playing, and the filter is bypassed. `prefers-reduced-motion` snaps a still or 480 ms meter with no flash. The level meter travels with the tempo readout into the phone mixer sheet.
+- Put a dedicated 7.5 rem XY master-filter pad at the top of `.mixer-fx`, between the two channels. X sweeps low-pass to high-pass around a center bypass, Y sets resonance. Pointer capture keeps the drag alive outside the pad. Unlatched release snaps back to bypass; the `l` latch holds the last point, and a center tap or unlatch resets it. The engine inserts wide-open high-pass then low-pass after master gain and before the limiter, and glides cutoff and Q with `setTargetAtTime`. Idle is a dim still grid. The animation frame loop stops once the mix is silent, trails have faded, both decks are not playing, and the filter is bypassed. `prefers-reduced-motion` snaps a still or 480 ms meter with no flash. The phase mark travels with the tempo readout into the phone mixer sheet.
+
+## 0.15.74 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:14:51+00:00" -->
+
+- Add `morphicons` 2.0.2 and lazy-load `src/morph-icons.ts` after hydrate. Bind `morphicons/dom` `createMorph` to deck A/B and mixer play/pause, the speaker mute overlays (including the mini player), and the playlist/mixer triggers so they morph to close while those sheets are open. Keep the original 24×24 SVG boxes, `currentColor`, and CSS display-swap as the pre-JS fallback. `reducedMotion: "user"` jumps; the shared spring is `smooth`. Filled play/pause and mixed playlist/mixer icons load the region chunk on idle.
+
+## 0.15.73 - 2026-12-26
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->
+
+- Playlist record crate in `src/crate.ts`, mounted from the lazy `src/queue.ts` dialog. Fixed hit bands map pointer x to a sleeve so a standing record cannot slide out from under the pointer. Each sleeve runs lift, lean and shift springs on rAF, staggered 40ms outward from the active index; `prefers-reduced-motion` snaps. The rAF loop writes transform only: width and height are set on mount and resize, z-index only when the active index changes, and the loop, ResizeObserver and pointer work pause while the dialog is closed. Crate order stays stable for the session. A/B buttons reuse the existing deck load path, and `loadTrackOnDeck` covers a record already sitting on the other deck. A tap that is not a scrub, or the metadata title, opens the track SoundCloud page in a new tab. `/api/playlist` passes through a snapshot `link` when it is a SoundCloud URL; the current eight tracks fall back to their public pages. The crate lives in the queue chunk, so first paint is unchanged.
 
 ## 0.15.72 - 2026-12-23
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-23T17:24:00+00:00" -->
