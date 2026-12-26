@@ -963,7 +963,7 @@ const DjPanel = AppDef.fragment((h) =>
 )
 
 const ServicesCd = AppDef.fragment((h, flipped: boolean) =>
-  h.section.class("mb-16 cd-section").children(
+  h.section.attrs({ class: "mb-16 cd-section", "data-active-deck": "a" }).children(
     h.h2.class("mb-6 page-heading").children("services"),
     h.button
       .attrs({

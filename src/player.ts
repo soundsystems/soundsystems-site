@@ -1406,6 +1406,9 @@ const syncUi = () => {
     if (root.hidden !== (!has && playlistSettled)) root.hidden = !has && playlistSettled
     root.classList.toggle("is-waiting", pending)
   })
+  document.querySelectorAll<HTMLElement>(".cd-section").forEach((el) => {
+    if (el.querySelector(".cd-player")) el.dataset.activeDeck = active
+  })
   document.querySelectorAll<HTMLButtonElement>(".cd-play,.deck-play").forEach((play) => {
     const d: Deck = play.dataset.deck === "b" ? "b" : "a"
     const st = decks[d]
@@ -1416,6 +1419,11 @@ const syncUi = () => {
     setLabel(play, `${playing ? "Pause" : "Play"} deck ${d.toUpperCase()}`)
     play.toggleAttribute("aria-busy", st.loading)
     play.classList.toggle("is-loading", st.loading)
+  })
+  // Each transport ring borrows that deck's own cover tint.
+  document.querySelectorAll<HTMLButtonElement>(".cd-play,.deck-play,.cd-cue").forEach((btn) => {
+    const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
+    syncCoverTint(btn, decks[d].track?.art ?? "", "data-cover-tint")
   })
   document.querySelectorAll<HTMLButtonElement>(".cd-prev,.cd-next,.deck-next").forEach((b) => {
     const d: Deck = b.dataset.deck === "b" ? "b" : "a"
