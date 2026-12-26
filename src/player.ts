@@ -15,6 +15,7 @@ import { isHeld, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTranspo
 import { censorWallSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
+import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
@@ -416,15 +417,18 @@ export const stemSolo = (d: Deck, k: StemKind) => setStem(d, k, "solo")
 // it changes the platter speed, so tempo and pitch move together.
 const pitch: Record<Deck, number> = { a: 0, b: 0 }
 
-// Logo easter eggs. 300 mode screws both decks to 0.78x with key lock off so
-// pitch drops with the platter. Hold-to-brake uses the same wind-down /
-// wind-up ramps as pause and play, without changing deck transport mode.
+// Logo easter eggs. 300 mode writes the 0.78x screw onto both pitch faders
+// (-22%) with key lock off so pitch drops with the platter. Hold-to-brake
+// uses the same wind-down / wind-up ramps as pause and play, without
+// changing deck transport mode.
 export { SCREW_RATE }
-let screw = 1
+const MODE300_PITCH = Math.round((SCREW_RATE - 1) * 100) / 100
+let mode300 = false
 let logoBrake = false
+let savedPitch: Record<Deck, number> | null = null
 let savedKeyLock: Record<Deck, boolean> | null = null
-export const getMode300 = () => screw !== 1
-export const deckCruise = (d: Deck) => (1 + pitch[d]) * screw
+export const getMode300 = () => mode300
+export const deckCruise = (d: Deck) => 1 + pitch[d]
 export const setLogoBrake = (on: boolean) => {
   if (logoBrake === on) return
   logoBrake = on
@@ -433,13 +437,25 @@ export const setLogoBrake = (on: boolean) => {
 export const setMode300 = (on: boolean) => {
   if (on === getMode300()) return
   if (on) {
+    savedPitch = { a: pitch.a, b: pitch.b }
     savedKeyLock = { a: keyLock.a, b: keyLock.b }
     keyLock.a = false
     keyLock.b = false
     pushKeyLock()
-    screw = SCREW_RATE
+    pitch.a = MODE300_PITCH
+    pitch.b = MODE300_PITCH
+    mode300 = true
+    persistDblcupUnlock()
+    try {
+      doubleDeck("a", "b")
+    } catch {}
   } else {
-    screw = 1
+    mode300 = false
+    if (savedPitch) {
+      pitch.a = savedPitch.a
+      pitch.b = savedPitch.b
+      savedPitch = null
+    }
     if (savedKeyLock) {
       keyLock.a = savedKeyLock.a
       keyLock.b = savedKeyLock.b

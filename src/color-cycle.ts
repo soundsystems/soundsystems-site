@@ -1,11 +1,11 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { cyclePaletteNames, dblcupUnlocks, DBLCUP_PALETTE, DBLCUP_STORE } from "./color-cycle-dblcup.ts"
+import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { dimWordRows, newVolumeMeter, rmsLevel, stepAudibleGate, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
-import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
+import { currentBpm, currentTrack, getMode300, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
@@ -53,14 +53,7 @@ import { getEngine } from "./sound.ts"
 type Choice = "track" | PaletteName
 const STORE = "sndsys:palette"
 const FALLBACK: PaletteName = "neon"
-const readDblcup = () => {
-  try {
-    return localStorage.getItem(DBLCUP_STORE) === "1"
-  } catch {
-    return false
-  }
-}
-let dblcupUnlocked = readDblcup()
+let dblcupUnlocked = readDblcupUnlock()
 const paletteNames = (): Choice[] => ["track", ...cyclePaletteNames(dblcupUnlocked)]
 const loadPalette = (): Choice => {
   try {
@@ -271,18 +264,9 @@ const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | un
   }
 }
 
-const maybeUnlockDblcup = () => {
-  if (dblcupUnlocked) return
-  const ta = currentTrack("a")
-  const tb = currentTrack("b")
-  if (!dblcupUnlocks(
-    { playing: isPlaying("a"), pitch: getPitch("a"), trackId: ta?.id ?? null, trackUrl: ta?.url ?? null },
-    { playing: isPlaying("b"), pitch: getPitch("b"), trackId: tb?.id ?? null, trackUrl: tb?.url ?? null }
-  )) return
+const applyDblcupPalette = () => {
   dblcupUnlocked = true
-  try {
-    localStorage.setItem(DBLCUP_STORE, "1")
-  } catch {}
+  persistDblcupUnlock()
   palette = DBLCUP_PALETTE
   for (const d of DECKS) word[d].art = null
   pickRamps(true)
@@ -293,9 +277,32 @@ const maybeUnlockDblcup = () => {
   redraw()
 }
 
+const maybeUnlockDblcup = () => {
+  if (dblcupUnlocked) return
+  const ta = currentTrack("a")
+  const tb = currentTrack("b")
+  if (!dblcupUnlocks(
+    { playing: isPlaying("a"), pitch: getPitch("a"), trackId: ta?.id ?? null, trackUrl: ta?.url ?? null },
+    { playing: isPlaying("b"), pitch: getPitch("b"), trackId: tb?.id ?? null, trackUrl: tb?.url ?? null }
+  )) return
+  applyDblcupPalette()
+}
+
+let mode300PaletteArmed = false
+const maybeActivateMode300Dblcup = () => {
+  const on = getMode300()
+  if (on && !mode300PaletteArmed) {
+    applyDblcupPalette()
+    mode300PaletteArmed = true
+    return
+  }
+  if (!on) mode300PaletteArmed = false
+}
+
 const retarget = () => {
   playing = isPlaying()
   if (playing) askDj()
+  maybeActivateMode300Dblcup()
   maybeUnlockDblcup()
   syncPalette()
   pickRamps(!raf())
