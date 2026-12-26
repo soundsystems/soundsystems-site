@@ -644,7 +644,7 @@ const MixerDrawer = (h: H) =>
         h.div.class("mixer-fx").children(
           h.div.class("dj-xy").children(
             h.canvas.attrs({ class: "dj-xy-pad", width: "120", height: "120", "aria-hidden": "true" }),
-            h.button.attrs({ type: "button", class: "dj-xy-latch font-mono", "aria-pressed": "false", "aria-label": "Latch filter" }).children("l")
+            h.button.attrs({ type: "button", class: "dj-xy-latch font-mono", "aria-pressed": "false", "aria-label": "Latch effect" }).children("l")
           ),
           h.div.class("mixer-layers").children(
             h.div.attrs({ class: "mixer-layer", "data-layer": "fx" }).children(
@@ -938,7 +938,7 @@ const DjPanel = AppDef.fragment((h) =>
             "aria-label": "Slip mode on deck A",
             title: "slip a"
           })
-          .children("slip"),
+          .children("slip a"),
         StemButtons(h, "a", true)
       ),
       h.div.class("dj-slip-side").children(
@@ -952,7 +952,7 @@ const DjPanel = AppDef.fragment((h) =>
             "aria-label": "Slip mode on deck B",
             title: "slip b"
           })
-          .children("slip")
+          .children("slip b")
       )
     ),
     h.div.attrs({ class: "mixer-backdrop", "aria-hidden": "true" }),

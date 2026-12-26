@@ -3201,8 +3201,7 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Play/pause for the selected deck: a tool in the mixer's bottom row.
-   Stays visible on the phone/tablet sheet and in the inline wide-screen mixer. */
+/* Play/pause for the selected deck: a tool in the mixer's bottom row. */
 .dj-play {
   color: #d6d6d6;
 }
@@ -3877,8 +3876,16 @@ button:focus:not(:focus-visible),
   display: flex;
   justify-content: space-between;
   width: 100%;
-  max-width: 16rem;
+  max-width: 18rem;
   margin-top: -0.25rem;
+}
+
+/* Page slip toggles name the deck so A and B stay distinct outside the mixer. */
+.dj-slip-main {
+  width: auto;
+  min-width: 44px;
+  padding: 0 0.4rem;
+  white-space: nowrap;
 }
 
 .dj-slip-side {

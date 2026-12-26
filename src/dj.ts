@@ -45,7 +45,8 @@ import {
   type StemKind
 } from "./player.ts"
 import { getEngine, onSoundChange } from "./sound.ts"
-import { holdPhosphor, installPhosphor } from "./phosphor.ts"
+import { holdPhosphor, installPhosphor, setXyPadHandler } from "./phosphor.ts"
+import { mapXyToFx } from "./xy-pad.ts"
 import { holdScope, installScope } from "./scope.ts"
 
 // Stacked waveforms live with the tempo readout. On phones they take no space
@@ -101,6 +102,9 @@ let fxWet = 0 // percent (depth for trans and roll)
 let fxBeat = 5 // index into BEATS (1 beat)
 let fxPos = 0 // filter FX position, -100 (low-pass side) .. 100 (high-pass side), 0 = band-pass
 let fxOn = true // master FX switch (keeps the dry/wet and type while off)
+/** Live XY pad override. Null when the pad is idle, so the knobs own the FX. */
+let padHold: { x: number; y: number } | null = null
+const PAD_BPM = 110
 const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 let linked = false // pitch link: moving one pitch fader moves the other
@@ -244,21 +248,52 @@ const filterWobbles = () => fxType === "filter" && fxBeat > 0
 // Which decks the FX are on: the fx deck chip (a+b, a, b) and set_fx deck.
 export type FxDeck = "a" | "b" | "both"
 let fxDeck: FxDeck = "both"
-const applyFx = () =>
-  getEngine()?.setFx({
+const padMap = () => (padHold ? mapXyToFx(fxType, padHold.x, padHold.y) : null)
+const padBeatSeconds = (d: Deck, beats: number) => (beats * 60) / (currentBpm(d) || PAD_BPM)
+const applyFx = () => {
+  const e = getEngine()
+  if (!e) return
+  // The pad no longer owns a private master filter. Keep that path bypassed
+  // so a previous filter sweep cannot stick after the selected FX changes.
+  e.setMasterFilter(0, 0.5)
+  const pad = padMap()
+  const beats = pad && (fxType === "trans" || fxType === "roll") ? pad.beats : BEATS[fxBeat].v
+  e.setFx({
     type: fxType,
-    wet: fxOn ? fxWet / 100 : 0,
-    seconds: fxSecOverride ?? fxSeconds(),
-    depth: fxDepth,
+    wet: fxOn ? (pad ? pad.wet : fxWet / 100) : 0,
+    seconds: pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds()),
+    depth: pad ? pad.depth : fxDepth,
     // trans and roll run in each deck, on that deck's own beat grid (track time)
     steps: {
-      a: (BEATS[fxBeat].v * 60) / (currentBpm("a") || 120),
-      b: (BEATS[fxBeat].v * 60) / (currentBpm("b") || 120)
+      a: pad && (fxType === "trans" || fxType === "roll") ? padBeatSeconds("a", beats) : (BEATS[fxBeat].v * 60) / (currentBpm("a") || PAD_BPM),
+      b: pad && (fxType === "trans" || fxType === "roll") ? padBeatSeconds("b", beats) : (BEATS[fxBeat].v * 60) / (currentBpm("b") || PAD_BPM)
     },
-    pos: fxPos / 100,
-    wobble: filterWobbles(),
+    pos: pad && fxType === "filter" ? pad.pos : fxPos / 100,
+    wobble: pad && fxType === "filter" ? false : filterWobbles(),
     decks: { a: fxDeck !== "b", b: fxDeck !== "a" }
   })
+}
+/** Drive the selected FX from the XY pad. `active` false restores the knobs. */
+export const setXyPad = (x: number, y: number, active: boolean) => {
+  padHold = active ? { x, y } : null
+  applyFx()
+  const mapped = padMap()
+  document.querySelectorAll<HTMLElement>(".dj-xy").forEach((el) => {
+    el.dataset.fx = fxType
+    el.dataset.on = padHold ? "true" : "false"
+    if (mapped) {
+      el.dataset.wet = mapped.wet.toFixed(3)
+      el.dataset.beats = String(mapped.beats)
+      el.dataset.pos = mapped.pos.toFixed(3)
+      el.dataset.seconds = mapped.seconds.toFixed(3)
+    } else {
+      delete el.dataset.wet
+      delete el.dataset.beats
+      delete el.dataset.pos
+      delete el.dataset.seconds
+    }
+  })
+}
 export const getFxDeck = () => fxDeck
 const nextFxDeck = (d: FxDeck): FxDeck => (d === "both" ? "a" : d === "a" ? "b" : "both")
 export const setFxDeck = (d: FxDeck) => {
@@ -1243,6 +1278,7 @@ export const installDj = () => {
   installed = true
   installScope()
   installPhosphor()
+  setXyPadHandler(setXyPad)
   document.addEventListener("selectstart", blockControlSelection)
   document.addEventListener("contextmenu", blockControlSelection)
   void import("./waveform.ts").then((m) => {
@@ -1494,6 +1530,7 @@ export const installDj = () => {
     if (btn.classList.contains("dj-fx-type")) {
       fxType = (btn.dataset.type as FxType) ?? "reverb"
       applyFx()
+      setXyPad(padHold?.x ?? 0, padHold?.y ?? 0.5, !!padHold)
       return sync()
     }
     if (btn.classList.contains("dj-skip-back")) jump(-1)
@@ -1780,13 +1817,18 @@ export const setFxAgent = (opts: { type?: FxType | 'off'; mix?: number; seconds?
   return fxState()
 }
 
-export const fxState = () => ({
-  type: fxWet > 0 && fxOn ? fxType : 'off',
-  mix: fxOn ? fxWet / 100 : 0,
-  seconds: Math.round((fxSecOverride ?? fxSeconds()) * 1000) / 1000,
-  amount: fxDepth,
-  deck: fxDeck
-})
+export const fxState = () => {
+  const pad = padMap()
+  const mix = fxOn ? (pad ? pad.wet : fxWet / 100) : 0
+  const seconds = pad && (fxType === "reverb" || fxType === "flanger") ? pad.seconds : (fxSecOverride ?? fxSeconds())
+  return {
+    type: mix > 0 && fxOn ? fxType : 'off',
+    mix,
+    seconds: Math.round(seconds * 1000) / 1000,
+    amount: pad ? pad.depth : fxDepth,
+    deck: fxDeck
+  }
+}
 
 
 /** Tempo match deck d to the other deck, like the sync button aimed at it. */

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { runInNewContext } from "node:vm"
 import * as motion from "../src/color-cycle-motion.ts"
+import * as volume from "../src/color-cycle-volume.ts"
 import * as geometry from "../src/color-cycle-word.ts"
 
 const canvasFixture = (position = 0, channel = 1) => {
@@ -29,7 +30,7 @@ const canvasFixture = (position = 0, channel = 1) => {
     addEventListener: noop, hasAttribute: () => true, toggleAttribute: noop
   }
   const env = {
-    ...geometry, ...motion,
+    ...geometry, ...motion, ...volume,
     window: { devicePixelRatio: 1 },
     document: {
       querySelector: () => heading, querySelectorAll: () => [],
@@ -53,6 +54,10 @@ const canvasFixture = (position = 0, channel = 1) => {
       scopeAnalyser: () => ({
         getFloatFrequencyData: (a: Float32Array) => a.fill(-Infinity),
         frequencyBinCount: 1024, context: {sampleRate: 48000}, fftSize: 2048
+      }),
+      masterAnalyser: () => ({
+        getFloatTimeDomainData: (a: Float32Array) => a.fill(0),
+        fftSize: 2048
       })
     })
   }

@@ -1,7 +1,7 @@
 // Channel peak meters sit above each mixer strip. The mixer center holds
-// the XY master-filter pad. A single phase canvas in the BPM strip shows
+// the XY pad for the selected FX. A single phase canvas in the BPM strip shows
 // deck lock. The loop stops once audio is silent, trails have faded, and
-// the filter is bypassed.
+// the pad is idle.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -58,6 +58,7 @@ let held = false
 let last = 0
 let latched = false
 let dragging = false
+let padTouched = false
 let padX = 0
 let padY = 0.5
 let snapX = 0
@@ -222,10 +223,18 @@ const paintTrail = (x: number, y: number, amt: number) => {
   }
 }
 
-const applyFilter = (x: number, y: number) => {
+type PadHandler = (x: number, y: number, active: boolean) => void
+let padHandler: PadHandler | null = null
+export const setXyPadHandler = (fn: PadHandler) => {
+  padHandler = fn
+}
+
+const padDriving = () => (dragging || latched) && padTouched
+
+const applyPad = (x: number, y: number) => {
   padX = x
   padY = y
-  getEngine()?.setMasterFilter(x, y)
+  padHandler?.(x, y, padDriving())
 }
 
 const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
@@ -240,7 +249,7 @@ const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
   return peakAbs(buf)
 }
 
-const filterBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
+const padBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
 
 const tick = (nowMs: number, snap: boolean) => {
   const engine = getEngine()
@@ -258,7 +267,8 @@ const tick = (nowMs: number, snap: boolean) => {
     snapY += (0.5 - snapY) * k
     if (Math.abs(snapX) < 0.01) snapX = 0
     if (Math.abs(snapY - 0.5) < 0.01) snapY = 0.5
-    applyFilter(snapX, snapY)
+    padX = snapX
+    padY = snapY
   }
 
   const muted = !isSoundOn()
@@ -276,7 +286,7 @@ const tick = (nowMs: number, snap: boolean) => {
   }
 
   if (dragging) paintTrail(padX, padY, 1)
-  else if (snap && !filterBusy()) padGlow.fill(0)
+  else if (snap && !padBusy()) padGlow.fill(0)
 
   for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
   drawXy()
@@ -284,7 +294,7 @@ const tick = (nowMs: number, snap: boolean) => {
   const both = isPlaying("a") && isPlaying("b")
   let padLive = false
   for (let i = 0; i < padGlow.length; i++) if (padGlow[i]! > DECAY_EPS) padLive = true
-  return live || both || filterBusy() || padLive
+  return live || both || padBusy() || padLive
 }
 
 const stop = () => {
@@ -358,12 +368,13 @@ const syncLatch = () => {
   document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.setAttribute("aria-pressed", latched ? "true" : "false")
 }
 
-const resetFilter = () => {
+const resetPad = () => {
   latched = false
   dragging = false
+  padTouched = false
   snapX = 0
   snapY = 0.5
-  applyFilter(0, 0.5)
+  applyPad(0, 0.5)
   syncLatch()
   kick()
 }
@@ -383,18 +394,19 @@ const onPadDown = (e: PointerEvent) => {
   if (!c || e.button !== 0) return
   e.preventDefault()
   dragging = true
+  padTouched = true
   try {
     c.setPointerCapture(e.pointerId)
   } catch {}
   if (isSoundOn()) void loadEngine()
   const p = pointOf(c, e)
   if (latched && Math.abs(p.x) < DEAD && Math.abs(p.y - 0.5) < 0.18) {
-    resetFilter()
+    resetPad()
     return
   }
   snapX = p.x
   snapY = p.y
-  applyFilter(p.x, p.y)
+  applyPad(p.x, p.y)
   paintTrail(p.x, p.y, 1)
   kick()
 }
@@ -406,7 +418,7 @@ const onPadMove = (e: PointerEvent) => {
   const p = pointOf(c, e)
   snapX = p.x
   snapY = p.y
-  applyFilter(p.x, p.y)
+  applyPad(p.x, p.y)
   paintTrail(p.x, p.y, 1)
   kick()
 }
@@ -419,6 +431,8 @@ const onPadUp = (e: PointerEvent) => {
   if (!latched) {
     snapX = padX
     snapY = padY
+    padTouched = false
+    applyPad(padX, padY)
   }
   kick()
 }
@@ -443,8 +457,14 @@ export const installPhosphor = () => {
   pad?.addEventListener("pointercancel", onPadUp)
   document.querySelector<HTMLButtonElement>(".dj-xy-latch")?.addEventListener("click", () => {
     latched = !latched
-    if (!latched) resetFilter()
-    else syncLatch()
+    if (!latched) resetPad()
+    else {
+      padTouched = true
+      snapX = padX
+      snapY = padY
+      syncLatch()
+      applyPad(padX, padY)
+    }
     kick()
   })
   document.addEventListener("visibilitychange", () => {
