@@ -251,27 +251,46 @@ const applyStems = (d: Deck) => {
   eng.setStemGains(d, g)
   waveApi?.setWaveStemGains(d, g)
 }
-const YIELD_STRIDE = 1 << 16
 const yieldMain = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+// iOS WebKit can Jetsam if the next decodeAudioData starts before the previous
+// AudioBuffer has been released. A short gap lets native decode memory drop.
+const DECODE_GAP_MS = 100
+const decodeGap = () => new Promise<void>((resolve) => window.setTimeout(resolve, DECODE_GAP_MS))
+const staleStem = (d: Deck, s: StemState, seq: number, ac: AbortController) =>
+  ac.signal.aborted || seq !== decks[d].seq || stem[d] !== s
 
-// A stem decoded at another rate than its track (a decoder fell back to the
-// audio context's rate) is resampled onto the track's timeline.
-const resample = async (a: Int16Array, from: number, to: number) => {
-  if (from === to) return a
-  const n = Math.round((a.length * to) / from)
-  const out = new Int16Array(n)
-  const k = from / to
-  const last = a.length - 1
-  for (let i = 0; i < n; i++) {
-    const x = i * k
-    const j = Math.floor(x)
-    const f = x - j
-    const y0 = a[Math.min(j, last)]!
-    out[i] = y0 + (a[Math.min(j + 1, last)]! - y0) * f
-    if (i > 0 && (i & (YIELD_STRIDE - 1)) === 0) await yieldMain()
-  }
-  return out
+const fetchStem = async (url: string, signal: AbortSignal) => {
+  const r = await fetch(url, { signal })
+  if (!r.ok) throw new Error(String(r.status))
+  return r.arrayBuffer()
 }
+
+// One stem at a time: fetch, decode to Int16 at the track rate, drop the
+// compressed bytes, then the next stem. Holding both MP3s plus two decoded
+// AudioBuffers is what OOMs iOS Chrome / Safari.
+const decodeStemFile = async (
+  d: Deck,
+  s: StemState,
+  seq: number,
+  ac: AbortController,
+  url: string,
+  ctx: BaseAudioContext,
+  sr: number
+) => {
+  for (let tries = 0; ; tries++) {
+    try {
+      if (staleStem(d, s, seq, ac)) return null
+      const data = await fetchStem(url, ac.signal)
+      if (staleStem(d, s, seq, ac)) return null
+      const out = await decode(data, ctx, sr)
+      return out.pcm
+    } catch (e) {
+      if (staleStem(d, s, seq, ac)) return null
+      if (tries > 0) throw e
+    }
+  }
+}
+
 // One stem decode pipeline at a time, including across decks. Two overlapping
 // decodeAudioData calls is where phones (especially Low Power Mode) fall over.
 let stemGate: Promise<void> = Promise.resolve()
@@ -287,39 +306,16 @@ const loadStemsNow = async (d: Deck) => {
   s.loading = true
   syncUi()
   try {
-    // Both download at once, but decode one after the other: two decodes at
-    // a time is where phones fall over (memory, or a decoder that bails).
-    const files = [t.stems.vocals, t.stems.drums].map(async (u) => {
-      const r = await fetch(u, { signal: ac.signal })
-      if (!r.ok) throw new Error(String(r.status))
-      return r.arrayBuffer()
-    })
-    for (const f of files) f.catch(() => {})
-    const pcm: Int16Array[] = []
-    for (const [i, f] of files.entries()) {
-      // one retry: a flaky phone connection or a decoder hiccup shouldn't
-      // leave the stem buttons dead
-      for (let tries = 0; ; tries++) {
-        try {
-          if (ac.signal.aborted || seq !== st.seq || stem[d] !== s) return
-          const data = tries
-            ? await (await fetch(i ? t.stems.drums : t.stems.vocals, { signal: ac.signal })).arrayBuffer()
-            : await f
-          const out = await decode(data, eng.ctx)
-          pcm.push(await resample(out.pcm, out.sr, st.sr))
-          break
-        } catch (e) {
-          if (ac.signal.aborted || seq !== st.seq || stem[d] !== s) return
-          if (tries > 0) throw e
-        }
-      }
-    }
-    const [v, dr] = pcm as [Int16Array, Int16Array]
-    if (seq !== st.seq || stem[d] !== s) return
+    let v: Int16Array | null = await decodeStemFile(d, s, seq, ac, t.stems.vocals, eng.ctx, st.sr)
+    if (!v || staleStem(d, s, seq, ac)) return
+    let dr: Int16Array | null = await decodeStemFile(d, s, seq, ac, t.stems.drums, eng.ctx, st.sr)
+    if (!dr || staleStem(d, s, seq, ac)) return
     const lag = await stemLag(st.probe, v, dr, st.sr, yieldMain)
-    if (seq !== st.seq || stem[d] !== s) return
+    if (staleStem(d, s, seq, ac)) return
     const fv = fitStem(v, st.len, lag)
     const fd = fitStem(dr, st.len, lag)
+    if (fv !== v) v = null
+    if (fd !== dr) dr = null
     // Measure the visual first, while the buffers are still on this thread.
     // loadStems transfers them to the worklet and detaches the arrays.
     if (waveApi) {
@@ -329,7 +325,7 @@ const loadStemsNow = async (d: Deck) => {
         // A visual-only failure must not block the audio buffer transfer.
       }
     }
-    if (seq !== st.seq || stem[d] !== s) return
+    if (staleStem(d, s, seq, ac) || !getEngine()?.hasTrack(d)) return
     eng.loadStems(d, fv, fd)
     s.ready = true
     applyStems(d)
@@ -613,38 +609,92 @@ const withTimeout = <T>(p: Promise<T>, ms: number) =>
   })
 
 // decodeAudioData is serialized: a track load and a stem tap must not decode
-// together on a phone. Conversion to Int16 yields so a long buffer cannot
-// freeze the mixer or turn a stem tap into a stuck hold.
+// together on a phone. Each decode uses a fresh OfflineAudioContext (WebKit
+// cannot reuse one) and converts straight to mono Int16 at the target rate so
+// the Float32 AudioBuffer can be dropped before the next file.
 let decodeGate: Promise<void> = Promise.resolve()
-let decodeOffline: OfflineAudioContext | null = null
-const decodeOfflineCtx = () => {
-  if (!decodeOffline) decodeOffline = new OfflineAudioContext(1, 1, DECODE_RATE)
-  return decodeOffline
-}
-const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext) => {
-  const copy = data.slice(0)
-  let audio: AudioBuffer
-  try {
-    audio = await withTimeout(decodeOfflineCtx().decodeAudioData(data), 45000)
-  } catch {
-    decodeOffline = null
-    audio = await withTimeout(ctx.decodeAudioData(copy), 45000)
-  }
-  const n = audio.length
+const toInt16 = (v: number) => (v < -1 ? -32768 : v > 1 ? 32767 : Math.round(v * 32767))
+const decodeAudioData = (audioCtx: BaseAudioContext, data: ArrayBuffer) =>
+  withTimeout(
+    new Promise<AudioBuffer>((resolve, reject) => {
+      let settled = false
+      const ok = (buf: AudioBuffer) => {
+        if (settled) return
+        settled = true
+        resolve(buf)
+      }
+      const bad = (err?: unknown) => {
+        if (settled) return
+        settled = true
+        reject(err ?? new Error("decode"))
+      }
+      try {
+        const pending = audioCtx.decodeAudioData(data, ok, bad)
+        if (pending && typeof pending.then === "function") pending.then(ok, bad)
+      } catch (err) {
+        bad(err)
+      }
+    }),
+    45000
+  )
+const mixToInt16 = (audio: AudioBuffer, targetSr: number) => {
+  const srcSr = audio.sampleRate
   const chans = audio.numberOfChannels
-  const out = new Int16Array(n)
-  const planes = Array.from({ length: chans }, (_, c) => audio.getChannelData(c))
-  for (let i = 0; i < n; i++) {
-    let v = 0
-    for (let c = 0; c < chans; c++) v += planes[c][i]
-    v /= chans
-    out[i] = v < -1 ? -32768 : v > 1 ? 32767 : Math.round(v * 32767)
-    if (i > 0 && (i & (YIELD_STRIDE - 1)) === 0) await yieldMain()
+  const srcN = audio.length
+  const planes: Float32Array[] = []
+  for (let c = 0; c < chans; c++) planes.push(audio.getChannelData(c))
+  const at = (i: number) => {
+    let v = planes[0]![i]!
+    for (let c = 1; c < chans; c++) v += planes[c]![i]!
+    return chans === 1 ? v : v / chans
   }
-  return { pcm: out, sr: audio.sampleRate }
+  if (srcSr === targetSr || srcN === 0) {
+    const out = new Int16Array(srcN)
+    for (let i = 0; i < srcN; i++) out[i] = toInt16(at(i))
+    planes.length = 0
+    return out
+  }
+  const n = Math.max(1, Math.round((srcN * targetSr) / srcSr))
+  const out = new Int16Array(n)
+  const k = srcSr / targetSr
+  const last = srcN - 1
+  for (let i = 0; i < n; i++) {
+    const x = i * k
+    const j = Math.min(Math.floor(x), last)
+    const f = x - j
+    const y0 = at(j)
+    const y1 = at(Math.min(j + 1, last))
+    out[i] = toInt16(y0 + (y1 - y0) * f)
+  }
+  planes.length = 0
+  return out
 }
-const decode = (data: ArrayBuffer, ctx: BaseAudioContext) => {
-  const run = decodeGate.then(() => decodeNow(data, ctx), () => decodeNow(data, ctx))
+const decodeNow = async (data: ArrayBuffer, ctx: BaseAudioContext, targetSr: number) => {
+  let audio: AudioBuffer | undefined
+  try {
+    // Fresh context every time: a cached OfflineAudioContext is invalid after
+    // the first decode and has crashed iOS WebKit while a live context plays.
+    audio = await decodeAudioData(new OfflineAudioContext(1, 1, DECODE_RATE), data)
+  } catch {
+    // Safari may detach the buffer on a failed decode; the caller retries fetch.
+    if (!data.byteLength) throw new Error("decode")
+    try {
+      audio = await decodeAudioData(new OfflineAudioContext(1, 1, DECODE_RATE), data)
+    } catch {
+      // Last resort. Decoding on the live context can glitch playback on iOS,
+      // so this only runs after two offline attempts failed.
+      if (!data.byteLength) throw new Error("decode")
+      audio = await decodeAudioData(ctx, data)
+    }
+  }
+  const sr = targetSr > 0 ? targetSr : audio.sampleRate
+  const pcm = mixToInt16(audio, sr)
+  audio = undefined
+  await decodeGap()
+  return { pcm, sr }
+}
+const decode = (data: ArrayBuffer, ctx: BaseAudioContext, targetSr = DECODE_RATE) => {
+  const run = decodeGate.then(() => decodeNow(data, ctx, targetSr), () => decodeNow(data, ctx, targetSr))
   decodeGate = run.then(
     () => {},
     () => {}
@@ -669,7 +719,16 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
     if (!eng) throw new Error("no engine")
     const res = await fetch(t.url)
     if (!res.ok) throw new Error(String(res.status))
-    const { pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx)
+    let pcm: Int16Array
+    let sr: number
+    try {
+      ;({ pcm, sr } = await decode(await res.arrayBuffer(), eng.ctx))
+    } catch {
+      // A failed decode can detach the buffer on iOS; fetch again and retry once.
+      const again = await fetch(t.url)
+      if (!again.ok) throw new Error(String(again.status))
+      ;({ pcm, sr } = await decode(await again.arrayBuffer(), eng.ctx))
+    }
     if (seq !== st.seq) return false
     // Tempo first: loadTrack hands the samples over to the audio thread.
     await analyse(t, pcm, sr)
