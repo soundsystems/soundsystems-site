@@ -88,9 +88,10 @@ const syncMini = () => {
   document.querySelectorAll<HTMLButtonElement>(".mini-sound").forEach((btn) => {
     const svg = btn.querySelector<SVGSVGElement>("svg.mini-icon")
     if (!svg) return
-    // Always play/pause: folded or full, home or away. is-on means playing.
-    const playing = btn.classList.contains("is-on")
-    ensure(btn, svg, playing ? PAUSE : PLAY, playing ? "pause" : "play", 2)
+    // Speaker on/off, same as .cd-sound. is-on means playing. The cone stays.
+    const on = btn.classList.contains("is-on")
+    const keep = svg.querySelector<SVGPathElement>("path:first-child")
+    ensure(btn, svg, on ? UNMUTE : MUTE, on ? "on" : "off", 1.7, "1.7", keep)
   })
 }
 
