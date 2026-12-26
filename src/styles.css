@@ -2912,7 +2912,8 @@ button:focus:not(:focus-visible),
 /* ---- Mixer drawer ----------------------------------------------------------
    A native <dialog> bottom sheet: two channels either side of one shared FX
    block, the 33/66, link and sync tools, and the crossfader along the bottom.
-   Fits 375px without scrolling in most phones; shorter screens scroll. */
+   The mixer surface is not a scroll pane. A short phone may still clip, and
+   then .mixer.is-pane is the overflow fallback. */
 .mixer-dialog {
   box-sizing: border-box;
   width: min(100vw, 26rem);
@@ -2930,11 +2931,11 @@ button:focus:not(:focus-visible),
 }
 
 /* Phones: a fixed bottom sheet over a dimmed backdrop. It starts just below
-   the viewport and slides up to its content height (at most 85dvh; taller
-   content scrolls inside). The open/closed state is the class .is-sheet-in,
-   added two frames after show() and removed before dialog.close(), with plain
-   transitions, so it doesn't depend on @starting-style (unreliable on older
-   iOS Safari). Closes wait for transitionend. */
+   the viewport and slides up to its content height (at most the viewport).
+   The open/closed state is the class .is-sheet-in, added two frames after
+   show() and removed before dialog.close(), with plain transitions, so it
+   doesn't depend on @starting-style (unreliable on older iOS Safari). Closes
+   wait for transitionend. */
 .mixer-dialog[open] {
   display: flex;
 }
@@ -2956,8 +2957,8 @@ button:focus:not(:focus-visible),
   flex: 1;
   min-width: 0;
   padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 
 
@@ -3777,8 +3778,8 @@ button:focus:not(:focus-visible),
     margin: 0 auto;
     width: min(100%, 26rem);
     max-width: 100%;
-    max-height: 85vh;
-    max-height: 85dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
     border: 1px solid #2a2a2a;
     border-bottom: 0;
     border-radius: 1rem 1rem 0 0;
@@ -3795,7 +3796,17 @@ button:focus:not(:focus-visible),
   }
 
   .mixer-dialog > .mixer {
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+
+  /* Short phones whose mixer is taller than the viewport. dj.ts adds
+     .is-pane only while that overflow is real. */
+  .mixer-dialog > .mixer.is-pane {
+    min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -3828,7 +3839,7 @@ button:focus:not(:focus-visible),
     touch-action: none;
   }
 
-  html.is-scroll-locked .mixer {
+  html.is-scroll-locked .mixer.is-pane {
     overscroll-behavior: none;
   }
 }
@@ -3864,8 +3875,8 @@ button:focus:not(:focus-visible),
 
 /* Grab strip at the top of the sheet: a full-width touch target (drag down to
    close) with the small handle drawn in it. touch-action: none keeps the
-   browser from turning the drag into a scroll. It stays put when the sheet's
-   content scrolls. */
+   browser from turning the drag into a scroll. Sticky keeps it put if a short
+   phone has to pan the mixer. */
 .mixer-grab {
   position: sticky;
   top: -0.5rem;
@@ -4087,6 +4098,12 @@ button:focus:not(:focus-visible),
     box-shadow: none;
     animation: none;
     justify-self: stretch;
+  }
+
+  .mixer-dialog > .mixer,
+  .mixer {
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .dj-tools {
@@ -5135,9 +5152,8 @@ html.has-mini footer {
     height: 100%;
   }
 
-  /* Horizontal scrubbing owns the gesture; the sheet still scrolls from the
-     rest of the mixer. pan-y here let iOS treat a slightly diagonal drag as
-     a sheet pan and drop the scrub. */
+  /* Horizontal scrubbing owns the gesture. pan-y here let iOS treat a
+     slightly diagonal drag as a sheet pan and drop the scrub. */
   .mixer-dialog[open] .dj-waves,
   .mixer-dialog[open] .dj-wave-scrub[aria-disabled="false"] {
     touch-action: none;

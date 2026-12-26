@@ -1387,8 +1387,9 @@ const xfSnapHome = () => {
 // widens the page. position:fixed on the body becomes the containing block for
 // the fixed sheet, the backdrop and the floating crossfader, so they jump by
 // the scroll offset. Neither is used. The document is left where it is, and
-// the gestures that would move it are cancelled. The sheet's own scroller
-// still moves when its content overflows. Faders, knobs and the crossfader
+// the gestures that would move it are cancelled. A short phone may pan
+// .mixer.is-pane when the sheet is taller than the viewport. Faders, knobs
+// and the crossfader
 // are left alone: they already use touch-action: none, and a cancelled touch
 // would freeze a native range. The lock stays up through the slide closed
 // and comes off when the dialog actually closes, or when the layout becomes
@@ -1521,6 +1522,31 @@ const syncPageLock = () => {
   else releasePageLock()
 }
 
+// The mixer is a scroll pane only when a short phone sheet cannot show it all.
+const syncMixerPane = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  const mixer = dlg?.querySelector<HTMLElement>(":scope > .mixer")
+  if (!dlg || !mixer) return
+  if (wideMixer.matches || !dlg.open) {
+    if (mixer.classList.contains("is-pane")) mixer.scrollTop = 0
+    mixer.classList.remove("is-pane")
+    return
+  }
+  const overflows = mixer.scrollHeight - mixer.clientHeight > 1 || mixer.scrollHeight - dlg.clientHeight > 1
+  if (!overflows && mixer.classList.contains("is-pane")) mixer.scrollTop = 0
+  mixer.classList.toggle("is-pane", overflows)
+}
+
+const watchMixerPane = () => {
+  const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
+  const mixer = dlg?.querySelector<HTMLElement>(":scope > .mixer")
+  window.addEventListener("resize", syncMixerPane)
+  if (!dlg || !mixer || typeof ResizeObserver === "undefined") return
+  const ro = new ResizeObserver(() => syncMixerPane())
+  ro.observe(dlg)
+  ro.observe(mixer)
+}
+
 export const openMixer = (from?: HTMLElement | null) => {
   const dlg = document.querySelector<HTMLDialogElement>(".mixer-dialog")
   if (!dlg || wideMixer.matches) return
@@ -1535,6 +1561,7 @@ export const openMixer = (from?: HTMLElement | null) => {
       xfToSheet(dlg)
       sheetLocksPage = true
       syncPageLock()
+      syncMixerPane()
     }
     return
   }
@@ -1551,6 +1578,7 @@ export const openMixer = (from?: HTMLElement | null) => {
   parkWaves("sheet")
   sheetLocksPage = true
   syncPageLock()
+  syncMixerPane()
   slideSheetIn(dlg)
   dlg.querySelector<HTMLElement>(".mixer")?.focus({ preventScroll: true })
 }
@@ -1601,6 +1629,7 @@ const applyWide = () => {
   } else if (document.documentElement.classList.contains("mixer-open")) parkWaves("sheet")
   else parkWaves("home")
   syncPageLock()
+  syncMixerPane()
 }
 
 // ---- FX on/off: tap latches, hold (> 250 ms) is momentary ------------------
@@ -2100,6 +2129,7 @@ export const installDj = () => {
     syncPageLock()
   })
   wideMixer.addEventListener("change", applyWide)
+  watchMixerPane()
   applyWide()
 
   const sheetOpen = () => !!dlg?.open && !wideMixer.matches && document.documentElement.classList.contains("mixer-open")
