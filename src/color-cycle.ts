@@ -281,16 +281,46 @@ const boxOf = (el: Element | null | undefined): PlayScaleBox | null => {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
 }
 
+const pageScroll = () => ({
+  x: typeof window !== "undefined" ? window.scrollX || window.pageXOffset || 0 : 0,
+  y: typeof window !== "undefined" ? window.scrollY || window.pageYOffset || 0 : 0
+})
+
+/** Document-space box. Viewport rects move with scroll and must not drive
+ * hero padding or the play-scale shift, or the page fights the gesture. */
+const docBoxOf = (el: Element | null | undefined): PlayScaleBox | null => {
+  const box = boxOf(el)
+  if (!box) return null
+  const { x, y } = pageScroll()
+  return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }
+}
+
+const shiftBoxY = (box: PlayScaleBox | null, dy: number): PlayScaleBox | null =>
+  box ? { left: box.left, top: box.top + dy, right: box.right, bottom: box.bottom + dy } : null
+
+const readPlayPad = (h1: HTMLElement, name: string) => {
+  const n = parseFloat(h1.style.getPropertyValue(name))
+  return Number.isFinite(n) ? n : 0
+}
+
 const setPlayPads = (h1: HTMLElement, top: number, bottom: number) => {
-  if (top > 0.5) h1.style.setProperty("--cc-play-pad-top", `${top}px`)
-  else h1.style.removeProperty("--cc-play-pad-top")
-  if (bottom > 0.5) h1.style.setProperty("--cc-play-pad-bottom", `${bottom}px`)
-  else h1.style.removeProperty("--cc-play-pad-bottom")
+  const nextTop = top > 0.5 ? `${Math.round(top * 100) / 100}px` : ""
+  const nextBottom = bottom > 0.5 ? `${Math.round(bottom * 100) / 100}px` : ""
+  if (h1.style.getPropertyValue("--cc-play-pad-top") !== nextTop) {
+    if (nextTop) h1.style.setProperty("--cc-play-pad-top", nextTop)
+    else h1.style.removeProperty("--cc-play-pad-top")
+  }
+  if (h1.style.getPropertyValue("--cc-play-pad-bottom") !== nextBottom) {
+    if (nextBottom) h1.style.setProperty("--cc-play-pad-bottom", nextBottom)
+    else h1.style.removeProperty("--cc-play-pad-bottom")
+  }
 }
 
 // Zoom the resting mark, then open enough hero padding for the painted
 // letters (including the y descender) to clear the header, tagline and
 // selected works. A shift keeps the scaled box inside the viewport.
+// Measure in document space and recover rest layout from the current pads
+// so a scroll does not collapse the hero or grow padding under the gesture.
 const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement | null, scale: number) => {
   if (!text?.style) return
   if (!(scale > 1.001) || reduceMotion()) {
@@ -303,28 +333,36 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
   const width = text.offsetWidth || 0
   const viewport = typeof window !== "undefined" ? window.innerWidth : 0
   const fitted = clampPlayScale(scale, width, viewport)
+  const appliedTop = readPlayPad(h1, "--cc-play-pad-top")
+  const appliedBottom = readPlayPad(h1, "--cc-play-pad-bottom")
   text.style.transform = ""
-  setPlayPads(h1, 0, 0)
-  const measure = () => {
-    const textBox = boxOf(text)
+  const measure = (rest: boolean) => {
+    const textBox = docBoxOf(text)
     if (!textBox) return null
-    const painted = unionPlayScaleBox(textBox, boxOf(canvas))
-    const header = boxOf(typeof document !== "undefined" ? document.querySelector("header") : null)
-    const tagline = boxOf(typeof document !== "undefined" ? document.querySelector(".cc-tagline") : null)
-    const works = boxOf(typeof document !== "undefined" ? document.querySelector(".projects .page-heading") : null)
-    const originX = textBox.left + (textBox.right - textBox.left) / 2
-    const originY = textBox.top + (textBox.bottom - textBox.top) / 2
-    const layoutLeft = textBox.left
+    let painted = unionPlayScaleBox(textBox, docBoxOf(canvas))
+    const header = docBoxOf(typeof document !== "undefined" ? document.querySelector("header") : null)
+    let tagline = docBoxOf(typeof document !== "undefined" ? document.querySelector(".cc-tagline") : null)
+    let works = docBoxOf(typeof document !== "undefined" ? document.querySelector(".projects .page-heading") : null)
+    let layoutText = textBox
+    if (rest) {
+      layoutText = shiftBoxY(textBox, -appliedTop)!
+      painted = shiftBoxY(painted, -appliedTop)!
+      tagline = shiftBoxY(tagline, -(appliedTop + appliedBottom))
+      works = shiftBoxY(works, -(appliedTop + appliedBottom))
+    }
+    const originX = layoutText.left + (layoutText.right - layoutText.left) / 2
+    const originY = layoutText.top + (layoutText.bottom - layoutText.top) / 2
+    const layoutLeft = layoutText.left - pageScroll().x
     const shiftX = playScaleShiftX(layoutLeft, width, fitted, viewport)
     return { painted, header, tagline, works, originX, originY, shiftX }
   }
-  const first = measure()
+  const first = measure(true)
   if (!first) return
   const visual = scalePlayBox(first.painted, first.originX, first.originY, fitted, first.shiftX, 0)
   const belowTop = Math.min(first.tagline?.top ?? Infinity, first.works?.top ?? Infinity)
   const pads = playScaleClearancePads(visual, first.header?.bottom ?? 0, Number.isFinite(belowTop) ? belowTop : visual.bottom)
   setPlayPads(h1, pads.top, pads.bottom)
-  const next = measure() ?? first
+  const next = measure(false) ?? first
   let shiftY = 0
   const placed = scalePlayBox(next.painted, next.originX, next.originY, fitted, next.shiftX, 0)
   if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
@@ -337,8 +375,11 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
       if (extraBottom > pads.bottom) setPlayPads(h1, pads.top, extraBottom)
     }
   }
-  text.style.willChange = "transform"
-  text.style.transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${fitted})`
+  const transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${fitted})`
+  if (text.style.transform !== transform) {
+    text.style.willChange = "transform"
+    text.style.transform = transform
+  }
 }
 
 // Binds one wordmark. Returns a function that unbinds it.
@@ -365,7 +406,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   let split = 0 // horizontal source offset for the second word, when stacked
   let stackStep = 0 // vertical destination offset for the second word
   const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 48rem)") : null
-  const xl = typeof matchMedia === "function" ? matchMedia("(min-width: 80rem)") : null
+  const xl = typeof matchMedia === "function" ? matchMedia("(min-width: 108rem)") : null
   // Reuse one surface for both full-word layers. drawImage copies each result
   // into the output canvas before we render the next deck onto this surface.
   const layer = document.createElement("canvas")
