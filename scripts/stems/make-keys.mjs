@@ -33,22 +33,6 @@ const FORCE = flag("force")
 const PYTHON = process.env.KEY_PYTHON || "python3"
 const ANALYZE_PY = join(dirname(fileURLToPath(import.meta.url)), "analyze.py")
 const SECTIONS_PY = join(dirname(fileURLToPath(import.meta.url)), "sections.py")
-const GRID_LOOSE = 0.64
-
-// Isolated drums for beat-grid analysis: a local file, or the track's stem URL
-// cached next to the mix. Empty when the track has no drums stem.
-const drumsFile = async (t, dir) => {
-  const ref = t.stems && typeof t.stems.drums === "string" ? t.stems.drums : ""
-  if (!ref) return ""
-  if (existsSync(ref)) return ref
-  const local = join(dir, "drums.audio")
-  if (existsSync(local)) return local
-  if (!/^https?:\/\//i.test(ref)) return ""
-  const res = await fetch(ref)
-  if (!res.ok) return ""
-  writeFileSync(local, Buffer.from(await res.arrayBuffer()))
-  return local
-}
 
 let cookie = ""
 const admin = async (action, body) => {
@@ -96,20 +80,12 @@ for (const t of todo) {
   if (IDS.length || FORCE || !t.key || !t.grid) {
     const wav = join(dir, t.id + ".wav")
     if (!existsSync(wav)) execFileSync("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:a", "pcm_s16le", wav])
-    const drums = await drumsFile(t, dir)
-    let drumsWav = ""
-    if (drums) {
-      drumsWav = join(dir, "drums.wav")
-      if (!existsSync(drumsWav)) execFileSync("ffmpeg", ["-v", "error", "-y", "-i", drums, "-c:a", "pcm_s16le", drumsWav])
-    }
-    const analyzeArgs = drumsWav ? [ANALYZE_PY, wav, drumsWav] : [ANALYZE_PY, wav]
-    const r = JSON.parse(execFileSync(PYTHON, analyzeArgs, { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
+    const r = JSON.parse(execFileSync(PYTHON, [ANALYZE_PY, wav], { stdio: ["ignore", "pipe", "inherit"] }).toString().trim().split("\n").pop())
     const low = r.agree < 0.67 ? "  (low agreement, worth a listen)" : ""
     const others = r.votes.filter((v) => v.camelot !== r.camelot).map((v) => v.profile + " " + v.camelot)
     console.log("  " + t.id + "  " + r.camelot.padStart(3) + "  " + r.key.padEnd(9) + " agree " + r.agree + " conf " + r.confidence + (others.length ? "  [" + others.join(", ") + "]" : "") + "  " + t.title + low)
     const g = r.grid
-    const from = g.source ? " from " + g.source : ""
-    console.log("        grid " + g.bpm + " BPM, downbeat at " + g.offset + "s, conf " + g.conf + from + (g.conf < GRID_LOOSE ? " (loose, worth a check)" : "") + ", downbeat margin " + g.downbeat)
+    console.log("        grid " + g.bpm + " BPM, downbeat at " + g.offset + "s, conf " + g.conf + (g.conf < 0.7 ? " (loose, worth a check)" : "") + ", downbeat margin " + g.downbeat)
     update.key = r.camelot
     update.grid = { bpm: g.bpm, offset: g.offset, conf: g.conf }
   }

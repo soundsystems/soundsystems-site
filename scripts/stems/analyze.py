@@ -1,21 +1,16 @@
 #!/usr/bin/env python3
 # Key and beat grid of one audio file, for make-keys.mjs. Prints one JSON line.
 #   python3 analyze.py track.wav
-#   python3 analyze.py track.wav drums.wav
 #
 # Key: essentia's KeyExtractor with several key profiles and the
 # strength-weighted vote on the Camelot code (relative majors and minors share
-# a number). "agree" is the share of profiles on the winner. Key always comes
-# from the full mix (the first file).
+# a number). "agree" is the share of profiles on the winner.
 #
 # Grid: essentia's beat tracker, then the constant tempo and phase that line up
 # best with all of its beats (the peak of |mean(exp(2 pi i t / period))| near
 # its estimate), so a few slipped beats don't pull the tempo off. The downbeat
 # is the beat whose bar pattern looks most like kick on 1 (and 3), snare or
 # clap on 2 and 4. offset = first downbeat in seconds (0 <= offset < one bar).
-# When a drums file is given, the grid is taken from whichever of the drums
-# stem or the mix has the higher phase coherence; the winning source is
-# recorded on the grid as "drums" or "mix".
 import json
 import sys
 
@@ -100,21 +95,5 @@ def grid_of(audio):
     }
 
 
-def load(path):
-    return es.MonoLoader(filename=path, sampleRate=SR)()
-
-
-def grid_from(mix, drums_path=None):
-    mix_grid = grid_of(mix)
-    if not drums_path:
-        return mix_grid
-    drums_grid = grid_of(load(drums_path))
-    # Higher phase coherence wins. Drums take a tie so a clean stem is kept.
-    if drums_grid["conf"] >= mix_grid["conf"]:
-        return {**drums_grid, "source": "drums"}
-    return {**mix_grid, "source": "mix"}
-
-
-mix = load(sys.argv[1])
-drums_path = sys.argv[2] if len(sys.argv) > 2 else None
-print(json.dumps({**key_of(mix), "grid": grid_from(mix, drums_path)}))
+audio = es.MonoLoader(filename=sys.argv[1], sampleRate=SR)()
+print(json.dumps({**key_of(audio), "grid": grid_of(audio)}))
