@@ -1,6 +1,6 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, PALETTES, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { crossfadeWordmark, deckMotion, stretchWordmark, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH } from "./color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, playScaleShiftX, playScaleWordmark, stretchWordmark, WORDMARK_DESKTOP_PLAY_SCALE, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_PLAY_SCALE, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_SCALE_PAD } from "./color-cycle-motion.ts"
 import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
 import { currentBpm, currentTrack, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
@@ -36,8 +36,8 @@ import { getEngine } from "./sound.ts"
 //   one layer's colors onto the other.
 // When the music stops, the colors fade back out and the loop stops.
 //
-// Reduced motion: no sweep, hits, effects or flashes. The word still turns colored
-// while music plays, as a still frame.
+// Reduced motion: no sweep, hits, effects, flashes, stretch or play zoom. The
+// word still turns colored while music plays, as a still frame.
 
 // Visitors can switch palettes with the "colors" button beside the tagline,
 // or by tapping the word itself. The choice is kept in localStorage. "track"
@@ -275,6 +275,38 @@ const parseColor = (css: string): RGB => {
   return m && m.length >= 3 ? [+m[0]!, +m[1]!, +m[2]!] : [237, 237, 237]
 }
 
+// Zoom the resting mark in place. Layout stays put; a shift keeps the scaled
+// box inside the viewport when the target would otherwise spill off-screen.
+const applyPlayScale = (text: HTMLElement, canvas: HTMLElement | null, scale: number) => {
+  if (!text?.style) return
+  if (!(scale > 1.001) || reduceMotion()) {
+    if (text.style.transform) text.style.transform = ""
+    text.style.removeProperty?.("will-change")
+    return
+  }
+  const width = text.offsetWidth || 0
+  const viewport = typeof window !== "undefined" ? window.innerWidth : 0
+  const fitted = clampPlayScale(scale, width, viewport)
+  const layoutLeft = text.offsetParent instanceof HTMLElement
+    ? text.offsetLeft + text.offsetParent.getBoundingClientRect().left
+    : (typeof text.getBoundingClientRect === "function" ? text.getBoundingClientRect().left : 0)
+  const shiftX = playScaleShiftX(layoutLeft, width, fitted, viewport)
+  text.style.willChange = "transform"
+  text.style.transform = `translate(${shiftX}px, 0) scale(${fitted})`
+  // The reserved stretch canvas can rise above the viewport after the zoom.
+  // Nudge down just enough to keep the painted mark on screen.
+  if (typeof text.getBoundingClientRect === "function") {
+    const top = Math.min(
+      text.getBoundingClientRect().top,
+      canvas?.getBoundingClientRect?.().top ?? Infinity
+    )
+    if (top < WORDMARK_PLAY_SCALE_PAD) {
+      const shiftY = WORDMARK_PLAY_SCALE_PAD - top
+      text.style.transform = `translate(${shiftX}px, ${shiftY}px) scale(${fitted})`
+    }
+  }
+}
+
 // Binds one wordmark. Returns a function that unbinds it.
 const bind = (h1: HTMLElement): (() => void) => {
   const text = h1.querySelector<HTMLElement>(".cc-word-text")
@@ -295,6 +327,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   let dot = 0 // canvas px per dot
   let baseline = 0 // canvas px: the row the letters stand on
   let maxStretch = WORDMARK_DESKTOP_STRETCH
+  let maxPlayScale = WORDMARK_DESKTOP_PLAY_SCALE
   let split = 0 // horizontal source offset for the second word, when stacked
   let stackStep = 0 // vertical destination offset for the second word
   const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 48rem)") : null
@@ -327,6 +360,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
     maxStretch = stacked ? WORDMARK_MOBILE_STRETCH : WORDMARK_DESKTOP_STRETCH
+    maxPlayScale = stacked ? WORDMARK_MOBILE_PLAY_SCALE : WORDMARK_DESKTOP_PLAY_SCALE
     split = stacked ? Math.round(STACK_SPLIT_COL * cell) : 0
     stackStep = Math.round(lineStep * font * dpr * k)
     const extra = Math.ceil((ROWS - 1) * cell * maxStretch)
@@ -441,6 +475,9 @@ const bind = (h1: HTMLElement): (() => void) => {
       const to = Math.round(from + center + row * cell * (stretch - 1))
       if (h > 0) place(from, to, h)
     }
+    // Composite-only zoom: the heading's layout box stays at rest size.
+    const playScale = playScaleWordmark(word.a.color, word.b.color, reduceMotion(), maxPlayScale)
+    applyPlayScale(text, display, playScale)
     if (!h1.hasAttribute("data-cc-ready")) {
       h1.dataset.ccReady = ""
       syncPalette()

@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T02:18:06+00:00" -->
+
+### wordmark
+
+- while music plays, the **sound systems** wordmark grows much larger, then settles back when playback stops. reduce motion keeps it still.
+- dragging or tapping the wordmark no longer highlights the letters.
 
 ## 0.15.73 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T01:27:17+00:00" -->

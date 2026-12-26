@@ -83,13 +83,24 @@
    starts 0.137em below the top. The canvas follows the same line layout as
    the text, which still works before the first frame and without JavaScript. */
 .cc-word {
+  position: relative;
+  z-index: 1;
   white-space: nowrap;
   font-size: min(3.75rem, calc((100vw - 3rem) / 6.9));
   line-height: 1;
+  cursor: default;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cc-word * {
+  -webkit-user-select: none;
+  user-select: none;
 }
 .cc-word-text {
   position: relative;
   display: inline-block;
+  transform-origin: center center;
 }
 @media (width < 48rem) {
   .cc-word-text {
@@ -152,6 +163,9 @@
   .cc-palette {
     transform: none;
     transition: none;
+  }
+  .cc-word-text {
+    transform: none !important;
   }
 }
 .cc-palette[data-name]::after {
