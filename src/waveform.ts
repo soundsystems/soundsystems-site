@@ -551,7 +551,9 @@ const draw = () => {
   }
   ctx.clearRect(0, 0, w, h)
   ctx.globalCompositeOperation = "source-over"
-  const gap = Math.max(2, Math.round(2 * dpr))
+  const wavesBox = canvas.parentElement
+  const gapCss = wavesBox ? parseFloat(getComputedStyle(wavesBox).getPropertyValue("--wave-gap")) : NaN
+  const gap = Math.max(2, Math.round((Number.isFinite(gapCss) ? gapCss : 2) * dpr))
   const laneH = Math.floor((h - gap) / 2)
   const tops = [0, laneH + gap]
   if (reach.length < w * 3) reach = new Float32Array(w * 3)

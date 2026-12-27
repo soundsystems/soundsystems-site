@@ -5071,6 +5071,7 @@ html.has-mini footer {
    Fixed box: loading, seeking and toggling never change its size.
    On phones it takes no space in the readout (it parks in the mixer sheet). */
 .dj-waves {
+  --wave-gap: 2px;
   position: relative;
   box-sizing: border-box;
   width: min(88vw, 26rem);
@@ -5089,7 +5090,7 @@ html.has-mini footer {
   inset: 0;
   display: grid;
   grid-template-rows: 1fr 1fr;
-  gap: 2px;
+  gap: var(--wave-gap);
 }
 
 .dj-wave-scrub {
@@ -5140,6 +5141,12 @@ html.has-mini footer {
   width: 32px;
   height: 10px;
   pointer-events: none;
+}
+
+/* The waveform copy of the meter is desktop-only. Phones, including the
+   mixer sheet, keep the tempo-grid canvas as the only visible meter. */
+.dj-waves .dj-phase {
+  display: none;
 }
 
 .dj-tempo-row {
@@ -5257,17 +5264,41 @@ html.has-mini footer {
     grid-template-columns: 0.6rem 2.2rem auto 1.4rem;
   }
 
-  /* Desktop hides the tiny scopes. The phase meter stays in the right
-     column, beside the key readout, and grows on wider screens. */
-  .dj-phase {
-    width: 40px;
+  /* Desktop hides the tiny scopes and the tempo-grid phase meter. The
+     meter sits in the seam between Deck A and Deck B, on the playhead. */
+  .dj-tempo .dj-phase {
+    display: none;
+  }
+
+  .cd-section:has(.dj) .dj-waves,
+  .dj-waves {
+    --wave-gap: 16px;
+    height: 5.5rem;
+  }
+
+  .dj-waves .dj-phase {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 1;
+    grid-column: auto;
+    grid-row: auto;
+    width: 88px;
     height: 14px;
+    transform: translate(-50%, -50%);
   }
 }
 
 @media (min-width: 96rem) {
-  .dj-phase {
-    width: 48px;
+  .cd-section:has(.dj) .dj-waves,
+  .dj-waves {
+    --wave-gap: 18px;
+    height: 6rem;
+  }
+
+  .dj-waves .dj-phase {
+    width: 110px;
     height: 16px;
   }
 }
