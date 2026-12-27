@@ -8,6 +8,10 @@
 // A press that moves less than DRAG_THRESHOLD px is a tap and falls through
 // to the element's click handler (the services CD flips). The hint under the
 // disc is a separate button and also flips.
+// Deck A keeps cruising through a quick tap so flip/censor never parks the
+// platter at 0. Grab (and stop) only after the pointer travels past the drag
+// threshold, or after TAP_MAX_MS so a still press is clearly a platter hold.
+// Deck B has no tap-to-flip, so it still grabs on pointerdown.
 
 export type Deck = "a" | "b"
 
@@ -43,6 +47,7 @@ type Platter = {
   prevFrameAngle: number
   transport: Transport | null
   dragging: boolean
+  pending: boolean
   worked: boolean
   glide: boolean
   moved: boolean
@@ -64,6 +69,7 @@ const mkPlatter = (): Platter => ({
   prevFrameAngle: 0,
   transport: null,
   dragging: false,
+  pending: false,
   worked: false,
   glide: false,
   moved: false,
@@ -307,7 +313,7 @@ export const setTransport = (t: Transport | null, deck: Deck = "a") => {
  * the drag. */
 export const snapPlatter = (deck: Deck, velocity: number) => {
   const p = platters[deck]
-  if (p.dragging) return
+  if (p.dragging || p.pending) return
   p.velocity = velocity
   p.prevFrameAngle = p.angle
   p.glide = false
@@ -349,7 +355,7 @@ export const nudgePlatter = (deck: Deck, deg: number) => {
 export const matchPlatter = (from: Deck, to: Deck) => {
   const a = platters[from]
   const b = platters[to]
-  if (b.dragging) return
+  if (b.dragging || b.pending) return
   b.velocity = a.velocity
   b.angle = a.angle
   b.prevFrameAngle = a.angle
@@ -378,6 +384,7 @@ const step = (deck: Deck, now: number, dt: number) => {
   const p = platters[deck]
   const release = p.waveformRelease
   if (release?.sampled) finishWaveformDrag(deck, true)
+  if (p.pending && p.samples[0] && performance.now() - p.samples[0].t >= TAP_MAX_MS) grabPlatter(deck)
   let driven = p.dragging
   if (!p.dragging) {
     // Ease toward the idle speed (0 when paused), so momentum blends into
@@ -498,7 +505,7 @@ const hearWaveform = (deck: Deck, omega: number, dt: number, now: number) => {
 
 export const beginWaveformDrag = (deck: Deck) => {
   const p = platters[deck]
-  if (p.dragging) return false
+  if (p.dragging || p.pending) return false
   p.velocity = 0
   p.prevFrameAngle = p.angle
   p.dragging = true
@@ -556,7 +563,22 @@ export const cancelWaveformRelease = (deck: Deck) => {
   if (platters[deck].waveformRelease) finishWaveformDrag(deck, false)
 }
 
-const byPointer = (id: number) => DECKS.map((d) => platters[d]).find((p) => p.dragging && p.scene !== null && p.pointerId === id)
+const byPointer = (id: number) =>
+  DECKS.map((d) => platters[d]).find((p) => (p.dragging || p.pending) && p.scene !== null && p.pointerId === id)
+
+const grabPlatter = (deck: Deck) => {
+  const p = platters[deck]
+  if (p.dragging) return
+  // Grabbing the disc stops any fling; the idle spin pauses while held and
+  // comes back after release. The angle itself is untouched, so no jump.
+  p.pending = false
+  p.velocity = 0
+  p.dragging = true
+  p.glide = false
+  workListeners.forEach((fn) => fn())
+}
+
+const deferGrab = (deck: Deck, p: Platter) => deck === "a" && Math.abs(p.transport?.velocity ?? 0) > 4
 
 const onDown = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && e.button !== 0) return
@@ -564,15 +586,9 @@ const onDown = (e: PointerEvent) => {
   if (!target) return
   const deck = deckOf(target)
   const p = platters[deck]
-  if (p.dragging) return
-  // Grabbing the disc stops any fling; the idle spin pauses while held and
-  // comes back after release. The angle itself is untouched, so no jump.
-  p.velocity = 0
+  if (p.dragging || p.pending) return
   p.scene = target
   p.pointerId = e.pointerId
-  p.dragging = true
-  p.glide = false
-  workListeners.forEach((fn) => fn())
   p.moved = false
   suppressPointerClick.delete(target)
   p.lastAngle = pointerAngle(e, target)
@@ -580,6 +596,12 @@ const onDown = (e: PointerEvent) => {
   p.startX = e.clientX
   p.startY = e.clientY
   touchListeners.forEach((fn) => fn(deck))
+  if (deferGrab(deck, p)) {
+    // Keep cruise through a tap-to-flip. Scratch and hold grab later.
+    p.pending = true
+    return
+  }
+  grabPlatter(deck)
 }
 
 const onMove = (e: PointerEvent) => {
@@ -588,6 +610,7 @@ const onMove = (e: PointerEvent) => {
   if (!p.moved) {
     if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD) return
     p.moved = true
+    if (p.pending) grabPlatter(deckOf(p.scene))
     p.scene.classList.add("is-spinning")
     try {
       p.scene.setPointerCapture(e.pointerId)
@@ -610,12 +633,17 @@ const onUp = (e: PointerEvent) => {
   if (!p) return
   const scene = p.scene
   const moved = p.moved
+  const heldNow = performance.now() - (p.samples[0]?.t ?? performance.now()) >= TAP_MAX_MS
+  // A still hold can lift before the next frame grabs. Stop now so the
+  // platter does not keep cruising through a deliberate hold.
+  if (p.pending && heldNow && scene) grabPlatter(deckOf(scene))
+  const pending = p.pending
+  p.pending = false
   p.dragging = false
-  workListeners.forEach((fn) => fn())
+  if (!pending) workListeners.forEach((fn) => fn())
   p.pointerId = null
   scene?.classList.remove("is-spinning")
-  const held = performance.now() - (p.samples[0]?.t ?? performance.now()) >= TAP_MAX_MS
-  if (scene && (moved || held || e.type === "pointercancel")) suppressPointerClick.add(scene)
+  if (scene && (moved || heldNow || e.type === "pointercancel")) suppressPointerClick.add(scene)
   if (moved) {
     if (e.type !== "pointercancel" && !reducedMotion()) {
       const first = p.samples[0]
@@ -627,13 +655,6 @@ const onUp = (e: PointerEvent) => {
         p.velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, (last.a - first.a) / dt))
       }
     }
-  } else if (!held && e.type !== "pointercancel") {
-    // A tap parked the platter at 0 on pointerdown. Put cruise speed back
-    // before the click handler flips / censors, otherwise the deck stays
-    // "worked", slip divert stays on, and the reverse never rejoins.
-    p.velocity = idleVelocity(p)
-    p.worked = false
-    workListeners.forEach((fn) => fn())
   }
   p.scene = null
 }
