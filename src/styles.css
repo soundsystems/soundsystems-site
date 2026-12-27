@@ -2501,18 +2501,20 @@ html.queue-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 0.5rem;
+  min-height: 28px;
+  padding: 0.15rem 0.15rem 0.15rem 0.5rem;
 }
 
 .queue-heading {
   margin: 0;
-  font-size: 0.8rem;
+  font-family: "Geist Pixel Circle", ui-monospace, monospace;
+  font-size: 1rem;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
   color: #9a9a9a;
 }
 
-.queue-close,
 .queue-grip {
   display: inline-grid;
   place-items: center;
@@ -2521,6 +2523,23 @@ html.queue-open {
   padding: 0;
   border: 0;
   border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.queue-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: #9a9a9a;
   cursor: pointer;
@@ -2540,16 +2559,33 @@ html.queue-open {
   }
 }
 
-.queue-close:focus-visible,
 .queue-grip:focus-visible,
 .queue-load:focus-visible {
   outline: 1px solid rgb(255 255 255 / 0.6);
   outline-offset: -4px;
 }
 
+.queue-close:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
 .queue-close-icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+}
+
+/* Phones and tablets dismiss the playlist by backdrop or Esc, so the close
+   control stays on desktop only. */
+@media (max-width: 63.999rem) {
+  .queue-close {
+    display: none;
+  }
+
+  .queue-head {
+    min-height: 0;
+    padding-right: 0.5rem;
+  }
 }
 
 .queue-grip-icon {
@@ -2566,9 +2602,11 @@ html.queue-open {
 
 .queue-sub {
   margin: 0.75rem 0 0.25rem 0.5rem;
-  font-size: 0.7rem;
+  font-family: "Geist Pixel Circle", ui-monospace, monospace;
+  font-size: 0.8rem;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
   color: #8a8a8a;
 }
 
@@ -2734,7 +2772,7 @@ html.queue-open {
   flex: none;
   display: flex;
   flex-direction: column;
-  margin: 0.55rem 0 0.15rem;
+  margin: 0 0 0.15rem;
   outline: none;
   overflow: visible;
   -webkit-touch-callout: none;
