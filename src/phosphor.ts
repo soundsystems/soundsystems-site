@@ -1,6 +1,6 @@
 // Channel peak meters sit above each mixer strip. The mixer center holds
-// the XY pad for the selected FX. A single phase canvas in the BPM strip shows
-// deck lock. The loop stops once audio is silent, trails have faded, and
+// the XY pad for the selected FX. A single phase canvas beside the BPM strip
+// shows deck lock. The loop stops once audio is silent, trails have faded, and
 // the pad is idle or a latched glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
@@ -200,7 +200,7 @@ const drawPhase = () => {
   if (!c) return
   const ctx = c.getContext("2d")
   if (!ctx) return
-  const dpr = fit(c, 32, 10)
+  const dpr = fit(c, c.clientWidth || 32, c.clientHeight || 10)
   const w = c.width
   const h = c.height
   ctx.clearRect(0, 0, w, h)
