@@ -173,7 +173,7 @@ test("spin-up stays audible at low rate while spin-down still fades near stop", 
 test("worklet spin-up path covers both decks and stem reads", () => {
   const code = workletSource()
   assert.match(code, /if \(d\.slip\.vinyl !== undefined\) one\.vinyl = !!d\.slip\.vinyl/)
-  assert.match(code, /const klOk = \(v\.kl \|\| shifted\) && !v\.vinyl && !v\.loop/)
+  assert.match(code, /const klOk = \(v\.kl \|\| shifted\) && !v\.vinyl && !scratching && !v\.loop/)
   assert.match(code, /const rising = v\.vinyl \|\| tgt > v\.r/)
   assert.match(engineSrc, /vinyl\?: boolean/)
 })

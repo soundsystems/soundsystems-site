@@ -25,7 +25,7 @@ test("a platter tap keeps Deck A cruising so reverse never starts from a mute", 
   const drag = read("../src/cd-drag.ts")
   assert.match(drag, /Deck A keeps cruising through a quick tap/)
   assert.match(drag, /p\.pending = true/)
-  assert.match(drag, /if \(p\.pending\) grabPlatter/)
+  assert.match(drag, /if \(!p\.dragging\) \{[\s\S]*grabPlatter\(deck\)/)
   assert.doesNotMatch(drag, /A tap parked the platter at 0 on pointerdown/)
 })
 

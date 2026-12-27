@@ -124,16 +124,19 @@ test("waveform release still waits for the last signed flick, then parks", () =>
 })
 
 test("waveform scrub pipeline drives audio on move and keeps vertical swipe cancel", () => {
-  assert.match(waveSrc, /moveWaveformDrag\(d, \(next - s\.preview\) \* DEG_PER_SEC_AT_1X\)/)
+  assert.match(waveSrc, /moveWaveformDrag\(d, \(next - s\.preview\) \* DEG_PER_SEC_AT_1X, now\)/)
   assert.match(waveSrc, /s\.preview = next/)
-  assert.match(waveSrc, /if \(s\?\.moved && !s\.ending\) \{\s*draw\(\)/)
+  assert.match(waveSrc, /if \(s\?\.moved && !s\.ending\) \{\s*syncControl\(d, target\)\s*draw\(\)/)
   assert.match(waveSrc, /getCoalescedEvents/)
   assert.match(waveSrc, /addEventListener\("pointermove", move, \{ passive: false \}\)/)
   assert.match(waveSrc, /Math\.abs\(dy\) >= SCRUB_THRESHOLD && Math\.abs\(dy\) > Math\.abs\(dx\)/)
   assert.match(dragSrc, /hearWaveform\(deck, degrees \/ dt, dt, now\)/)
   assert.match(dragSrc, /spinListener\?\.\(\{ omega, held: true, driven: true, dt, now \}, deck\)/)
-  assert.match(engineSrc, /const tau = held \? 0\.008 : loaded\[deck\] \? 0\.018 : 0\.03/)
-  assert.match(engineSrc, /v\.waveformHold \? 0\.0025 : 0\.006/)
+  assert.match(dragSrc, /getCoalescedEvents/)
+  assert.match(dragSrc, /if \(d !== 0\) hearWaveform\(deck, d \/ dt, dt, now\)/)
+  assert.match(engineSrc, /const tau = held \? 0\.0025 : loaded\[deck\] \? 0\.018 : 0\.03/)
+  assert.match(engineSrc, /scratching \? 0\.0025 : 0\.006/)
+  assert.match(engineSrc, /scratchHold: held/)
   assert.match(playerSrc, /eng\.releaseWaveformHold\(d, to, isPlaying\(d\) \? deckCruise\(d\) : 0\)/)
   assert.match(playerSrc, /seconds !== null && trackReady\(d\) && !slip\[d\]/)
 })
@@ -230,7 +233,64 @@ test("Deck B still grabs immediately on pointerdown", () => {
   fire("pointerdown", pointer("pointerdown", platterB, 100, 40, 2))
   assert.equal(platter.isHeld("b"), true)
   assert.equal(platter.platterVelocity("b"), 0)
+  assert.equal(seen.get("b")?.held, true)
+  assert.equal(seen.get("b")?.omega, 0)
   fire("pointerup", pointer("pointerup", platterB, 100, 40, 2))
+})
+
+test("platter pointer motion reaches the audio listener before the next frame", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "b")
+  platter.snapPlatter("b", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", platterB, 100, 40, 2))
+  fire("pointermove", pointer("pointermove", platterB, 160, 100, 2))
+  assert.equal(platter.isHeld("b"), true)
+  assert.ok((seen.get("b")?.omega ?? 0) > 200, "platter scratch rate must be heard on the pointer sample")
+  fire("pointermove", pointer("pointermove", platterB, 100, 40, 2))
+  assert.ok((seen.get("b")?.omega ?? 0) < -200, "reverse platter scratch must reverse immediately")
+  fire("pointerup", pointer("pointerup", platterB, 100, 40, 2))
+})
+
+test("Deck B baby scratches are heard before the tap-or-drag travel threshold", () => {
+  restDecks()
+  platter.setTransport({ velocity: 0, rate: 10 }, "b")
+  platter.snapPlatter("b", 0)
+  tick()
+  fire("pointerdown", pointer("pointerdown", platterB, 100, 40, 2))
+  fire("pointermove", pointer("pointermove", platterB, 104, 40, 2))
+  assert.equal(platter.isHeld("b"), true)
+  assert.ok(Math.abs(seen.get("b")?.omega ?? 0) > 0, "a short Deck B move must already scratch")
+  fire("pointerup", pointer("pointerup", platterB, 104, 40, 2))
+})
+
+test("Deck A scratch past the drag threshold is heard on that same pointer sample", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "a")
+  platter.snapPlatter("a", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", scene, 100, 40))
+  fire("pointermove", pointer("pointermove", scene, 160, 100))
+  assert.equal(platter.isHeld("a"), true)
+  assert.ok(Math.abs(seen.get("a")?.omega ?? 0) > 200, "Deck A scratch must be heard without waiting for a frame")
+  fire("pointerup", pointer("pointerup", scene, 160, 100))
+})
+
+test("a still gap shorter than one frame keeps the last platter scratch speed", () => {
+  restDecks()
+  platter.setTransport({ velocity: 0, rate: 10 }, "b")
+  platter.snapPlatter("b", 0)
+  tick()
+  fire("pointerdown", pointer("pointerdown", platterB, 100, 40, 2))
+  fire("pointermove", pointer("pointermove", platterB, 160, 100, 2))
+  const heard = seen.get("b")?.omega ?? 0
+  assert.ok(heard > 200)
+  tick(8)
+  assert.equal(seen.get("b")?.held, true)
+  assert.ok((seen.get("b")?.omega ?? 0) > 0, "a frame between touch samples must not mute the platter scratch")
+  tick(20)
+  assert.equal(seen.get("b")?.omega, 0)
+  fire("pointerup", pointer("pointerup", platterB, 160, 100, 2))
 })
 
 test("held waveform scratch tracks the new rate quickly and lands cleanly on release", () => {
@@ -254,6 +314,7 @@ test("held waveform scratch tracks the new rate quickly and lands cleanly on rel
   const tone = Float32Array.from({ length: sr * 4 }, (_, i) => Math.sin(i / 17))
   send({ voice: 0, load: tone, sr, start: 1 })
   send({ voice: 1, load: tone, sr, start: 2 })
+  send({ voice: 0, scratchHold: true })
   send({ voice: 0, waveformHold: true })
   for (let i = 0; i < 8; i++) render(0, 1)
   const start = deck.v[0].pos / sr
@@ -286,4 +347,47 @@ test("held waveform scratch tracks the new rate quickly and lands cleanly on rel
   for (let i = 0; i < 16; i++) render(0, 1)
   assert.ok(Math.abs(deck.v[1].pos / sr - scratched) > 0.02, "slip release must leave the scratched point")
   assert.ok(deck.v[1].pos / sr > slipHead - 0.01, "slip release rejoins the hidden cruise head")
+})
+
+test("held platter scratch uses the fast needle path and drops key lock", () => {
+  const sr = 48000
+  const code = workletSource()
+  let Deck: any
+  class Worklet {
+    port = { onmessage: null as any, postMessage: (_d: unknown) => {} }
+  }
+  runInNewContext(code, {
+    AudioWorkletProcessor: Worklet,
+    sampleRate: sr,
+    registerProcessor: (_: string, type: unknown) => {
+      Deck = type
+    }
+  })
+  const deck = new Deck({ processorOptions: { voices: 2 } })
+  const send = (data: Record<string, unknown>) => deck.port.onmessage({ data })
+  const bins = Array.from({ length: 2 }, () => [new Float32Array(QUANTUM), new Float32Array(QUANTUM)])
+  const render = (a: number, b: number) => deck.process([], bins, { rate: [a], rateB: [b] })
+  const tone = Float32Array.from({ length: sr * 4 }, (_, i) => Math.sin(i / 17))
+  send({ voice: 0, load: tone, sr, start: 1 })
+  send({ voice: 1, load: tone, sr, start: 2 })
+  send({ voice: 0, keyLock: true })
+  send({ voice: 0, scratchHold: true })
+  for (let i = 0; i < 8; i++) render(1, 1)
+  const start = deck.v[0].pos / sr
+  const other = deck.v[1].pos / sr
+  const blocks = 6
+  for (let i = 0; i < blocks; i++) render(2, 1)
+  const advanced = deck.v[0].pos / sr - start
+  const wall = (blocks * QUANTUM) / sr
+  assert.equal(deck.v[0].scratchHold, true)
+  assert.equal(deck.v[0].waveformHold, false)
+  assert.ok(advanced > wall * 1.6, `held platter scratch lagged: advanced ${advanced} in ${wall}s at rate 2`)
+  assert.ok(Math.abs(deck.v[0].r - 2) < 0.08, `held platter rate ${deck.v[0].r} should already sit near 2`)
+  for (let i = 0; i < 4; i++) render(-2, 1)
+  assert.ok(deck.v[0].pos / sr < start + advanced, "reverse platter scratch must pull the playhead back")
+  assert.ok(deck.v[0].kw < 0.2, `key lock blend ${deck.v[0].kw} should drop while the platter is held`)
+  send({ voice: 0, scratchHold: false })
+  for (let i = 0; i < 8; i++) render(1, 1)
+  assert.equal(deck.v[0].scratchHold, false)
+  assert.ok(deck.v[1].pos / sr > other + 0.04, "the other deck keeps playing through the platter scratch")
 })
