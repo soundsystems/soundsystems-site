@@ -74,6 +74,11 @@ const say = (msg: string) => {
   if (l) l.textContent = msg
 }
 
+const visibleClose = () => {
+  const btn = dialog?.querySelector<HTMLElement>(".queue-close")
+  return btn && btn.getClientRects().length > 0 ? btn : null
+}
+
 const deckRow = (d: Deck) => {
   const row = el("li", "queue-deck", { "data-deck": d })
   row.append(
@@ -184,8 +189,10 @@ const render = () => {
   dialog.querySelector<HTMLElement>(".queue-empty")!.hidden = q.next.length > 0
   list.hidden = q.next.length === 0
   crate?.sync(crateItems())
+  const crateHead = dialog.querySelector<HTMLElement>("#queue-crate-title")
+  if (crateHead) crateHead.hidden = crateItems().length === 0
   if (restore) {
-    const n = dialog.querySelector<HTMLElement>(restore) ?? dialog.querySelector<HTMLElement>(".queue-close")
+    const n = dialog.querySelector<HTMLElement>(restore) ?? visibleClose() ?? dialog
     n?.focus({ preventScroll: false })
   }
 }
@@ -342,7 +349,7 @@ const wire = (dlg: HTMLDialogElement) => {
       // Keep focus inside the dialog: loop at both ends.
       const f = Array.from(
         dlg.querySelectorAll<HTMLElement>("button:not([disabled]),[href],[tabindex]:not([tabindex='-1'])")
-      ).filter((n) => !n.closest("[hidden]"))
+      ).filter((n) => !n.closest("[hidden]") && n.getClientRects().length > 0)
       if (!f.length) return
       const first = f[0]!
       const last = f[f.length - 1]!
@@ -368,10 +375,10 @@ const wire = (dlg: HTMLDialogElement) => {
 }
 
 const build = () => {
-  const dlg = el("dialog", "queue-dialog", { "aria-labelledby": "queue-title" })
+  const dlg = el("dialog", "queue-dialog", { "aria-labelledby": "queue-title", tabindex: "-1" })
   const panel = el("div", "queue-panel")
   const head = el("div", "queue-head")
-  head.appendChild(el("h2", "queue-heading font-mono", { id: "queue-title" }, "playlist"))
+  head.appendChild(el("h2", "queue-heading", { id: "queue-title" }, "playlist"))
   const close = el("button", "queue-close", { type: "button", "aria-label": "Close playlist", title: "close" })
   close.innerHTML =
     '<svg viewBox="0 0 24 24" class="queue-close-icon" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
@@ -380,10 +387,13 @@ const build = () => {
   const decks = el("ol", "queue-decks", { "aria-label": "On the decks" })
   decks.append(deckRow("a"), deckRow("b"))
   panel.appendChild(decks)
+  panel.appendChild(el("h3", "queue-sub", { id: "queue-crate-title" }, "the crate"))
   const crateHost = el("div", "crate")
   panel.appendChild(crateHost)
   crate = mountCrate(crateHost, loadCrate)
-  panel.appendChild(el("h3", "queue-sub font-mono", undefined, "up next"))
+  crateHost.setAttribute("aria-labelledby", "queue-crate-title")
+  crateHost.removeAttribute("aria-label")
+  panel.appendChild(el("h3", "queue-sub", undefined, "up next"))
   panel.appendChild(el("p", "queue-empty font-mono", undefined, "nothing else queued"))
   const list = el("ol", "queue-list", { "aria-label": "Up next" })
   panel.appendChild(list)
@@ -420,6 +430,8 @@ export const openQueue = (from?: HTMLElement | null) => {
   if (!dialog.open) dialog.showModal()
   crate?.resume()
   document.documentElement.classList.add("queue-open")
-  // First focus: the close button, so Esc / Enter dismisses without surprises.
-  dialog.querySelector<HTMLElement>(".queue-close")?.focus({ preventScroll: true })
+  // First focus: the close button on desktop, so Esc / Enter dismisses without
+  // surprises. On narrow screens the close control is hidden, so focus the
+  // dialog itself and leave dismiss to backdrop or Esc.
+  ;(visibleClose() ?? dialog).focus({ preventScroll: true })
 }
