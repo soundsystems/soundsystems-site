@@ -62,17 +62,19 @@
   font-weight: 400;
 }
 
-/* Home hero wordmark spacing. Was py-16 (64px top and bottom); the gap above
-   the title was too big, so the top padding is halved on phones and trimmed a
-   little on wider screens. */
+/* Home hero wordmark spacing. Rest padding keeps the painted mark the same
+   distance below the header as it sits above selected works. The first dot
+   row starts 0.137em under the line-box top, so that inset is subtracted
+   from the top pad. Bottom pad plus the collapsed tagline margin still
+   reserve room for the colors switch. */
 .wordmark-hero {
-  padding-top: calc(2rem + var(--cc-play-pad-top, 0px));
+  padding-top: calc(2.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
   padding-bottom: calc(2.5rem + var(--cc-play-pad-bottom, 0px));
 }
 
 @media (min-width: 48rem) {
   .wordmark-hero {
-    padding-top: calc(3rem + var(--cc-play-pad-top, 0px));
+    padding-top: calc(3.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
     padding-bottom: calc(3.5rem + var(--cc-play-pad-bottom, 0px));
   }
 }
