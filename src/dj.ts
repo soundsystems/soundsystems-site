@@ -1644,14 +1644,35 @@ const setFxOn = (on: boolean) => {
 
 // Keep the browser's text callout off gesture controls only. Leave normal
 // text selection and editing alone and never intercept pointer or touch events.
-const blockControlSelection = (event: Event) => {
-  const target = event.target
-  if (!(target instanceof Element) || !target.closest(".dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene")) return
-  if (target.closest('input:not([type="range"]), textarea, select')) return
+const DJ_SELECT_SURFACE =
+  ".dj, .dj-tempo, .dj-waves, .dj-tools, .dj-xfade-row, .dj-slip-row, .cd-controls, .cd-scene, .mixer-dialog, .mixer, .mixer-backdrop"
+
+const isEditableControl = (target: Element) => {
+  if (target.closest('input:not([type="range"]), textarea, select')) return true
   let htmlTarget: Element | null = target
   while (htmlTarget && !(htmlTarget instanceof HTMLElement)) htmlTarget = htmlTarget.parentElement
-  if (htmlTarget?.isContentEditable) return
+  return !!htmlTarget?.isContentEditable
+}
+
+const controlSurface = (node: Node | null) => {
+  if (!node) return null
+  const el = node instanceof Element ? node : node.parentElement
+  if (!el || isEditableControl(el)) return null
+  return el.closest(DJ_SELECT_SURFACE)
+}
+
+const blockControlSelection = (event: Event) => {
+  const target = event.target
+  if (!(target instanceof Element) || !controlSurface(target)) return
   event.preventDefault()
+}
+
+// iOS Safari can still paint a selection sheet after a hold even when CSS
+// asks for no selection. Drop that range without touching page copy.
+const clearControlSelection = () => {
+  const sel = document.getSelection()
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return
+  if (controlSurface(sel.anchorNode) || controlSurface(sel.focusNode)) sel.removeAllRanges()
 }
 
 export const installDj = () => {
@@ -1663,6 +1684,7 @@ export const installDj = () => {
   setXyPadHandler(setXyPad)
   document.addEventListener("selectstart", blockControlSelection)
   document.addEventListener("contextmenu", blockControlSelection)
+  document.addEventListener("selectionchange", clearControlSelection)
   void import("./waveform.ts").then((m) => {
     refreshWave = m.refreshWave
     m.installWaveform()
