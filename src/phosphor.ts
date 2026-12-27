@@ -203,14 +203,21 @@ const drawPhase = () => {
   if (!c) return
   const ctx = c.getContext("2d")
   if (!ctx) return
-  const dpr = fit(c, c.clientWidth || 32, c.clientHeight || 10)
+  const dpr = fit(c, c.clientWidth || 48, c.clientHeight || 14)
   const w = c.width
   const h = c.height
   ctx.clearRect(0, 0, w, h)
   const mid = w / 2
   const both = isPlaying("a") && isPlaying("b") && trackReady("a") && trackReady("b")
-  ctx.fillStyle = both ? "rgba(190,190,190,0.45)" : "rgba(120,120,120,0.28)"
-  ctx.fillRect(mid - dpr * 0.5, 1, Math.max(1, dpr), h - 2)
+  // A full-width rail plus a bright centre tick so the idle meter still
+  // reads on a phone. The old 1 px, 28% hairline vanished beside the scopes.
+  const railH = Math.max(1, Math.round(dpr))
+  const railY = Math.round((h - railH) / 2)
+  ctx.fillStyle = both ? "rgba(170,170,170,0.7)" : "rgba(150,150,150,0.62)"
+  ctx.fillRect(0, railY, w, railH)
+  const tickW = Math.max(1, Math.round(dpr))
+  ctx.fillStyle = both ? "rgba(230,230,230,0.95)" : "rgba(210,210,210,0.88)"
+  ctx.fillRect(Math.round(mid - tickW / 2), 0, tickW, h)
   if (!both) return
   const eng = getEngine()
   const bpmA = currentBpm("a")
@@ -496,7 +503,10 @@ const onPadUp = (e: PointerEvent) => {
  * page spot is off-screen. */
 export const holdPhosphor = (on: boolean) => {
   held = on
-  if (on) kick()
+  // Sheet open/close reparents the waveforms and can swap which canvas
+  // is laid out. Rewatch so drawing follows the visible meter.
+  watch()
+  kick()
 }
 
 export const installPhosphor = () => {

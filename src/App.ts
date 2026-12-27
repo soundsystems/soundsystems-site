@@ -383,7 +383,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
             h.canvas.attrs({ class: "dj-waves-canvas", width: "416", height: "72", "aria-hidden": "true" }),
             // Desktop parks the phase meter in the seam between the two lanes.
             // Phones keep the tempo-grid canvas; this one stays hidden there.
-            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" }),
+            h.canvas.attrs({ class: "dj-phase", width: "48", height: "14", "aria-hidden": "true" }),
             h.div.class("dj-wave-controls").children(
               ...(["a", "b"] as const).map((deck) =>
                 h.div.attrs({
@@ -411,7 +411,7 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
                 h.canvas.attrs({ class: "dj-scope", "data-deck": d, width: "56", height: "14", "aria-hidden": "true" })
               )
             ),
-            h.canvas.attrs({ class: "dj-phase", width: "32", height: "10", "aria-hidden": "true" })
+            h.canvas.attrs({ class: "dj-phase", width: "48", height: "14", "aria-hidden": "true" })
           ),
           h.button
             .attrs({

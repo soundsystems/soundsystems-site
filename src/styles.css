@@ -5247,8 +5247,10 @@ html.has-mini footer {
   grid-row: 1 / span 2;
   justify-self: start;
   align-self: center;
-  width: 32px;
-  height: 10px;
+  /* Phone meter sits beside the scopes. 32×10 plus a hairline tick
+     disappeared on a 375–430 px screen, so the canvas is a short bar. */
+  width: 48px;
+  height: 14px;
   pointer-events: none;
 }
 
@@ -5340,8 +5342,8 @@ html.has-mini footer {
   grid-column: 1;
   grid-row: 3;
   justify-self: center;
-  width: 32px;
-  height: 10px;
+  width: 72px;
+  height: 14px;
 }
 
 .dj-tempo.is-tp-dock .dj-scope {
