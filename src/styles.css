@@ -3121,8 +3121,18 @@ button,
   -webkit-tap-highlight-color: transparent;
 }
 
+:focus:not(:focus-visible),
 button:focus:not(:focus-visible),
 .dj-knob:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
+.dj-knob:focus-visible {
   outline: none;
 }
 
@@ -4872,9 +4882,10 @@ button.cd-track-btn::before {
   inset: -2px -48px -3px;
 }
 
+button.cd-track-btn:focus-visible,
 button.dj-track-btn:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 3px;
 }
 
 button.dj-track-btn::before {
@@ -5701,15 +5712,21 @@ html.has-mini footer {
 button.cd-track-btn:not(.is-skel),
 button.dj-track-btn:not(.is-skel) {
   border-radius: 0.375rem;
-  background-image: radial-gradient(ellipse 8rem 115% at 0.625rem 50%,
-    color-mix(in srgb, var(--album-tint) 22%, transparent), transparent 98%);
+  /* Two-stop wash, same idea as the mini player: a readable tint behind the
+     art that eases across the title. 22% sat under the cover and vanished. */
+  background-image: radial-gradient(ellipse 8.5rem 130% at 0.7rem 50%,
+    color-mix(in srgb, var(--album-tint) 40%, transparent),
+    color-mix(in srgb, var(--album-tint) 16%, transparent) 44%,
+    transparent 100%);
   transition: --album-tint 280ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 @media (min-width: 64rem) {
   /* Deck A art sits on the mixer side, so the tint starts there and fades out. */
   .cd-section:has(.dj) button.cd-track-btn:not(.is-skel) {
-    background-image: radial-gradient(ellipse 8rem 115% at calc(100% - 0.625rem) 50%,
-      color-mix(in srgb, var(--album-tint) 22%, transparent), transparent 98%);
+    background-image: radial-gradient(ellipse 8.5rem 130% at calc(100% - 0.7rem) 50%,
+      color-mix(in srgb, var(--album-tint) 40%, transparent),
+      color-mix(in srgb, var(--album-tint) 16%, transparent) 44%,
+      transparent 100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5730,4 +5747,11 @@ button.dj-track-btn:not(.is-skel) {
 }
 @media (prefers-reduced-motion: reduce) {
   .queue-deck { transition: none; }
+}
+
+/* Tap, click, and dialog-close restore stay ringless. Keyboard focus keeps
+   the hairline above, including after Esc closes the playlist. */
+html[data-input="pointer"] :focus,
+html[data-input="pointer"] :focus-visible {
+  outline: none;
 }

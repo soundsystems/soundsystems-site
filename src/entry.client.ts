@@ -7,6 +7,7 @@ import { installCdDrag } from "./cd-drag.ts"
 import { installSound } from "./sound.ts"
 import { installPlayer } from "./player.ts"
 import { installTap } from "./tap.ts"
+import { installInputModality } from "./input-modality.ts"
 import { installUiSounds } from "./ui-sound.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
 import { installLogoEggs } from "./logo-eggs.ts"
@@ -28,6 +29,7 @@ installCdDrag()
 installSound()
 installPlayer()
 void import("./morph-icons.ts").then((m) => m.installMorphIcons()).catch(() => {})
+installInputModality()
 installTap()
 installUiSounds()
 installCopySnippet()
