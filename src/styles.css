@@ -2504,10 +2504,11 @@ html.queue-open {
 
 .queue-heading {
   margin: 0;
-  font-size: 0.8rem;
+  font-family: "Geist Pixel Circle", ui-monospace, monospace;
+  font-size: 1rem;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  color: #9a9a9a;
+  letter-spacing: 0.06em;
+  color: #cfcfcf;
 }
 
 .queue-close,
@@ -2564,10 +2565,15 @@ html.queue-open {
 
 .queue-sub {
   margin: 0.75rem 0 0.25rem 0.5rem;
-  font-size: 0.7rem;
+  font-family: "Geist Pixel Circle", ui-monospace, monospace;
+  font-size: 0.8rem;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  color: #8a8a8a;
+  letter-spacing: 0.06em;
+  color: #9a9a9a;
+}
+
+.queue-sub[hidden] {
+  display: none;
 }
 
 .queue-decks,
@@ -2732,7 +2738,7 @@ html.queue-open {
   flex: none;
   display: flex;
   flex-direction: column;
-  margin: 0.55rem 0 0.15rem;
+  margin: 0.2rem 0 0.15rem;
   outline: none;
   overflow: visible;
   -webkit-touch-callout: none;
@@ -2747,17 +2753,29 @@ html.queue-open {
 .crate:focus-visible {
   outline: 1px solid rgb(255 255 255 / 0.6);
   outline-offset: 2px;
-  border-radius: 0.5rem;
+  border-radius: 0.45rem;
 }
 
 .crate-tray {
   position: relative;
   box-sizing: border-box;
-  height: 10.6rem;
-  padding: 1.85rem 0.7rem 0.4rem;
+  height: 9.2rem;
+  padding: 0;
   overflow: visible;
   touch-action: none;
   cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 0.45rem;
+  background: #070707;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    inset 0 0 0 1px rgb(0 0 0 / 0.55);
+}
+
+.crate-well {
+  position: absolute;
+  inset: 0.45rem 0.35rem 0.4rem;
+  overflow: visible;
 }
 
 .crate-sleeves,
@@ -2780,16 +2798,38 @@ html.queue-open {
   min-width: 0;
 }
 
+.crate-lip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.72rem;
+  pointer-events: none;
+  z-index: 60;
+  border-top: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 0 0 0.4rem 0.4rem;
+  background: linear-gradient(#0d0d0d, #080808);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
 .crate-sleeve {
   position: absolute;
   left: 0;
-  bottom: 0.4rem;
+  bottom: 0.15rem;
   transform-origin: 50% 100%;
-  border-radius: 0.28rem;
+  border-radius: 0.22rem;
   background: #141414;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 1px 0 rgb(255 255 255 / 0.04);
   overflow: visible;
   will-change: transform;
+}
+
+.crate-sleeve.is-loaded {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.28),
+    0 1px 0 rgb(255 255 255 / 0.04);
 }
 
 .crate-art {
@@ -2842,7 +2882,7 @@ html.queue-open {
   align-items: center;
   gap: 0.45rem;
   min-height: 44px;
-  padding: 0 0.15rem 0 0.35rem;
+  padding: 0.15rem 0.15rem 0 0.35rem;
 }
 
 .crate-title {
@@ -2874,6 +2914,30 @@ html.queue-open {
 .crate-load:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+@media (max-width: 40rem) {
+  .queue-close {
+    display: none;
+  }
+
+  .queue-head {
+    padding-right: 0.5rem;
+    min-height: 2.4rem;
+  }
+}
+
+@media (min-width: 40.01rem) {
+  .queue-close {
+    width: 32px;
+    height: 32px;
+    margin-right: 0.15rem;
+  }
+
+  .queue-close-icon {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

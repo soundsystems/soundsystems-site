@@ -1,7 +1,8 @@
 // Record crate for the playlist dialog. Fixed hit bands pick a sleeve from
 // pointer x, so a standing record never slides out from under the pointer.
-// Springs run on rAF and write transform only. queue.ts owns load, links and
-// metadata.
+// Springs run on rAF and write transform only. Sleeves sit in a recessed tray
+// and the active record pulls out above the front lip. queue.ts owns load,
+// links and metadata.
 
 export type CrateDeck = "a" | "b"
 
@@ -35,17 +36,20 @@ export const hitBand = (x: number, width: number, n: number): number => {
   return Math.max(0, Math.min(n - 1, Math.floor((x / width) * n)))
 }
 
-export const restPose = (): CratePose => ({ lift: 0, lean: 0, shift: 0 })
+/** Resting records lean together, like sleeves packed in a bin. */
+export const REST_LEAN = -8
 
-/** Active sleeve stands up. Neighbours lean and shift outward, farther less. */
-export const poseFor = (i: number, active: number): CratePose => {
-  if (active < 0) return restPose()
+export const restPose = (): CratePose => ({ lift: 0, lean: REST_LEAN, shift: 0 })
+
+/** Active sleeve pulls out of the crate. Loaded sleeves sit a little proud. Neighbours lean outward. */
+export const poseFor = (i: number, active: number, loaded = false): CratePose => {
+  if (active < 0) return loaded ? { lift: 0.22, lean: REST_LEAN, shift: 0 } : restPose()
   if (i === active) return { lift: 1, lean: 0, shift: 0 }
   const d = i - active
   const fall = 1 / Math.abs(d)
   return {
-    lift: 0.1 * fall,
-    lean: Math.sign(d) * (16 * fall + 3),
+    lift: (loaded ? 0.22 : 0) + 0.08 * fall,
+    lean: REST_LEAN + Math.sign(d) * (14 * fall + 2),
     shift: Math.sign(d) * (11 * fall)
   }
 }
@@ -116,12 +120,18 @@ export const mountCrate = (
 
   const tray = document.createElement("div")
   tray.className = "crate-tray"
+  const well = document.createElement("div")
+  well.className = "crate-well"
   const sleevesEl = document.createElement("div")
   sleevesEl.className = "crate-sleeves"
   const hits = document.createElement("div")
   hits.className = "crate-hits"
   hits.setAttribute("aria-hidden", "true")
-  tray.append(sleevesEl, hits)
+  well.append(sleevesEl, hits)
+  const lip = document.createElement("div")
+  lip.className = "crate-lip"
+  lip.setAttribute("aria-hidden", "true")
+  tray.append(well, lip)
 
   const meta = document.createElement("div")
   meta.className = "crate-meta"
@@ -203,14 +213,14 @@ export const mountCrate = (
 
   const paintStack = () => {
     sleeves.forEach((s, i) => {
-      s.el.style.zIndex = String(i === active ? 40 : 10 + i)
+      s.el.style.zIndex = String(i === active ? 71 : 1 + i)
     })
   }
 
   const paintTransform = (s: Sleeve, i: number) => {
     const x = layout.origin + i * layout.step + s.shift.x
-    const y = -s.lift.x * 26
-    const scale = 1 + s.lift.x * 0.07
+    const y = -s.lift.x * 34
+    const scale = 1 + s.lift.x * 0.06
     s.el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${s.lean.x}deg) scale(${scale})`
   }
 
@@ -219,7 +229,7 @@ export const mountCrate = (
   }
 
   const measure = () => {
-    layout = sleeveLayout(tray.clientWidth, sleeves.length)
+    layout = sleeveLayout(well.clientWidth, sleeves.length)
     const size = `${layout.size}px`
     sleeves.forEach((s) => {
       s.el.style.width = size
@@ -268,7 +278,7 @@ export const mountCrate = (
     const reduced = reduceMotion()
     const origin = next >= 0 ? next : prev
     sleeves.forEach((s, i) => {
-      s.goal = poseFor(i, active)
+      s.goal = poseFor(i, active, (items[i]?.decks.length ?? 0) > 0)
       s.applyAt = reduced ? now : now + Math.abs(i - origin) * STAGGER_MS
     })
     paintStack()
@@ -286,7 +296,7 @@ export const mountCrate = (
   }
 
   const bandAt = (clientX: number) => {
-    const r = tray.getBoundingClientRect()
+    const r = well.getBoundingClientRect()
     return hitBand(clientX - r.left, r.width, sleeves.length)
   }
 
@@ -337,7 +347,7 @@ export const mountCrate = (
         vinyl,
         badge,
         lift: { x: 0, v: 0 },
-        lean: { x: 0, v: 0 },
+        lean: { x: REST_LEAN, v: 0 },
         shift: { x: 0, v: 0 },
         goal: restPose(),
         applyAt: 0
@@ -362,12 +372,32 @@ export const mountCrate = (
       if (!art) s.art.hidden = true
       const name = items[i]?.title ?? ""
       if (s.el.getAttribute("aria-label") !== name) s.el.setAttribute("aria-label", name)
+      s.el.classList.toggle("is-loaded", decks.length > 0)
     })
+  }
+
+  const refreshGoals = () => {
+    const now = performance.now()
+    const reduced = reduceMotion()
+    sleeves.forEach((s, i) => {
+      s.goal = poseFor(i, active, (items[i]?.decks.length ?? 0) > 0)
+      s.applyAt = now
+    })
+    if (reduced) {
+      sleeves.forEach((s) => {
+        s.lift.x = s.goal.lift
+        s.lean.x = s.goal.lean
+        s.shift.x = s.goal.shift
+        s.lift.v = s.lean.v = s.shift.v = 0
+      })
+      paintAllTransforms()
+    } else wake()
   }
 
   const sync = (next: readonly CrateItem[]) => {
     const same =
       next.length === items.length && next.every((t, i) => t.id === items[i]?.id)
+    const prevLoaded = items.map((t) => t.decks.join("")).join("|")
     items = next.map((t) => ({ ...t, decks: t.decks.slice() }))
     host.hidden = items.length === 0
     if (!same) {
@@ -379,6 +409,7 @@ export const mountCrate = (
     } else {
       paintBadges()
       paintMeta()
+      if (items.map((t) => t.decks.join("")).join("|") !== prevLoaded) refreshGoals()
     }
     paintBadges()
   }
@@ -395,7 +426,7 @@ export const mountCrate = (
     tapY = e.clientY
     pointerId = e.pointerId
     try {
-      tray.setPointerCapture(e.pointerId)
+      well.setPointerCapture(e.pointerId)
     } catch {}
     setActive(i, true)
     e.preventDefault()
@@ -449,10 +480,10 @@ export const mountCrate = (
     if (id) onLoad(id, d)
   }
 
-  tray.addEventListener("pointerdown", onPointerDown)
-  tray.addEventListener("pointermove", onPointerMove)
-  tray.addEventListener("pointerup", endPointer)
-  tray.addEventListener("pointercancel", endPointer)
+  well.addEventListener("pointerdown", onPointerDown)
+  well.addEventListener("pointermove", onPointerMove)
+  well.addEventListener("pointerup", endPointer)
+  well.addEventListener("pointercancel", endPointer)
   host.addEventListener("keydown", onKey)
   meta.addEventListener("click", onLoadClick)
 
@@ -470,8 +501,18 @@ export const mountCrate = (
 
   const resume = () => {
     live = true
-    ro?.observe(tray)
+    ro?.observe(well)
     measure()
+    const reduced = reduceMotion()
+    if (reduced) {
+      sleeves.forEach((s) => {
+        s.lift.x = s.goal.lift
+        s.lean.x = s.goal.lean
+        s.shift.x = s.goal.shift
+        s.lift.v = s.lean.v = s.shift.v = 0
+      })
+      paintAllTransforms()
+    } else wake()
   }
 
   return {
