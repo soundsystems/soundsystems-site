@@ -68,21 +68,15 @@ const gripIcon = () => {
   return svg
 }
 
-const shown = (n: HTMLElement) => n.getClientRects().length > 0
-
-const focusCloseOrCrate = (dlg: HTMLDialogElement) => {
-  const closeBtn = dlg.querySelector<HTMLElement>(".queue-close")
-  if (closeBtn && shown(closeBtn)) {
-    closeBtn.focus({ preventScroll: true })
-    return
-  }
-  dlg.querySelector<HTMLElement>(".crate")?.focus({ preventScroll: true })
-}
-
 const live = () => dialog?.querySelector<HTMLElement>(".queue-live") ?? null
 const say = (msg: string) => {
   const l = live()
   if (l) l.textContent = msg
+}
+
+const visibleClose = () => {
+  const btn = dialog?.querySelector<HTMLElement>(".queue-close")
+  return btn && btn.getClientRects().length > 0 ? btn : null
 }
 
 const deckRow = (d: Deck) => {
@@ -195,12 +189,11 @@ const render = () => {
   dialog.querySelector<HTMLElement>(".queue-empty")!.hidden = q.next.length > 0
   list.hidden = q.next.length === 0
   crate?.sync(crateItems())
-  const crateLabel = dialog.querySelector<HTMLElement>("#crate-label")
-  if (crateLabel) crateLabel.hidden = allTracks().length === 0
+  const crateHead = dialog.querySelector<HTMLElement>("#queue-crate-title")
+  if (crateHead) crateHead.hidden = crateItems().length === 0
   if (restore) {
-    const n = dialog.querySelector<HTMLElement>(restore)
-    if (n && shown(n)) n.focus({ preventScroll: false })
-    else focusCloseOrCrate(dialog)
+    const n = dialog.querySelector<HTMLElement>(restore) ?? visibleClose() ?? dialog
+    n?.focus({ preventScroll: false })
   }
 }
 
@@ -356,7 +349,7 @@ const wire = (dlg: HTMLDialogElement) => {
       // Keep focus inside the dialog: loop at both ends.
       const f = Array.from(
         dlg.querySelectorAll<HTMLElement>("button:not([disabled]),[href],[tabindex]:not([tabindex='-1'])")
-      ).filter((n) => !n.closest("[hidden]") && shown(n))
+      ).filter((n) => !n.closest("[hidden]") && n.getClientRects().length > 0)
       if (!f.length) return
       const first = f[0]!
       const last = f[f.length - 1]!
@@ -382,7 +375,7 @@ const wire = (dlg: HTMLDialogElement) => {
 }
 
 const build = () => {
-  const dlg = el("dialog", "queue-dialog", { "aria-labelledby": "queue-title" })
+  const dlg = el("dialog", "queue-dialog", { "aria-labelledby": "queue-title", tabindex: "-1" })
   const panel = el("div", "queue-panel")
   const head = el("div", "queue-head")
   head.appendChild(el("h2", "queue-heading", { id: "queue-title" }, "playlist"))
@@ -394,10 +387,12 @@ const build = () => {
   const decks = el("ol", "queue-decks", { "aria-label": "On the decks" })
   decks.append(deckRow("a"), deckRow("b"))
   panel.appendChild(decks)
-  panel.appendChild(el("h3", "queue-sub", { id: "crate-label" }, "the crate"))
+  panel.appendChild(el("h3", "queue-sub", { id: "queue-crate-title" }, "the crate"))
   const crateHost = el("div", "crate")
   panel.appendChild(crateHost)
   crate = mountCrate(crateHost, loadCrate)
+  crateHost.setAttribute("aria-labelledby", "queue-crate-title")
+  crateHost.removeAttribute("aria-label")
   panel.appendChild(el("h3", "queue-sub", undefined, "up next"))
   panel.appendChild(el("p", "queue-empty font-mono", undefined, "nothing else queued"))
   const list = el("ol", "queue-list", { "aria-label": "Up next" })
@@ -436,6 +431,7 @@ export const openQueue = (from?: HTMLElement | null) => {
   crate?.resume()
   document.documentElement.classList.add("queue-open")
   // First focus: the close button on desktop, so Esc / Enter dismisses without
-  // surprises. On a phone the close control is hidden, so focus lands on the crate.
-  focusCloseOrCrate(dialog)
+  // surprises. On narrow screens the close control is hidden, so focus the
+  // dialog itself and leave dismiss to backdrop or Esc.
+  ;(visibleClose() ?? dialog).focus({ preventScroll: true })
 }

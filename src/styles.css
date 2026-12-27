@@ -62,17 +62,19 @@
   font-weight: 400;
 }
 
-/* Home hero wordmark spacing. Was py-16 (64px top and bottom); the gap above
-   the title was too big, so the top padding is halved on phones and trimmed a
-   little on wider screens. */
+/* Home hero wordmark spacing. Rest padding keeps the painted mark the same
+   distance below the header as it sits above selected works. The first dot
+   row starts 0.137em under the line-box top, so that inset is subtracted
+   from the top pad. Bottom pad plus the collapsed tagline margin still
+   reserve room for the colors switch. */
 .wordmark-hero {
-  padding-top: calc(2rem + var(--cc-play-pad-top, 0px));
+  padding-top: calc(2.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
   padding-bottom: calc(2.5rem + var(--cc-play-pad-bottom, 0px));
 }
 
 @media (min-width: 48rem) {
   .wordmark-hero {
-    padding-top: calc(3rem + var(--cc-play-pad-top, 0px));
+    padding-top: calc(3.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
     padding-bottom: calc(3.5rem + var(--cc-play-pad-bottom, 0px));
   }
 }
@@ -2499,7 +2501,8 @@ html.queue-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 0.5rem;
+  min-height: 28px;
+  padding: 0.15rem 0.15rem 0.15rem 0.5rem;
 }
 
 .queue-heading {
@@ -2507,11 +2510,11 @@ html.queue-open {
   font-family: "Geist Pixel Circle", ui-monospace, monospace;
   font-size: 1rem;
   font-weight: 400;
-  letter-spacing: 0.06em;
-  color: #cfcfcf;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: #9a9a9a;
 }
 
-.queue-close,
 .queue-grip {
   display: inline-grid;
   place-items: center;
@@ -2520,6 +2523,23 @@ html.queue-open {
   padding: 0;
   border: 0;
   border-radius: 50%;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.queue-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: #9a9a9a;
   cursor: pointer;
@@ -2539,16 +2559,33 @@ html.queue-open {
   }
 }
 
-.queue-close:focus-visible,
 .queue-grip:focus-visible,
 .queue-load:focus-visible {
   outline: 1px solid rgb(255 255 255 / 0.6);
   outline-offset: -4px;
 }
 
+.queue-close:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 0.6);
+  outline-offset: 2px;
+}
+
 .queue-close-icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+}
+
+/* Phones and tablets dismiss the playlist by backdrop or Esc, so the close
+   control stays on desktop only. */
+@media (max-width: 63.999rem) {
+  .queue-close {
+    display: none;
+  }
+
+  .queue-head {
+    min-height: 0;
+    padding-right: 0.5rem;
+  }
 }
 
 .queue-grip-icon {
@@ -2568,8 +2605,9 @@ html.queue-open {
   font-family: "Geist Pixel Circle", ui-monospace, monospace;
   font-size: 0.8rem;
   font-weight: 400;
-  letter-spacing: 0.06em;
-  color: #9a9a9a;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: #8a8a8a;
 }
 
 .queue-sub[hidden] {
@@ -2738,7 +2776,7 @@ html.queue-open {
   flex: none;
   display: flex;
   flex-direction: column;
-  margin: 0.2rem 0 0.15rem;
+  margin: 0 0 0.15rem;
   outline: none;
   overflow: visible;
   -webkit-touch-callout: none;
@@ -2914,30 +2952,6 @@ html.queue-open {
 .crate-load:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-@media (max-width: 40rem) {
-  .queue-close {
-    display: none;
-  }
-
-  .queue-head {
-    padding-right: 0.5rem;
-    min-height: 2.4rem;
-  }
-}
-
-@media (min-width: 40.01rem) {
-  .queue-close {
-    width: 32px;
-    height: 32px;
-    margin-right: 0.15rem;
-  }
-
-  .queue-close-icon {
-    width: 14px;
-    height: 14px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
