@@ -946,7 +946,15 @@ const MixerDrawer = (h: H) =>
                       title: `pitch ${range}`
                     })
                     .children(range === "down" ? "\u2212" : range === "up" ? "+" : "0")
-                )
+                ),
+                h.button
+                  .attrs({
+                    type: "button",
+                    class: "dj-pitch-rst font-mono",
+                    "aria-label": "Reset Pitch Play",
+                    title: "rst"
+                  })
+                  .children("rst")
               ),
             h.button
               .attrs({
