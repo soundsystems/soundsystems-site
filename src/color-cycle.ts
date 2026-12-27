@@ -601,6 +601,41 @@ const bind = (h1: HTMLElement): (() => void) => {
     out.restore()
   }
 
+  // The playlist rim reads this live wordmark light. When the word is plain,
+  // the property is cleared so the rim falls back to a soft neutral.
+  let lastLight = ""
+  const publishLight = () => {
+    const section = document.querySelector<HTMLElement>(".cd-section[data-active-deck]")
+    const prefer: "a" | "b" = section?.dataset?.activeDeck === "b" ? "b" : "a"
+    const other: "a" | "b" = prefer === "b" ? "a" : "b"
+    const d = word[prefer].color >= word[other].color ? prefer : other
+    const w = word[d]
+    const root = document.documentElement
+    if (!root?.style) return
+    if (w.color < 0.04) {
+      if (lastLight) {
+        lastLight = ""
+        root.style.removeProperty("--cc-light")
+      }
+      return
+    }
+    let r = 0
+    let g = 0
+    let b = 0
+    for (let i = 0; i < STEPS; i++) {
+      r += w.ramp[i * 3]!
+      g += w.ramp[i * 3 + 1]!
+      b += w.ramp[i * 3 + 2]!
+    }
+    r = Math.round(neutral[0] + (r / STEPS - neutral[0]) * w.color)
+    g = Math.round(neutral[1] + (g / STEPS - neutral[1]) * w.color)
+    b = Math.round(neutral[2] + (b / STEPS - neutral[2]) * w.color)
+    const next = `rgb(${r} ${g} ${b})`
+    if (next === lastLight) return
+    lastLight = next
+    root.style.setProperty("--cc-light", next)
+  }
+
   const draw = () => {
     if (!image) return
     const mixer = getEngine()?.visualMixer()
@@ -632,6 +667,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     // resample the dots or grow the heading's layout box.
     const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion(), maxStretch)
     const center = (display.height - stackStep - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
+    publishLight()
     visible.clearRect(0, 0, display.width, display.height)
     const place = (from: number, to: number, h: number) => {
       if (!split) visible.drawImage(canvas, 0, from, canvas.width, h, 0, to, canvas.width, h)
@@ -876,6 +912,7 @@ const bind = (h1: HTMLElement): (() => void) => {
 
   return () => {
     alive = false
+    document.documentElement?.style?.removeProperty("--cc-light")
     redraw = () => {}
     wake = () => {}
     raf = () => false

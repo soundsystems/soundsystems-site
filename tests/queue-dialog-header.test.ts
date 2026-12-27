@@ -24,3 +24,19 @@ test("playlist close is desktop-only, smaller, and free of a circular ring", () 
   assert.match(css, /\.queue-close:focus-visible \{[\s\S]*?outline-offset: 2px;/)
   assert.doesNotMatch(css, /\.queue-close,\s*\n\.queue-grip \{/)
 })
+
+test("crate heading is centered, uppercase, and a little larger than up next", () => {
+  const css = read("../src/styles.css")
+  assert.match(css, /#queue-crate-title \{[\s\S]*?text-align: center;/)
+  assert.match(css, /#queue-crate-title \{[\s\S]*?text-transform: uppercase;/)
+  assert.match(css, /#queue-crate-title \{[\s\S]*?font-size: 0\.9rem;/)
+})
+
+test("playlist dialog drops the native focus ring and spins a light rim", () => {
+  const css = read("../src/styles.css")
+  assert.match(css, /\.queue-dialog:focus,[\s\S]*?outline: none;/)
+  assert.match(css, /@property --cc-light/)
+  assert.match(css, /@property --queue-rim-angle/)
+  assert.match(css, /animation: queue-rim-spin 16s linear infinite;/)
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.queue-dialog::before \{[\s\S]*?animation: none;/)
+})
