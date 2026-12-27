@@ -66,9 +66,37 @@ test("phase meter grows on desktop and wide screens", () => {
 })
 
 test("phase drawing follows the laid-out canvas size", () => {
-  assert.match(phosphor, /fit\(c, c\.clientWidth \|\| 32, c\.clientHeight \|\| 10\)/)
+  assert.match(phosphor, /fit\(c, c\.clientWidth \|\| 48, c\.clientHeight \|\| 14\)/)
   assert.match(phosphor, /phases\(\)\.find\(phaseShown\)/)
   assert.match(phosphor, /c\.clientWidth > 0 && c\.clientHeight > 0/)
+})
+
+test("phones keep a readable phase meter beside the scopes", () => {
+  const phase = block(css, "\n.dj-phase {")
+  assert.match(phase, /width:\s*48px/)
+  assert.match(phase, /height:\s*14px/)
+  assert.match(phase, /grid-column:\s*3/)
+  assert.match(phase, /display:\s*block/)
+  assert.match(app, /class: "dj-phase", width: "48", height: "14"/)
+})
+
+test("docked sheet meter is wide enough to see under the tempo lines", () => {
+  const dockPhase = block(css, "\n.dj-tempo.is-tp-dock .dj-phase {")
+  assert.match(dockPhase, /grid-row:\s*3/)
+  assert.match(dockPhase, /width:\s*72px/)
+  assert.match(dockPhase, /height:\s*14px/)
+  const slot = block(css, "\n.dj-tempo-slot {")
+  assert.match(slot, /min-height:\s*4\.5rem/)
+})
+
+test("idle phase drawing paints a rail and a bright centre tick", () => {
+  assert.match(phosphor, /ctx\.fillRect\(0, railY, w, railH\)/)
+  assert.match(phosphor, /rgba\(210,210,210,0\.88\)/)
+  assert.match(phosphor, /rgba\(150,150,150,0\.62\)/)
+})
+
+test("opening the mixer sheet rewatches the visible phase canvas", () => {
+  assert.match(phosphor, /export const holdPhosphor = \(on: boolean\) => \{\s*held = on\s*[\s\S]*?watch\(\)\s*kick\(\)/)
 })
 
 test("desktop waveform gap follows the phase-meter seam", () => {
