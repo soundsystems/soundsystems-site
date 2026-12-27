@@ -2458,7 +2458,20 @@ html.queue-open {
   overflow: hidden;
 }
 
+@property --cc-light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(214 214 214);
+}
+
+@property --queue-rim-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .queue-dialog {
+  --queue-rim: var(--cc-light, rgb(214 214 214));
   box-sizing: border-box;
   width: min(calc(100vw - 1.5rem), 25rem);
   max-height: min(34rem, calc(100dvh - 1.5rem));
@@ -2466,10 +2479,53 @@ html.queue-open {
   margin: auto;
   background: #000;
   color: #ededed;
-  border: 1px solid #2a2a2a;
+  border: 1px solid transparent;
   border-radius: 1rem;
-  box-shadow: 0 24px 80px rgb(0 0 0 / 0.8);
+  box-shadow:
+    0 24px 80px rgb(0 0 0 / 0.8),
+    0 0 16px color-mix(in srgb, var(--queue-rim) 26%, transparent);
   overflow: hidden;
+}
+
+.queue-dialog:focus,
+.queue-dialog:focus-visible,
+.queue-panel:focus,
+.queue-panel:focus-visible {
+  outline: none;
+}
+
+.queue-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--queue-rim-angle),
+    color-mix(in srgb, var(--queue-rim) 16%, transparent) 0deg,
+    var(--queue-rim) 28deg,
+    color-mix(in srgb, var(--queue-rim) 62%, white) 44deg,
+    var(--queue-rim) 62deg,
+    color-mix(in srgb, var(--queue-rim) 18%, transparent) 108deg,
+    color-mix(in srgb, var(--queue-rim) 22%, transparent) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: queue-rim-spin 16s linear infinite;
+}
+
+@keyframes queue-rim-spin {
+  to {
+    --queue-rim-angle: 360deg;
+  }
 }
 
 .queue-dialog[open] {
@@ -2614,6 +2670,16 @@ html.queue-open {
 
 .queue-sub[hidden] {
   display: none;
+}
+
+#queue-crate-title {
+  margin-left: 0;
+  margin-right: 0;
+  text-align: center;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  color: #b0b0b0;
 }
 
 .queue-decks,
@@ -2968,6 +3034,11 @@ html.queue-open {
   .crate-sleeve,
   .crate-vinyl {
     will-change: auto;
+  }
+
+  .queue-dialog::before {
+    animation: none;
+    background: color-mix(in srgb, var(--queue-rim) 55%, rgb(255 255 255 / 0.28));
   }
 }
 
