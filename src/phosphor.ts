@@ -1,6 +1,7 @@
 // Channel peak meters sit above each mixer strip. The mixer center holds
-// the XY pad for the selected FX. A single phase canvas beside the BPM strip
-// shows deck lock. The loop stops once audio is silent, trails have faded, and
+// the XY pad for the selected FX. The visible phase canvas shows deck lock:
+// phones keep it in the tempo grid, desktop parks it between the stacked
+// waveforms. The loop stops once audio is silent, trails have faded, and
 // the pad is idle or a latched glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
@@ -84,7 +85,9 @@ const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-
 
 const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
 const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
-const phaseOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-phase")
+const phases = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-phase")]
+const phaseShown = (c: HTMLCanvasElement) => c.clientWidth > 0 && c.clientHeight > 0
+const phaseOf = () => phases().find(phaseShown) ?? null
 
 const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
   const dpr = Math.min(window.devicePixelRatio || 1, 3)
@@ -530,6 +533,14 @@ export const installPhosphor = () => {
     last = 0
     kick()
   })
+  // Crossing 64rem swaps which phase canvas is laid out. Rewatch and redraw
+  // so the visible meter gets a crisp DPR fit.
+  if (typeof matchMedia === "function") {
+    matchMedia("(min-width: 64rem)").addEventListener("change", () => {
+      watch()
+      kick()
+    })
+  }
   window.addEventListener("pageshow", () => {
     watch()
     kick()
