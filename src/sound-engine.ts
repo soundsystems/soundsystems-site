@@ -61,7 +61,7 @@ class Deck extends AudioWorkletProcessor {
         sq: -1, sb: 0.5, sdom: 4, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
-        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0, sf: 0, sN: 0,
+        slipOn: false, divert: false, cruise: 1, vinyl: false, bg: 0, sn: 0, sp: 0, sf: 0, sN: 0,
         // flip censor: reverse the audible head for a beat while bg keeps cruising
         censor: false, censorLeft: 0, censorResume: false,
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
@@ -256,6 +256,7 @@ class Deck extends AudioWorkletProcessor {
         if (!one) return
         if (d.slip.on !== undefined) one.slipOn = !!d.slip.on
         if (d.slip.cruise !== undefined) one.cruise = d.slip.cruise
+        if (d.slip.vinyl !== undefined) one.vinyl = !!d.slip.vinyl
         if (d.slip.divert !== undefined) {
           // A running censor already owns the hidden head. Starting divert
           // must not snap bg back to the reverse read head, and ending divert
@@ -742,7 +743,7 @@ class Deck extends AudioWorkletProcessor {
       // A key shift always stretches: tempo stays on the grid, pitch moves
       // by the dial even when key lock is off.
       const shifted = (v.ks | 0) !== 0
-      const klOk = (v.kl || shifted) && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
+      const klOk = (v.kl || shifted) && !v.vinyl && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
       const kwant = klOk && (shifted || Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
@@ -814,7 +815,10 @@ class Deck extends AudioWorkletProcessor {
       sR *= v.gg
       const a = Math.abs(r) * 8
       // Censor holds cruise, so the standstill fade must not dip the reverse.
-      const fadeR = v.censor || v.censorResume || a >= 1 ? 1 : a
+      // Spin-up is rising from rest: keep it audible so the vinyl pitch climb
+      // is not gated away. Spin-down still fades as the platter nears a stop.
+      const rising = v.vinyl || tgt > v.r
+      const fadeR = v.censor || v.censorResume || rising || a >= 1 ? 1 : a
       sL *= fadeR
       sR *= fadeR
       v.lo = sL
@@ -1111,7 +1115,7 @@ export type Engine = {
    * rates on the audio clock. Frames take over again by themselves. */
   /** Slip mode per deck: on, whether the audible playhead is being diverted
    * (scratch, hold, brake or pause) and the cruise rate of the hidden one. */
-  setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number }): void
+  setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number; vinyl?: boolean }): void
   /** Reverse the audible head while the slip head cruises, then rejoin on the beat. */
   censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number; bpm?: number; grid?: number }): void
   onCensorDone(cb: (deck: DeckId) => void): void

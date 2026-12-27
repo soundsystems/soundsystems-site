@@ -299,13 +299,36 @@ const skipStep = (now: number) => {
   apply("a")
 }
 
+const transportSame = (a: Transport | null, b: Transport | null) =>
+  a === b || (!!a && !!b && a.velocity === b.velocity && a.rate === b.rate && a.decel === b.decel)
+
+// Play and pause used to wait for the next animation frame before the platter
+// (and the audio rate) moved. Step this deck now so the brake or spin-up is
+// heard on the pointer, click, or hotkey that triggered it.
+const kickTransport = (deck: Deck) => {
+  if (document.hidden) return
+  const p = platters[deck]
+  if (p.dragging) return
+  step(deck, performance.now(), WAVE_FRAME_S)
+}
+
 export const setTransport = (t: Transport | null, deck: Deck = "a") => {
   const p = platters[deck]
   const prev = p.transport
   if (t && prev && t.velocity > 0 && prev.velocity > 0) {
     if (t.velocity !== prev.velocity && !p.dragging && Math.abs(p.velocity - prev.velocity) < 4) p.glide = true
   } else p.glide = false
+  const changed = !transportSame(prev, t)
   p.transport = t
+  if (changed) kickTransport(deck)
+}
+
+/** True while a playing platter is still winding up toward cruise. */
+export const isSpinningUp = (deck: Deck) => {
+  const p = platters[deck]
+  if (p.dragging || p.pending || p.glide || !p.transport) return false
+  const target = p.transport.velocity
+  return target > 4 && p.velocity < target - 4
 }
 
 /** Jump a platter to a speed immediately. Cue uses this so a stop or a
