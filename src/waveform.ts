@@ -168,7 +168,7 @@ const installScrubbing = () => {
       releaseScrub(d)
     }
   })
-  const applyMove = (e: PointerEvent, clientX: number, clientY: number) => {
+  const applyMove = (e: PointerEvent, clientX: number, clientY: number, now: number) => {
     const target = scrubTarget(e)
     if (!target) return
     const d = scrubDeck(target)
@@ -191,21 +191,26 @@ const installScrubbing = () => {
     // Left moves forward and right rewinds. Make the same signed platter
     // motion a finger on the record would make, including reversals and holds.
     const next = clampTime(s.start - dx / PX_PER_SEC, eng.trackDuration(d))
-    moveWaveformDrag(d, (next - s.preview) * DEG_PER_SEC_AT_1X)
+    moveWaveformDrag(d, (next - s.preview) * DEG_PER_SEC_AT_1X, now)
     s.preview = next
-    syncControl(d, target)
   }
   const move = (e: PointerEvent) => {
     const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : []
     if (samples.length) {
-      for (const sample of samples) applyMove(e, sample.clientX, sample.clientY)
+      for (const sample of samples) {
+        const now = typeof sample.timeStamp === "number" && sample.timeStamp > 0 ? sample.timeStamp : performance.now()
+        applyMove(e, sample.clientX, sample.clientY, now)
+      }
     } else {
-      applyMove(e, e.clientX, e.clientY)
+      const now = typeof e.timeStamp === "number" && e.timeStamp > 0 ? e.timeStamp : performance.now()
+      applyMove(e, e.clientX, e.clientY, now)
     }
     const target = scrubTarget(e)
     if (!target) return
-    const s = scrubs[scrubDeck(target)]
+    const d = scrubDeck(target)
+    const s = scrubs[d]
     if (s?.moved && !s.ending) {
+      syncControl(d, target)
       draw()
       kick()
     }

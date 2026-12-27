@@ -25,9 +25,9 @@ const RETURN_RATE = 1.1 // 1/s
 // A pitch change while the deck cruises: the motor follows the fader within
 // about 60 ms, and it is not "worked" (no surface noise, no slip divert).
 const PITCH_GLIDE_RATE = 17 // 1/s
-// Waveform scratch audio is driven on the pointer sample, not the next frame.
-// Keep the last hand speed across a short still gap so a 60 Hz frame that
-// lands between touch samples does not yank the rate back to zero.
+// Scratch audio (platter and waveform) is driven on the pointer sample, not
+// the next frame. Keep the last hand speed across a short still gap so a
+// 60 Hz frame that lands between touch samples does not yank the rate to 0.
 const WAVE_STILL_MS = 16
 const WAVE_FRAME_S = 1 / 60
 const WAVE_DT_MIN = 0.002
@@ -252,10 +252,15 @@ const reflStep = (deck: Deck, speed: number, dt: number) => {
   writeRefl(deck)
 }
 
-const pointerAngle = (e: PointerEvent, el: HTMLElement) => {
+const pointerAngleAt = (clientX: number, clientY: number, el: HTMLElement) => {
   const r = el.getBoundingClientRect()
-  return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI
+  return (Math.atan2(clientY - (r.top + r.height / 2), clientX - (r.left + r.width / 2)) * 180) / Math.PI
 }
+
+const pointerAngle = (e: PointerEvent, el: HTMLElement) => pointerAngleAt(e.clientX, e.clientY, el)
+
+const eventTime = (e: { timeStamp?: number }) =>
+  typeof e.timeStamp === "number" && e.timeStamp > 0 ? e.timeStamp : performance.now()
 
 const wrap = (d: number) => {
   while (d > 180) d -= 360
@@ -446,18 +451,14 @@ const step = (deck: Deck, now: number, dt: number) => {
   if (dt > 0) {
     if (p.dragging) {
       const delta = p.angle - prev
-      if (p.scene === null) {
-        if (delta !== 0) {
-          omega = delta / dt
-          p.waveOmega = omega
-          p.waveHeardAt = now
-        } else if (p.waveHeardAt && now - p.waveHeardAt < WAVE_STILL_MS) {
-          omega = p.waveOmega
-        } else {
-          p.waveOmega = 0
-        }
-      } else {
+      if (delta !== 0) {
         omega = delta / dt
+        p.waveOmega = omega
+        p.waveHeardAt = now
+      } else if (p.waveHeardAt && now - p.waveHeardAt < WAVE_STILL_MS) {
+        omega = p.waveOmega
+      } else {
+        p.waveOmega = 0
       }
     } else {
       omega = p.velocity
@@ -542,16 +543,15 @@ export const beginWaveformDrag = (deck: Deck) => {
   return true
 }
 
-export const moveWaveformDrag = (deck: Deck, degrees: number) => {
+export const moveWaveformDrag = (deck: Deck, degrees: number, now = performance.now()) => {
   if (!isWaveformHeld(deck)) return
   const p = platters[deck]
   p.angle += degrees
-  if (!reducedMotion()) apply(deck)
-  const now = performance.now()
   const elapsed = p.waveAt ? (now - p.waveAt) / 1000 : WAVE_FRAME_S
   const dt = Math.min(WAVE_DT_MAX, Math.max(WAVE_DT_MIN, elapsed || WAVE_FRAME_S))
   p.waveAt = now
   hearWaveform(deck, degrees / dt, dt, now)
+  if (!reducedMotion()) apply(deck)
 }
 
 const finishWaveformDrag = (deck: Deck, settle: boolean, finish?: WaveformRelease["finish"]) => {
@@ -598,7 +598,19 @@ const grabPlatter = (deck: Deck) => {
   p.velocity = 0
   p.dragging = true
   p.glide = false
+  p.waveAt = performance.now()
+  p.waveOmega = 0
+  p.waveHeardAt = p.waveAt
   workListeners.forEach((fn) => fn())
+  hearWaveform(deck, 0, WAVE_FRAME_S, p.waveAt)
+}
+
+const capturePlatter = (p: Platter) => {
+  if (!p.scene || p.pointerId === null) return
+  p.scene.classList.add("is-spinning")
+  try {
+    p.scene.setPointerCapture(p.pointerId)
+  } catch {}
 }
 
 const deferGrab = (deck: Deck, p: Platter) => deck === "a" && Math.abs(p.transport?.velocity ?? 0) > 4
@@ -625,30 +637,46 @@ const onDown = (e: PointerEvent) => {
     return
   }
   grabPlatter(deck)
+  capturePlatter(p)
 }
 
-const onMove = (e: PointerEvent) => {
+const applyPlatterMove = (e: PointerEvent, clientX: number, clientY: number, now: number) => {
   const p = byPointer(e.pointerId)
   if (!p || !p.scene) return
-  if (!p.moved) {
-    if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD) return
+  const deck = deckOf(p.scene)
+  if (!p.dragging) {
+    if (Math.hypot(clientX - p.startX, clientY - p.startY) < DRAG_THRESHOLD) return
     p.moved = true
-    if (p.pending) grabPlatter(deckOf(p.scene))
-    p.scene.classList.add("is-spinning")
-    try {
-      p.scene.setPointerCapture(e.pointerId)
-    } catch {}
+    grabPlatter(deck)
+    capturePlatter(p)
+  } else if (!p.moved && Math.hypot(clientX - p.startX, clientY - p.startY) >= DRAG_THRESHOLD) {
+    p.moved = true
+    capturePlatter(p)
   }
   if (e.cancelable) e.preventDefault()
-  const a = pointerAngle(e, p.scene)
+  const a = pointerAngleAt(clientX, clientY, p.scene)
   const d = wrap(a - p.lastAngle)
   p.lastAngle = a
   p.angle += d
-  apply(deckOf(p.scene))
-  const now = performance.now()
+  const elapsed = p.waveAt ? (now - p.waveAt) / 1000 : WAVE_FRAME_S
+  const dt = Math.min(WAVE_DT_MAX, Math.max(WAVE_DT_MIN, elapsed || WAVE_FRAME_S))
+  p.waveAt = now
+  // Hear the hand before any visual write so a fast reverse is audible on
+  // this pointer sample, including coalesced mobile touch moves.
+  if (d !== 0) hearWaveform(deck, d / dt, dt, now)
+  apply(deck)
   const prev = p.samples[p.samples.length - 1]
   p.samples.push({ t: now, a: prev.a + d })
   while (p.samples.length > 2 && now - p.samples[0].t > SAMPLE_WINDOW) p.samples.shift()
+}
+
+const onMove = (e: PointerEvent) => {
+  const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : []
+  if (samples.length) {
+    for (const sample of samples) applyPlatterMove(e, sample.clientX, sample.clientY, eventTime(sample))
+  } else {
+    applyPlatterMove(e, e.clientX, e.clientY, eventTime(e))
+  }
 }
 
 const onUp = (e: PointerEvent) => {
@@ -680,6 +708,13 @@ const onUp = (e: PointerEvent) => {
     }
   }
   p.scene = null
+  p.waveAt = 0
+  p.waveOmega = 0
+  p.waveHeardAt = 0
+  if (!pending && scene) {
+    const deck = deckOf(scene)
+    spinListener?.({ omega: p.velocity, held: false, driven: Math.abs(p.velocity) > 4, dt: WAVE_FRAME_S, now: performance.now() }, deck)
+  }
 }
 
 const onClick = (e: MouseEvent) => {

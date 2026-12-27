@@ -40,7 +40,7 @@ class Deck extends AudioWorkletProcessor {
     this.v = []
     for (let i = 0; i < this.nv; i++) {
       this.v.push({
-        pos: 0, r: 0, ended: false, waveformHold: false, waveformResume: null, buf: null, bufR: null, len: 0, sr: 22050, scale: 1, loop: false,
+        pos: 0, r: 0, ended: false, waveformHold: false, scratchHold: false, waveformResume: null, buf: null, bufR: null, len: 0, sr: 22050, scale: 1, loop: false,
         // beat FX per voice: kind 0 none, 1 trans (gate), 2 roll (slip loop)
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0, lo: 0,
@@ -192,6 +192,8 @@ class Deck extends AudioWorkletProcessor {
           one.censorLeft = 0
           one.censorResume = false
         }
+      } else if (d.scratchHold !== undefined) {
+        if (one) one.scratchHold = !!d.scratchHold
       } else if (d.waveformRelease) {
         if (one && one.len && one.waveformHold) {
           const { seconds, rate } = d.waveformRelease
@@ -555,9 +557,10 @@ class Deck extends AudioWorkletProcessor {
       }
     }
     let tgt = target
-    const k = 1 - Math.exp(-1 / (sampleRate * (v.waveformHold ? 0.0025 : 0.006)))
+    const scratching = v.waveformHold || v.scratchHold
+    const k = 1 - Math.exp(-1 / (sampleRate * (scratching ? 0.0025 : 0.006)))
     const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
-    const kk = 1 - Math.exp(-1 / (sampleRate * (v.waveformHold ? 0.003 : 0.008))) // key lock blend in and out
+    const kk = 1 - Math.exp(-1 / (sampleRate * (scratching ? 0.003 : 0.008))) // key lock blend in and out
     const fade = Math.max(16, Math.round(sampleRate * 0.003)) // declick for loop jumps
     const step = v.sr / sampleRate
     const len = v.len
@@ -743,7 +746,7 @@ class Deck extends AudioWorkletProcessor {
       // A key shift always stretches: tempo stays on the grid, pitch moves
       // by the dial even when key lock is off.
       const shifted = (v.ks | 0) !== 0
-      const klOk = (v.kl || shifted) && !v.vinyl && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
+      const klOk = (v.kl || shifted) && !v.vinyl && !scratching && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
       const kwant = klOk && (shifted || Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
@@ -1511,6 +1514,7 @@ export const createEngine = async (
 
   // Smoothed values (per-frame, in JS) feeding the audio params.
   const rS = { a: 0, b: 0 }
+  const heldSent = { a: false, b: false }
   const speedOf = { a: 0, b: 0 }
   const active = { a: false, b: false }
   let lpS = 2500
@@ -1560,10 +1564,15 @@ export const createEngine = async (
           rS[k] = v
         }
       }
+      if (held !== heldSent[deck]) {
+        heldSent[deck] = held
+        track.port.postMessage({ scratchHold: held, voice: deck === "b" ? 1 : 0 })
+        if (deck === "a") scratch.port.postMessage({ scratchHold: held })
+      }
       // Smooth the measured speed: pointer events arrive unevenly.
       // A held platter or waveform scratch follows the hand with a shorter
       // time constant so the audible playhead stays with the finger.
-      const tau = held ? 0.008 : loaded[deck] ? 0.018 : 0.03
+      const tau = held ? 0.0025 : loaded[deck] ? 0.018 : 0.03
       let r = rS[deck] + (omega / DEG_PER_SEC_AT_1X - rS[deck]) * (1 - Math.exp(-dt / tau))
       if (Math.abs(r) < 0.0005) r = 0
       rS[deck] = r
