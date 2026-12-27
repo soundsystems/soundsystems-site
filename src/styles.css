@@ -1073,6 +1073,9 @@ button.cd-hint:focus-visible {
   min-height: 44px;
   margin-top: 0.25rem;
   max-width: 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .cd-player {
@@ -1102,6 +1105,9 @@ button.cd-hint:focus-visible {
   color: #9a9a9a;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition: color 0.15s ease;
 }
 
@@ -1143,6 +1149,7 @@ button.cd-hint:focus-visible {
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: manipulation;
 }
 
@@ -1510,25 +1517,30 @@ button.cd-hint:focus-visible {
   border-top: 1px solid rgb(255 255 255 / 0.1);
   color: #9a9a9a;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dj[hidden] {
   display: none;
 }
 
-/* The long-press callout steals an active pointer on iOS. The tempo readout
-   moves into the Mixer but can belong to the page, so name it separately.
+/* The long-press callout steals an active pointer on iOS. Name the mixer
+   sheet, inline mixer, deck chrome, tempo readout and waveforms separately:
+   the tempo node and stacked waves can sit outside .dj, and iOS Safari can
+   still select inner pad labels, fader values and child spans on hold.
    Do not change touch-action, scroll handling, or selectable page copy. */
-:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene),
-:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene) * {
+:is(.dj, .dj-tempo, .dj-waves, .dj-tools, .dj-xfade-row, .dj-slip-row, .cd-controls, .cd-scene, .mixer-dialog, .mixer, .mixer-backdrop),
+:is(.dj, .dj-tempo, .dj-waves, .dj-tools, .dj-xfade-row, .dj-slip-row, .cd-controls, .cd-scene, .mixer-dialog, .mixer, .mixer-backdrop) * {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+:is(.dj, .dj-tempo, .dj-waves, .dj-tools, .dj-xfade-row, .dj-slip-row, .cd-controls, .cd-scene, .mixer-dialog, .mixer, .mixer-backdrop)
   :is(input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])),
-:is(.dj, .dj-tempo, .dj-waves, .cd-controls, .cd-scene)
+:is(.dj, .dj-tempo, .dj-waves, .dj-tools, .dj-xfade-row, .dj-slip-row, .cd-controls, .cd-scene, .mixer-dialog, .mixer, .mixer-backdrop)
   :is(select, [contenteditable]:not([contenteditable="false"])) * {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
@@ -1541,6 +1553,9 @@ button.cd-hint:focus-visible {
   align-items: center;
   gap: 0.2rem;
   min-width: 0;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dj-chip {
@@ -1639,6 +1654,9 @@ button.cd-hint:focus-visible {
 .dj-fader-end {
   font: 0.7rem/1 "Geist Mono", ui-monospace, monospace;
   color: #6d6d6d;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Vertical pitch fader. Top is minus, bottom is plus (pull it toward you to
@@ -1740,6 +1758,9 @@ button.cd-hint:focus-visible {
   color: #c9c9c9;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dj-disc-col {
@@ -1764,6 +1785,7 @@ button.cd-hint:focus-visible {
   border-radius: 50%;
   touch-action: none;
   cursor: grab;
+  -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1901,6 +1923,9 @@ button.cd-hint:focus-visible {
   color: #8a8a8a;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dj-bpm {
@@ -2162,6 +2187,9 @@ button.cd-hint:focus-visible {
   line-height: 1;
   color: #9a9a9a;
   white-space: nowrap;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* /changelog: public release notes (every environment). */
@@ -3117,6 +3145,9 @@ button:focus:not(:focus-visible),
   border-radius: 1rem 1rem 0 0;
   box-shadow: 0 -16px 60px rgb(0 0 0 / 0.7);
   overflow: hidden;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Phones: a fixed bottom sheet over a dimmed backdrop. It starts just below
@@ -3148,6 +3179,9 @@ button:focus:not(:focus-visible),
   padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
   overflow: visible;
   overscroll-behavior: auto;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 
@@ -3373,6 +3407,9 @@ button:focus:not(:focus-visible),
   color: #c9c9c9;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The volume fader has no centre detent tick. */
@@ -3513,6 +3550,7 @@ button:focus:not(:focus-visible),
   gap: 6px;
   padding: 2px 0 0;
   touch-action: none;
+  -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -3581,6 +3619,9 @@ button:focus:not(:focus-visible),
   cursor: pointer;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .dj-pad[aria-pressed="true"],
@@ -5280,6 +5321,9 @@ html.has-mini footer {
   --wave-gap: 2px;
   position: relative;
   box-sizing: border-box;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   width: min(88vw, 26rem);
   height: 4.5rem;
   flex: none;
