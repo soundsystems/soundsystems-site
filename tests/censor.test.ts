@@ -113,14 +113,14 @@ test("reverse and slip heads clamp at the buffer edges", () => {
   assert.equal(hitEnd.pos, 4000)
 })
 
-test("user slip divert keeps the hidden head after the censor beat", () => {
+test("slip mode still rejoins the hidden head after the censor beat", () => {
   const sr = 1000
   const start = beginCensor(heads({ pos: 300, bg: 300, slipOn: true, divert: true, last: 5000 }), 0.2, sr)
   const mid = stepCensor(start, 100, -1, sr, sr)
   const done = stepCensor(mid, 100, -1, sr, sr)
   assert.equal(done.censor, false)
-  assert.ok(done.pos < 300)
   assert.equal(done.bg, 500)
+  assert.equal(done.pos, done.bg)
 })
 
 const workletSource = () => {
@@ -187,9 +187,17 @@ const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?
     return deck.v[0].pos / deck.v[0].sr
   }
   const posSec = () => deck.v[0].pos / deck.v[0].sr
+  const bgSec = () => deck.v[0].bg / deck.v[0].sr
   const rateNow = () => deck.v[0].r as number
+  const lastGhost = () => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const r = messages[i]?.r
+      if (Array.isArray(r) && typeof r[0] === "number") return r[0]
+    }
+    return 0
+  }
   const rejoinAt = () => rejoinPos
-  return { sr, send, render, lastPos, posSec, rateNow, rejoinAt, messages, deck }
+  return { sr, send, render, lastPos, posSec, bgSec, rateNow, lastGhost, rejoinAt, messages, deck }
 }
 
 const nearestBeat = (pos: number, bpm: number, grid: number) => {
@@ -338,4 +346,73 @@ test("censor audio stays finite and click-clean on mono and stereo voices", () =
       assert.ok(maxJump(buf) < 0.45, `${stereo ? "stereo" : "mono"} censor click ${maxJump(buf)}`)
     }
   }
+})
+
+test("worklet slip-on divert still rejoins after the censor beat", () => {
+  const { send, render, posSec, bgSec, messages } = makeDeck({ seconds: 6 })
+  send({ seek: 0.25 })
+  send({ slip: { on: true, divert: true, cruise: 1 } })
+  render(8, 0)
+  const held = posSec()
+  send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  render(8, -1)
+  assert.ok(posSec() < held, "audible head should reverse while slip divert is on")
+  assert.ok(bgSec() > held, "hidden slip head should keep cruising")
+  runUntilDone(render, messages, -1)
+  assert.equal(messages.some((m) => m.censorDone === true), true)
+  assert.ok(Math.abs(posSec() - bgSec()) < 1 / 48000, `slip-on censor must rejoin, pos ${posSec()} bg ${bgSec()}`)
+  assert.ok(posSec() > held, "rejoin should land ahead of the tap")
+})
+
+test("worklet slip-off tap censor still rejoins the hidden head", () => {
+  const { send, render, posSec, bgSec, messages } = makeDeck({ seconds: 6 })
+  send({ seek: 0.25 })
+  send({ slip: { on: false, divert: false, cruise: 1 } })
+  render(6, 1)
+  const before = posSec()
+  send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  runUntilDone(render, messages, -1)
+  assert.ok(Math.abs(posSec() - bgSec()) < 1 / 48000)
+  assert.ok(posSec() > before)
+})
+
+test("ending slip divert during censor does not jump the reverse head", () => {
+  const { send, render, posSec, bgSec } = makeDeck({ seconds: 6 })
+  send({ seek: 0.3 })
+  send({ slip: { on: true, divert: true, cruise: 1 } })
+  render(6, 0)
+  send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  render(6, -1)
+  const reverseAt = posSec()
+  const slipAt = bgSec()
+  assert.ok(reverseAt < slipAt)
+  send({ slip: { on: true, divert: false, cruise: 1 } })
+  assert.ok(Math.abs(posSec() - reverseAt) < 1 / 48000, "divert release must not abort the reverse")
+  render(4, -1)
+  assert.ok(posSec() < reverseAt, "reverse should continue after divert ends")
+  assert.ok(bgSec() > slipAt, "slip head should keep moving")
+})
+
+test("worklet reports the slip ghost while flip censor is running", () => {
+  const { send, render, posSec, bgSec, lastGhost } = makeDeck({ seconds: 6 })
+  send({ seek: 0.2 })
+  send({ slip: { on: true, divert: false, cruise: 1 } })
+  render(16, 1)
+  send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  render(16, -1)
+  const ghost = lastGhost()
+  assert.ok(ghost > 0.01, `ghost offset should be ahead of the reverse head, got ${ghost}`)
+  assert.ok(Math.abs(posSec() + ghost - bgSec()) < 0.01, `timeline ghost ${posSec()}+${ghost} should match slip head ${bgSec()}`)
+})
+
+test("slip scratch still rejoins when divert ends and censor is idle", () => {
+  const { send, render, posSec, bgSec } = makeDeck({ seconds: 4 })
+  send({ seek: 0.2 })
+  send({ slip: { on: true, divert: false, cruise: 1 } })
+  render(10, 1)
+  send({ slip: { on: true, divert: true, cruise: 1 } })
+  render(10, 0)
+  assert.ok(bgSec() > posSec())
+  send({ slip: { on: true, divert: false, cruise: 1 } })
+  assert.ok(Math.abs(posSec() - bgSec()) < 1 / 48000, "scratch release should still slip-rejoin")
 })

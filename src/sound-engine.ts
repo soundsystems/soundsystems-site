@@ -255,8 +255,11 @@ class Deck extends AudioWorkletProcessor {
         if (d.slip.on !== undefined) one.slipOn = !!d.slip.on
         if (d.slip.cruise !== undefined) one.cruise = d.slip.cruise
         if (d.slip.divert !== undefined) {
-          if (d.slip.divert && !one.divert) one.bg = one.rolling ? one.slip : one.pos
-          if (!d.slip.divert && one.divert && one.slipOn) {
+          // A running censor already owns the hidden head. Starting divert
+          // must not snap bg back to the reverse read head, and ending divert
+          // must not jump pos onto bg until the censor beat finishes.
+          if (d.slip.divert && !one.divert && !one.censor) one.bg = one.rolling ? one.slip : one.pos
+          if (!d.slip.divert && one.divert && one.slipOn && !one.censor) {
             // back to the hidden playhead, declicked
             one.sp = one.pos
             one.sn = 128
@@ -349,7 +352,9 @@ class Deck extends AudioWorkletProcessor {
       v.slip = v.bg
       return
     }
-    if (v.slipOn && v.divert) return
+    // Always rejoin the slip head when the flip censor ends. Leaving pos at
+    // the reverse head while slip divert is set is what made tap-to-flip
+    // reverse without slipping, including when the user's slip toggle is on.
     v.sp = v.pos
     v.sn = 128
     v.pos = Math.max(0, Math.min(v.len - 1, v.bg))
@@ -813,7 +818,7 @@ class Deck extends AudioWorkletProcessor {
     if (any && ++this.blocks % 8 === 0) {
       this.port.postMessage({
         t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)),
-        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : v.buf && v.censor ? (v.bg - v.pos) / v.sr : 0)),
+        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : v.buf && (v.censor || (v.slipOn && v.divert)) ? (v.bg - v.pos) / v.sr : 0)),
         // The remaining repeat count belongs to the audio clock, not a timer.
         b: this.v.map((v) => (v.buf && v.bl ? v.bln : null))
       })
@@ -1119,8 +1124,8 @@ export type Engine = {
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
-  /** Where the deck will be on its timeline: trackTime, or during a roll the
-   * hidden playhead it rejoins on release. */
+  /** Where the deck will be on its timeline: trackTime, or during a roll,
+   * slip divert, or flip censor the hidden playhead it rejoins. */
   timelineTime(deck?: DeckId): number
   trackDuration(deck?: DeckId): number
   destroy(): void

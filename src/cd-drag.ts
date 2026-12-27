@@ -6,10 +6,8 @@
 // (.cd-spin or .dj-spin). The decks are independent: each platter drives only
 // its own deck, and both can be dragged at once (multi-touch).
 // A press that moves less than DRAG_THRESHOLD px is a tap and falls through
-// to the element's click handler (the services CD flips), unless the tap
-// guard says to keep it. Deck A sets that once it has a track, so a tap or a
-// scratch that never clears the threshold does not flip the disc mid-mix.
-// The hint under the disc is a separate button and still flips.
+// to the element's click handler (the services CD flips). The hint under the
+// disc is a separate button and also flips.
 
 export type Deck = "a" | "b"
 
@@ -575,6 +573,13 @@ const onUp = (e: PointerEvent) => {
         p.velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, (last.a - first.a) / dt))
       }
     }
+  } else if (!held && e.type !== "pointercancel") {
+    // A tap parked the platter at 0 on pointerdown. Put cruise speed back
+    // before the click handler flips / censors, otherwise the deck stays
+    // "worked", slip divert stays on, and the reverse never rejoins.
+    p.velocity = idleVelocity(p)
+    p.worked = false
+    workListeners.forEach((fn) => fn())
   }
   p.scene = null
 }
