@@ -211,6 +211,7 @@ class Deck extends AudioWorkletProcessor {
             one.censor = false
             one.censorLeft = 0
             one.censorResume = false
+            this.resetGrains(one)
           }
           // Resume at transport speed in the same worklet message as the
           // landing. A stale k-rate parameter must not nudge the new position.
@@ -232,6 +233,7 @@ class Deck extends AudioWorkletProcessor {
             v.censor = false
             v.censorLeft = 0
             v.censorResume = false
+            this.resetGrains(v)
           }
         }
       } else if (d.skip !== undefined) {
@@ -245,6 +247,7 @@ class Deck extends AudioWorkletProcessor {
           one.censor = false
           one.censorLeft = 0
           one.censorResume = false
+          this.resetGrains(one)
         }
       } else if (d.fx) {
         for (let i = 0; i < this.nv; i++) {
@@ -392,6 +395,15 @@ class Deck extends AudioWorkletProcessor {
         const rel = i - v.ls
         i = v.ls + ((rel % ll) + ll) % ll
       }
+    } else if (v.bl && v.bll > 0) {
+      const ll = v.bll
+      const le = v.bls + ll
+      if (i >= le || i < v.bls) {
+        const rel = i - v.bls
+        i = v.bls + ((rel % ll) + ll) % ll
+      }
+      if (i < 0) i = 0
+      else if (i >= n) i = n - 1
     } else if (v.loop) {
       i = ((i % n) + n) % n
     } else if (i < 0 || i >= n) {
@@ -430,11 +442,32 @@ class Deck extends AudioWorkletProcessor {
     return { ll, le: v.ls + ll }
   }
   wrapRoll(v, p) {
-    if (!v.rolling) return p
-    const { ll, le } = this.rollWindow(v)
-    if (p >= le) return v.ls + ((p - le) % ll)
-    if (p < v.ls) return le - ((v.ls - p) % ll)
+    if (v.rolling) {
+      const { ll, le } = this.rollWindow(v)
+      if (p >= le) return v.ls + ((p - le) % ll)
+      if (p < v.ls) return le - ((v.ls - p) % ll)
+      return p
+    }
+    if (v.bl && v.bll > 0) {
+      const ll = v.bll
+      const le = v.bls + ll
+      if (p >= le) return v.bls + ((p - le) % ll)
+      if (p < v.bls) return le - ((v.bls - p) % ll)
+      return p
+    }
+    if (v.loop && v.len > 0) {
+      const n = v.len
+      return ((p % n) + n) % n
+    }
     return p
+  }
+  resetGrains(v) {
+    v.gon = false
+    v.ka = 0
+  }
+  shiftGrains(v, delta) {
+    v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
+    v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
   }
   // Key lock (master tempo): WSOLA time stretch straight from the buffer. Two
   // Hann grains, 120 ms long, overlap by half; each reads at the track's own
@@ -588,8 +621,7 @@ class Deck extends AudioWorkletProcessor {
       v.tn = fade
       v.pos = Math.max(0, Math.min(len - 1, v.slip))
       // Playhead jumps back to the slip head: restart key-lock grains there.
-      v.gon = false
-      v.ka = 0
+      this.resetGrains(v)
     }
     if (v.rs) {
       // pad pressed or its size changed while rolling: keep the loop on the grid
@@ -605,8 +637,7 @@ class Deck extends AudioWorkletProcessor {
         const wrapped = this.wrapRoll(v, v.pos)
         const delta = wrapped - v.pos
         v.pos = wrapped
-        v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
-        v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
+        this.shiftGrains(v, delta)
       }
     }
     const sliceLen = Math.max(32, (v.sb * v.sdom / 8) * v.sr)
@@ -649,16 +680,14 @@ class Deck extends AudioWorkletProcessor {
           const wrapped = v.ls + ((p - le) % ll)
           const delta = wrapped - p
           p = wrapped
-          v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
-          v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
+          this.shiftGrains(v, delta)
         } else if (p < v.ls) {
           v.tp = p
           v.tn = fade
           const wrapped = le - ((v.ls - p) % ll)
           const delta = wrapped - p
           p = wrapped
-          v.gp[0] = this.wrapRoll(v, v.gp[0] + delta)
-          v.gp[1] = this.wrapRoll(v, v.gp[1] + delta)
+          this.shiftGrains(v, delta)
         }
       } else if (v.bl) {
         const le = v.bls + v.bll
@@ -666,15 +695,27 @@ class Deck extends AudioWorkletProcessor {
           if (v.bln > 0) {
             v.tp = p
             v.tn = fade
-            p = v.bls + ((p - le) % v.bll)
+            const wrapped = v.bls + ((p - le) % v.bll)
+            const delta = wrapped - p
+            p = wrapped
+            this.shiftGrains(v, delta)
             v.bln--
           } else {
             v.bl = false
           }
         }
       } else if (v.loop) {
-        if (p >= len) p -= len
-        else if (p < 0) p += len
+        if (p >= len) {
+          const wrapped = p - len
+          const delta = wrapped - p
+          p = wrapped
+          this.shiftGrains(v, delta)
+        } else if (p < 0) {
+          const wrapped = p + len
+          const delta = wrapped - p
+          p = wrapped
+          this.shiftGrains(v, delta)
+        }
       } else if (p >= len - 1) {
         p = len - 1
         // Reaching the tail under a waveform pointer is not a completed
@@ -697,6 +738,7 @@ class Deck extends AudioWorkletProcessor {
             v.tn = fade
             p = Math.max(0, Math.min(len - 1, v.sh))
             v.sa = false
+            this.resetGrains(v)
           }
         }
         if (v.sq >= 0) {
@@ -714,6 +756,7 @@ class Deck extends AudioWorkletProcessor {
             v.se = barStart + barLen
             p = Math.max(0, Math.min(len - 1, barStart + v.sq * sliceLen + (head - go - cell * sliceLen)))
             v.sq = -1
+            this.resetGrains(v)
           }
           v.sc = cell
         }
@@ -740,14 +783,15 @@ class Deck extends AudioWorkletProcessor {
           this.port.postMessage({ censorDone: true, voice: vi })
         }
       }
-      // Key lock while the deck cruises off its own speed. Rolls keep key
-      // lock so a pitched deck does not jump to needle pitch; scratches,
-      // brakes and slices still use the plain needle (blended, no clicks).
+      // Key lock while the deck cruises off its own speed. Rolls, slices,
+      // bar loops and the looping platter keep key lock so a pitched or
+      // shifted deck does not snap back to the original key. Vinyl brake,
+      // spin-up and a held scratch still use the plain needle.
       // Back at 1x it lets go only once its grains sit on the playhead.
       // A key shift always stretches: tempo stays on the grid, pitch moves
       // by the dial even when key lock is off.
       const shifted = (v.ks | 0) !== 0
-      const klOk = (v.kl || shifted) && !v.vinyl && !scratching && !v.loop && !v.bl && !v.sa && r > 0.45 && r < 2
+      const klOk = (v.kl || shifted) && !v.vinyl && !scratching && r > 0.45 && r < 2
       const kwant = klOk && (shifted || Math.abs(r - 1) > 5e-4 || (v.gon && v.ka < 3)) ? 1 : 0
       v.kw += (kwant - v.kw) * kk
       if (kwant === 1 && v.kw > 0.9995) v.kw = 1
