@@ -61,7 +61,7 @@ class Deck extends AudioWorkletProcessor {
         sq: -1, sb: 0.5, sdom: 4, sc: -1, sa: false, sh: 0, se: 0,
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
-        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0,
+        slipOn: false, divert: false, cruise: 1, bg: 0, sn: 0, sp: 0, sf: 0, sN: 0,
         // flip censor: reverse the audible head for a beat while bg keeps cruising
         censor: false, censorLeft: 0, censorResume: false,
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
@@ -198,6 +198,8 @@ class Deck extends AudioWorkletProcessor {
           if (seconds !== null) {
             one.sp = one.pos
             one.sn = 128
+            one.sN = 0
+            one.sf = 0
             one.pos = Math.max(0, Math.min(one.len - 1, seconds * one.sr))
             one.bg = one.pos
             one.ended = false
@@ -263,6 +265,8 @@ class Deck extends AudioWorkletProcessor {
             // back to the hidden playhead, declicked
             one.sp = one.pos
             one.sn = 128
+            one.sN = 0
+            one.sf = 0
             one.pos = one.bg
           }
           one.divert = !!d.slip.divert
@@ -278,8 +282,15 @@ class Deck extends AudioWorkletProcessor {
           one.censorResume = false
           if (d.censor.cruise !== undefined) one.cruise = d.censor.cruise
           one.censorLeft = this.censorSamples(one, d.censor.bpm, d.censor.grid, d.censor.dur)
-          // Reverse on this message so the tap is heard immediately, without
-          // waiting for the main-thread rate parameter to slew negative.
+          // Crossfade the outgoing forward head into reverse so the tap stays
+          // audible and click-free. Snap reverse on this message so the tap is
+          // heard immediately, without waiting for the main-thread rate to slew.
+          if (one.r > 0.05) {
+            one.sp = one.pos
+            one.sf = one.r
+            one.sN = 96
+            one.sn = 96
+          }
           one.r = -Math.abs(one.cruise)
           one.bl = false
         } else if (one.censor) {
@@ -357,6 +368,8 @@ class Deck extends AudioWorkletProcessor {
     // reverse without slipping, including when the user's slip toggle is on.
     v.sp = v.pos
     v.sn = 128
+    v.sN = v.sn
+    v.sf = -Math.abs(v.cruise)
     v.pos = Math.max(0, Math.min(v.len - 1, v.bg))
     v.gon = false
     v.ka = 0
@@ -740,7 +753,19 @@ class Deck extends AudioWorkletProcessor {
         sL = this.cubic(v, p, 0)
         sR = this.cubic(v, p, right)
       }
-      if (v.sn > 0) {
+      if (v.sn > 0 && v.sN > 0) {
+        v.sp += v.sf * step
+        const w2 = v.sn / v.sN
+        const sp = Math.max(0, Math.min(len - 1, v.sp))
+        sL = sL * (1 - w2) + this.cubic(v, sp, 0) * w2
+        sR = sR * (1 - w2) + this.cubic(v, sp, right) * w2
+        v.sn--
+        if (v.sn <= 0) {
+          v.sN = 0
+          v.sf = 0
+        }
+      }
+      if (v.sn > 0 && !(v.sN > 0)) {
         v.sp += adv
         const w2 = v.sn / 128
         const sp = Math.max(0, Math.min(len - 1, v.sp))
@@ -788,7 +813,8 @@ class Deck extends AudioWorkletProcessor {
       sL *= v.gg
       sR *= v.gg
       const a = Math.abs(r) * 8
-      const fadeR = a < 1 ? a : 1
+      // Censor holds cruise, so the standstill fade must not dip the reverse.
+      const fadeR = v.censor || v.censorResume || a >= 1 ? 1 : a
       sL *= fadeR
       sR *= fadeR
       v.lo = sL

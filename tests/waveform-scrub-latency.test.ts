@@ -20,9 +20,31 @@ const workletSource = () => {
 
 const listeners = new Map<string, (e?: unknown) => void>()
 const targets = new Map<string, (now: number) => void>()
+const scene = {
+  isConnected: true,
+  classList: { add() {}, remove() {}, contains() { return false } },
+  style: { setProperty() {} },
+  closest(sel: string) {
+    return sel.includes("cd-scene") || sel.includes("data-platter") ? scene : null
+  },
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: 200, height: 200 }
+  },
+  setPointerCapture() {},
+  getAttribute() { return null }
+}
+const platterB = {
+  ...scene,
+  closest(sel: string) {
+    return sel.includes("data-platter") ? platterB : null
+  },
+  getAttribute(name: string) {
+    return name === "data-platter" ? "b" : null
+  }
+}
 const view = {
   getElementById: () => ({}),
-  querySelector: () => null,
+  querySelector: (sel: string) => (sel.includes("data-platter") ? platterB : null),
   hidden: false,
   addEventListener: (name: string, fn: (e?: unknown) => void) => listeners.set(name, fn)
 }
@@ -121,6 +143,94 @@ test("mixer sheet waveform touch stays horizontal without blocking a clear verti
   assert.match(css, /\.dj-wave-scrub\.is-scrubbing \{[\s\S]*touch-action:\s*none/)
   assert.match(css, /\.mixer-dialog\[open\] \.dj-wave-scrub\[aria-disabled="false"\] \{\s*touch-action:\s*none;/)
   assert.match(waveSrc, /if \(Math\.abs\(dy\) >= SCRUB_THRESHOLD && Math\.abs\(dy\) > Math\.abs\(dx\)\) return releaseScrub\(d\)/)
+})
+
+const pointer = (type: string, target: typeof scene, x: number, y: number, id = 1) => ({
+  type,
+  pointerType: "touch",
+  button: 0,
+  pointerId: id,
+  clientX: x,
+  clientY: y,
+  target,
+  cancelable: true,
+  preventDefault() {}
+})
+
+const fire = (type: string, event: Record<string, unknown>) => listeners.get(type)?.(event)
+
+test("a quick tap on Deck A does not drop playback rate to 0 before censor", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "a")
+  platter.snapPlatter("a", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", scene, 100, 40))
+  tick(80)
+  tick(80)
+  assert.equal(platter.isHeld("a"), false)
+  assert.ok(platter.platterVelocity("a") > 150, `tap parked platter at ${platter.platterVelocity("a")}`)
+  assert.equal(seen.get("a")?.held, false)
+  assert.ok((seen.get("a")?.omega ?? 0) > 150, `tap cut omega to ${seen.get("a")?.omega}`)
+  fire("pointerup", pointer("pointerup", scene, 100, 40))
+  tick()
+  assert.ok(platter.platterVelocity("a") > 150)
+})
+
+test("a desktop click tap on Deck A also keeps cruise through pointerdown", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "a")
+  platter.snapPlatter("a", 200)
+  tick()
+  fire("pointerdown", { ...pointer("pointerdown", scene, 100, 40), pointerType: "mouse" })
+  tick(50)
+  assert.equal(platter.isHeld("a"), false)
+  assert.ok(Math.abs(platter.platterVelocity("a") - 200) < 20)
+  fire("pointerup", { ...pointer("pointerup", scene, 100, 40), pointerType: "mouse" })
+})
+
+test("Deck A scratch past the drag threshold grabs and stops cruise", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "a")
+  platter.snapPlatter("a", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", scene, 100, 40))
+  tick(20)
+  assert.equal(platter.isHeld("a"), false)
+  fire("pointermove", pointer("pointermove", scene, 100, 20))
+  tick()
+  assert.equal(platter.isHeld("a"), true)
+  assert.equal(platter.platterVelocity("a"), 0)
+  fire("pointerup", pointer("pointerup", scene, 130, 20))
+  tick()
+  assert.equal(platter.isHeld("a"), false)
+})
+
+test("Deck A press-and-hold grabs once the tap window ends", async () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "a")
+  platter.snapPlatter("a", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", scene, 100, 40))
+  tick(40)
+  assert.equal(platter.isHeld("a"), false)
+  await new Promise((resolve) => setTimeout(resolve, 340))
+  tick()
+  assert.equal(platter.isHeld("a"), true)
+  assert.equal(platter.platterVelocity("a"), 0)
+  fire("pointerup", pointer("pointerup", scene, 100, 40))
+  tick()
+  assert.equal(platter.isHeld("a"), false)
+})
+
+test("Deck B still grabs immediately on pointerdown", () => {
+  restDecks()
+  platter.setTransport({ velocity: 200, rate: 10 }, "b")
+  platter.snapPlatter("b", 200)
+  tick()
+  fire("pointerdown", pointer("pointerdown", platterB, 100, 40, 2))
+  assert.equal(platter.isHeld("b"), true)
+  assert.equal(platter.platterVelocity("b"), 0)
+  fire("pointerup", pointer("pointerup", platterB, 100, 40, 2))
 })
 
 test("held waveform scratch tracks the new rate quickly and lands cleanly on release", () => {

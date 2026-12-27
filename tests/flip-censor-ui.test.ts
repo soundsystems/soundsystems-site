@@ -21,11 +21,12 @@ test("disc and Tap to Flip hint clicks both start the Deck A censor", () => {
   assert.match(clickBlock, /data-cd-skip/)
 })
 
-test("a platter tap restores cruise so slip divert cannot stick through censor", () => {
+test("a platter tap keeps Deck A cruising so reverse never starts from a mute", () => {
   const drag = read("../src/cd-drag.ts")
-  assert.match(drag, /A tap parked the platter at 0 on pointerdown/)
-  assert.match(drag, /p\.velocity = idleVelocity\(p\)/)
-  assert.match(drag, /p\.worked = false/)
+  assert.match(drag, /Deck A keeps cruising through a quick tap/)
+  assert.match(drag, /p\.pending = true/)
+  assert.match(drag, /if \(p\.pending\) grabPlatter/)
+  assert.doesNotMatch(drag, /A tap parked the platter at 0 on pointerdown/)
 })
 
 test("waveform draws the slip ghost from timelineTime during censor", () => {

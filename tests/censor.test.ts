@@ -416,3 +416,95 @@ test("slip scratch still rejoins when divert ends and censor is idle", () => {
   send({ slip: { on: true, divert: false, cruise: 1 } })
   assert.ok(Math.abs(posSec() - bgSec()) < 1 / 48000, "scratch release should still slip-rejoin")
 })
+
+const rms = (buf: Float32Array) => {
+  let s = 0
+  for (let i = 0; i < buf.length; i++) s += buf[i]! * buf[i]!
+  return Math.sqrt(s / buf.length)
+}
+
+const minWindowRms = (buf: Float32Array, win = 64) => {
+  let m = Infinity
+  for (let i = 0; i + win <= buf.length; i += win) m = Math.min(m, rms(buf.subarray(i, i + win)))
+  return m
+}
+
+const assertContinuous = (buf: Float32Array, label: string) => {
+  assert.ok(finite(buf), `${label} produced NaN`)
+  assert.ok(rms(buf) > 0.35, `${label} cut out, rms ${rms(buf)}`)
+  assert.ok(minWindowRms(buf) > 0.08, `${label} had a silent window, rms ${minWindowRms(buf)}`)
+  assert.ok(maxJump(buf) < 0.45, `${label} click ${maxJump(buf)}`)
+}
+
+test("censor entry and rejoin stay continuous with key-lock off and on", () => {
+  for (const locked of [false, true]) {
+    for (const cruise of [1, 1.08, 0.78]) {
+      const { send, render, messages } = makeDeck({ seconds: 6 })
+      if (locked) send({ keyLock: true })
+      send({ seek: 1.1 })
+      const before = render(16, cruise)
+      assertContinuous(before.left, `cruise ${cruise} lock ${locked} before`)
+      send({ censor: { on: true, cruise, bpm: 100, grid: 0 } })
+      const entry = render(4, cruise)
+      assertContinuous(entry.left, `cruise ${cruise} lock ${locked} entry`)
+      const chunks: Float32Array[] = [entry.left]
+      for (let b = 0; b < 400; b++) {
+        const out = render(1, -cruise)
+        chunks.push(out.left)
+        if (messages.some((m) => m.censorDone === true)) break
+      }
+      const reverse = new Float32Array(chunks.reduce((n, c) => n + c.length, 0))
+      let o = 0
+      for (const c of chunks) {
+        reverse.set(c, o)
+        o += c.length
+      }
+      assertContinuous(reverse, `cruise ${cruise} lock ${locked} reverse`)
+      const after = render(8, cruise)
+      assertContinuous(after.left, `cruise ${cruise} lock ${locked} rejoin`)
+    }
+  }
+})
+
+test("censor stays continuous on stereo, slip, and active stems", () => {
+  const stereo = makeDeck({ stereo: true, seconds: 6 })
+  stereo.send({ seek: 1.1 })
+  stereo.render(10, 1)
+  stereo.send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  const stereoEntry = stereo.render(4, -1)
+  assertContinuous(stereoEntry.left, "stereo left entry")
+  assertContinuous(stereoEntry.right, "stereo right entry")
+
+  const slipped = makeDeck({ seconds: 6 })
+  slipped.send({ seek: 1.1 })
+  slipped.send({ slip: { on: true, divert: false, cruise: 1 } })
+  slipped.render(10, 1)
+  slipped.send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  assertContinuous(slipped.render(4, -1).left, "slip entry")
+  runUntilDone(slipped.render, slipped.messages, -1)
+  assertContinuous(slipped.render(8, 1).left, "slip rejoin")
+
+  const stems = makeDeck({ seconds: 4 })
+  const n = stems.sr * 4
+  const voc = new Float32Array(n)
+  const drm = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    voc[i] = Math.sin((2 * Math.PI * 440 * i) / stems.sr)
+    drm[i] = Math.sin((2 * Math.PI * 110 * i) / stems.sr)
+  }
+  stems.send({ stems: { v: voc, d: drm } })
+  stems.send({ stemGain: { m: 1, v: 0, d: 0 } })
+  stems.send({ seek: 1.1 })
+  stems.render(10, 1)
+  stems.send({ censor: { on: true, cruise: 1, bpm: 100, grid: 0 } })
+  assertContinuous(stems.render(4, -1).left, "stems entry")
+  runUntilDone(stems.render, stems.messages, -1)
+  assertContinuous(stems.render(8, 1).left, "stems rejoin")
+})
+
+test("parking the worklet at rate 0 is what cuts audio before reverse", () => {
+  const { render } = makeDeck({ seconds: 4 })
+  render(10, 1)
+  const parked = render(24, 0)
+  assert.ok(rms(parked.left.subarray(parked.left.length - 256)) < 0.08, `rate 0 should mute, rms ${rms(parked.left)}`)
+})
