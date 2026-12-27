@@ -511,7 +511,7 @@ const RangeButton = (h: H, deck: "a" | "b") =>
     .children("33")
 
 // Per-deck pitch sync. On wide screens it sits under 33/66 in the outer stack.
-// Below 64rem a second copy sits above each channel's stem mutes.
+// Below 64rem a second copy sits in the outer key+sync stack beside the A/B chip and meter.
 const PitchSyncButton = (h: H, deck: "a" | "b") =>
   h.button
     .attrs({
@@ -732,8 +732,13 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
     deck === "a"
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
-    h.div.class("mixer-key").children(KeyDial(h, deck)),
-    h.div.class("mixer-sync-mobile").children(PitchSyncButton(h, deck)),
+    // Key shift and the phone pitch-sync copy travel together. On phones the
+    // stack sits in the outer gap beside the A/B chip and peak meter. Wide
+    // screens flatten the wrap so the key dial stays under the knobs.
+    h.div.class("mixer-side").children(
+      h.div.class("mixer-key").children(KeyDial(h, deck)),
+      h.div.class("mixer-sync-mobile").children(PitchSyncButton(h, deck))
+    ),
     StemButtons(h, deck),
     // Key lock sits under the pitch fader side (outer edge), slip inside.
     deck === "a"
@@ -787,7 +792,8 @@ const FX_TYPES = [
 // under the beat tools. On wide screens (>= 64rem) it is shown inline below
 // both decks instead of as a sheet. Desktop channels carry their own 33/66
 // beside the pitch fader with pitch sync under it; the shared mixer-tools 33/66
-// stays for smaller screens, and each channel shows pitch sync above its stems.
+// stays for smaller screens, and each channel parks key shift and pitch sync
+// beside the A/B chip and peak meter.
 // Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(

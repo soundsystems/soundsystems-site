@@ -3203,11 +3203,18 @@ button:focus:not(:focus-visible),
   flex: none;
 }
 
-/* Phones: per-deck pitch sync sits above the stem mutes on each channel. */
+/* Phones: per-deck pitch sync sits in the outer key+sync stack. Wide screens
+   hide this copy; desktop sync lives under 33/66 beside the pitch fader. */
 .mixer-sync-mobile {
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+/* Wide screens flatten the wrap so key (and the hidden phone sync copy) stay
+   in the channel column. Phones turn the wrap into the outer stack. */
+.mixer-side {
+  display: contents;
 }
 
 .dj-sync-deck {
@@ -4385,6 +4392,10 @@ html.is-midi-learn .mixer {
     display: none;
   }
 
+  .mixer-side {
+    display: contents;
+  }
+
   /* Keep chip/meter, brake/filter and key/slip on the pitch+volume centre now that 33/66 sits outside. */
   .mixer-chan[data-deck="a"] .mixer-chan-head,
   .mixer-chan[data-deck="a"] .mixer-knobs,
@@ -4398,6 +4409,92 @@ html.is-midi-learn .mixer {
   .mixer-chan[data-deck="b"] .mixer-pills,
   .mixer-chan[data-deck="b"] .mixer-key {
     padding-right: calc(44px + 0.25rem);
+  }
+}
+
+/* Phones: park each deck's key dial and pitch sync in the outer gap beside
+   the A/B chip and peak meter. Deck A sits on the left, deck B on the right.
+   The channel column below stays centred, and the sheet loses the two rows
+   those controls used to occupy. */
+@media (max-width: 63.999rem) {
+  .mixer-chan {
+    display: grid;
+    align-items: start;
+    justify-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0.25rem;
+  }
+
+  .mixer-chan[data-deck="a"] {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "side head"
+      "faders faders"
+      "knobs knobs"
+      "stems stems"
+      "pills pills";
+  }
+
+  .mixer-chan[data-deck="b"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head side"
+      "faders faders"
+      "knobs knobs"
+      "stems stems"
+      "pills pills";
+  }
+
+  .mixer-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    align-self: center;
+  }
+
+  .mixer-chan[data-deck="a"] .mixer-side {
+    justify-self: start;
+  }
+
+  .mixer-chan[data-deck="b"] .mixer-side {
+    justify-self: end;
+  }
+
+  .mixer-chan-head {
+    grid-area: head;
+    align-self: center;
+  }
+
+  .mixer-chan[data-deck="a"] .mixer-chan-head {
+    justify-self: start;
+  }
+
+  .mixer-chan[data-deck="b"] .mixer-chan-head {
+    justify-self: end;
+  }
+
+  .mixer-faders {
+    grid-area: faders;
+  }
+
+  .mixer-knobs {
+    grid-area: knobs;
+  }
+
+  .mixer-chan .dj-stems {
+    grid-area: stems;
+  }
+
+  .mixer-pills {
+    grid-area: pills;
+  }
+
+  .mixer-key,
+  .mixer-sync-mobile {
+    flex: none;
   }
 }
 

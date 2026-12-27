@@ -110,14 +110,15 @@ test("mixer tools put play beside rec, and desktop channels stack sync under 33/
   assert.match(css, /\.mixer-chan\[data-deck="b"\] \.mixer-chan-head/)
 })
 
-test("mobile channels park a pitch sync copy above the stem mutes", () => {
+test("mobile channels park a pitch sync copy in the outer key stack", () => {
   const app = readFileSync(new URL("../src/App.ts", import.meta.url), "utf8")
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8")
   const dj = readFileSync(new URL("../src/dj.ts", import.meta.url), "utf8")
+  const side = app.indexOf('h.div.class("mixer-side")')
   const key = app.indexOf('h.div.class("mixer-key")')
   const mobile = app.indexOf('h.div.class("mixer-sync-mobile")')
   const stems = app.indexOf("StemButtons(h, deck)")
-  assert.ok(key >= 0 && mobile > key && stems > mobile)
+  assert.ok(side >= 0 && key > side && mobile > key && stems > mobile)
   assert.match(css, /\.mixer-sync-mobile \{\s*display:\s*flex;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-sync-mobile \{\s*display:\s*none;/)
   assert.match(dj, /querySelectorAll<HTMLButtonElement>\("\.dj-sync-deck"\)/)
