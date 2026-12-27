@@ -34,3 +34,13 @@ test("waveform draws the slip ghost from timelineTime during censor", () => {
   assert.match(wave, /eng\.timelineTime\(d\) - eng\.trackTime\(d\)/)
   assert.match(wave, /ghost\[d\]/)
 })
+
+test("flip censor duration follows the beat selector and live cruise", () => {
+  const player = read("../src/player.ts")
+  const censor = read("../src/censor.ts")
+  assert.match(player, /const beats = selectedBeatInterval\(\)/)
+  assert.match(player, /const cruise = deckCruise\("a"\)/)
+  assert.match(player, /const bpm = currentBpm\("a"\)/)
+  assert.match(censor, /beats = 1/)
+  assert.match(censor, /censorBeats\(beats\) \* 60/)
+})
