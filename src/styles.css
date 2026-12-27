@@ -2026,12 +2026,8 @@ html {
   color: #d6d6d6;
 }
 
-.dj-link[aria-pressed="true"] {
-  color: #ededed;
-}
-
-.dj-link[aria-pressed="false"] .dj-icon {
-  opacity: 0.55;
+.dj-prev {
+  color: #d6d6d6;
 }
 
 .dj-range,
@@ -2934,7 +2930,7 @@ button:focus:not(:focus-visible),
 
 /* ---- Mixer drawer ----------------------------------------------------------
    A native <dialog> bottom sheet: two channels either side of one shared FX
-   block, the 33/66, link and sync tools, and the crossfader along the bottom.
+   block, the 33/66, previous and sync tools, and the crossfader along the bottom.
    The mixer surface is not a scroll pane. A short phone may still clip, and
    then .mixer.is-pane is the overflow fallback. */
 .mixer-dialog {
@@ -3035,6 +3031,13 @@ button:focus:not(:focus-visible),
 .mixer-faders .dj-range-deck {
   display: none;
   flex: none;
+}
+
+/* Phones: per-deck pitch sync sits above the stem mutes on each channel. */
+.mixer-sync-mobile {
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .dj-sync-deck {
@@ -4201,8 +4204,11 @@ html.is-midi-learn .mixer {
     display: inline-grid;
   }
 
-  .mixer-tools .dj-range,
-  .mixer-tools .dj-link {
+  .mixer-tools .dj-range {
+    display: none;
+  }
+
+  .mixer-sync-mobile {
     display: none;
   }
 

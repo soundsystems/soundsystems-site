@@ -5,9 +5,9 @@
 // the instant doubles). The mixer drawer (a native <dialog> bottom sheet, see
 // MixerDrawer in App.ts) holds, per channel, an up-fader (volume before the
 // crossfader), the pitch fader, a filter knob and a brake knob; one shared FX
-// block (type, dry/wet, step, filter position, on/off); rec, play, pitch link, the
+// block (type, dry/wet, step, filter position, on/off); rec, play, previous track, the
 // 33/66 range (per deck beside the pitch fader on wide screens, shared in the
-// tools row below 64rem), per-deck pitch sync on wide screens, and beat sync;
+// tools row below 64rem), per-deck pitch sync, and beat sync;
 // and the crossfader along the bottom.
 
 import { syncCoverTint } from "./color-cycle-art.ts"
@@ -44,6 +44,7 @@ import {
   mixChanged,
   onPlayerChange,
   playDeck,
+  stepDeck,
   setActive,
   setBrake,
   setKeyLock,
@@ -871,6 +872,13 @@ const sync = (force = false) => {
       if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
       b.title = `${playing ? "pause" : "play"} ${target}`
     })
+    // Previous in the mixer acts on the selected deck, same as play.
+    root.querySelectorAll<HTMLButtonElement>(".dj-prev").forEach((b) => {
+      b.disabled = !currentTrack(target)
+      const label = `Previous track on deck ${deckName}`
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
+      b.title = `previous ${target}`
+    })
     root.querySelectorAll<HTMLButtonElement>(".dj-skip-back,.dj-skip-fwd").forEach((b) => {
       b.disabled = !ready || !bpm
       const back = b.classList.contains("dj-skip-back")
@@ -885,11 +893,6 @@ const sync = (force = false) => {
     })
     syncRec()
     syncStems()
-    const link = root.querySelector<HTMLButtonElement>(".dj-link")
-    if (link) {
-      link.setAttribute("aria-pressed", linked ? "true" : "false")
-      link.title = linked ? "pitch linked (tap to unlink)" : "pitch unlinked (tap to link)"
-    }
     root.querySelectorAll<HTMLButtonElement>(".dj-sync-deck").forEach((btn) => {
       const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
       const follow = linked && syncLead !== null && other(syncLead) === d
@@ -999,18 +1002,6 @@ const unlockPitch = () => {
   cancelPitchGlide()
   linked = false
   syncLead = null
-  sync()
-}
-
-const setLinked = (on: boolean) => {
-  cancelPitchGlide()
-  linked = on
-  // Linking: the other deck takes the touched deck's pitch.
-  if (on) {
-    const from = getActive()
-    syncLead = from
-    setPitch(other(from), clampPct(other(from), getPitch(from) * 100) / 100)
-  } else syncLead = null
   sync()
 }
 
@@ -2006,7 +1997,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-aim,.dj-link,.dj-sync-deck,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-prev,.dj-aim,.dj-sync-deck,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
     )
     if (!btn) return
     if (btn.classList.contains("dj-fx-deck")) {
@@ -2037,6 +2028,7 @@ export const installDj = () => {
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
     if (btn.classList.contains("dj-play")) return playDeck(getActive())
+    if (btn.classList.contains("dj-prev")) return stepDeck(getActive(), -1)
     if (btn.classList.contains("dj-rec-save")) {
       const format = btn.dataset.format === "wav" ? "wav" : "small"
       void import("./record.ts").then((m) => {
@@ -2070,7 +2062,6 @@ export const installDj = () => {
       if (e.detail === 0) setFxOn(!fxOn) // keyboard
       return
     }
-    if (btn.classList.contains("dj-link")) return setLinked(!linked)
     if (btn.classList.contains("dj-sync-deck")) {
       tapPitchSync(btn.dataset.deck === "b" ? "b" : "a")
       return
@@ -2602,6 +2593,10 @@ const midiHost = (): MidiHost => ({
   play: (d) => {
     setActive(d)
     playDeck(d)
+  },
+  prev: (d) => {
+    setActive(d)
+    stepDeck(d, -1)
   },
   cueDown: (d) => cueHoldStart(d),
   cueUp: (d) => cueHoldEnd(d),
