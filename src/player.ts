@@ -612,7 +612,8 @@ const startDeckACensor = () => {
   const bpm = currentBpm("a")
   const grid = gridOffset("a")
   // Retrigger keeps the running slip head; quantize from that timeline.
-  const pos = censoringA ? eng.timelineTime("a") : eng.trackTime("a")
+  // A tap can leave slip diverted for a frame, so read the hidden head.
+  const pos = eng.timelineTime("a")
   const dur = censorWallSeconds(bpm, cruise, pos, grid)
   censoringA = true
   eng.onCensorDone((d) => {
@@ -2471,8 +2472,9 @@ export const installPlayer = () => {
   onPlatterWork(updateSlip)
 
   document.addEventListener("click", (e) => {
-    const el = (e.target as Element | null)?.closest?.(".cd-scene")
-    if (!el || el.hasAttribute("data-cd-skip")) return
+    const el = (e.target as Element | null)?.closest?.(".cd-scene, .cd-hint")
+    if (!el) return
+    if (el.classList.contains("cd-scene") && el.hasAttribute("data-cd-skip")) return
     startDeckACensor()
   })
 

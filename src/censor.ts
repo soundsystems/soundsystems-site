@@ -88,7 +88,9 @@ export const stepCensor = (
       if (next.left <= 0) {
         next.censor = false
         next.left = 0
-        if (!(next.slipOn && next.divert)) next.pos = next.bg
+        // Flip censor always rejoins the hidden head, even when the user's
+        // slip toggle is on. Divert only keeps scratching / cueing slipped.
+        next.pos = next.bg
       }
     } else if (!(next.slipOn && next.divert)) {
       next.bg = next.pos

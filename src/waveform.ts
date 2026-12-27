@@ -513,18 +513,21 @@ const draw = () => {
   const now = performance.now()
   const levels = eng?.mixLevels()
   const shown = { a: 0, b: 0 }
+  const ghost = { a: 0, b: 0 }
   const shade = { a: 1, b: 1 }
   const filt = { a: 0, b: 0 }
   for (const d of DECKS) {
     const pos = eng && waves[d] ? eng.trackTime(d) : 0
     const drag = scrubs[d]
     shown[d] = drag?.moved && sameTrack(d, drag) ? drag.preview : waves[d] ? shownTime(d, pos, now) : 0
+    const slip = eng && waves[d] ? eng.timelineTime(d) - eng.trackTime(d) : 0
+    ghost[d] = Math.abs(slip) > 0.001 ? shown[d] + slip : shown[d]
     shade[d] = levels ? shadeOf(levels[d]) : 1
     filt[d] = knobOf(d)
   }
   const ga = gains.a
   const gb = gains.b
-  const key = `${w}x${h}|${generation}|${Math.round(shown.a * PX_PER_SEC)}|${Math.round(shown.b * PX_PER_SEC)}|${filt.a.toFixed(3)}|${filt.b.toFixed(3)}|${shade.a.toFixed(2)}|${shade.b.toFixed(2)}|${ga.m},${ga.v},${ga.d}|${gb.m},${gb.v},${gb.d}`
+  const key = `${w}x${h}|${generation}|${Math.round(shown.a * PX_PER_SEC)}|${Math.round(shown.b * PX_PER_SEC)}|${Math.round(ghost.a * PX_PER_SEC)}|${Math.round(ghost.b * PX_PER_SEC)}|${filt.a.toFixed(3)}|${filt.b.toFixed(3)}|${shade.a.toFixed(2)}|${shade.b.toFixed(2)}|${ga.m},${ga.v},${ga.d}|${gb.m},${gb.v},${gb.d}`
   if (key === stamp && canvas.width === w && canvas.height === h) return
   stamp = key
   if (canvas.width !== w || canvas.height !== h) {
@@ -587,6 +590,14 @@ const draw = () => {
   }
   const x = Math.round(w / 2)
   ctx.globalCompositeOperation = "source-over"
+  for (let lane = 0; lane < 2; lane++) {
+    const d = DECKS[lane]!
+    if (!waves[d] || Math.abs(ghost[d] - shown[d]) < 0.001) continue
+    const gx = Math.round(w / 2 + (ghost[d] - shown[d]) * PX_PER_SEC * dpr)
+    if (gx < 0 || gx > w) continue
+    ctx.fillStyle = "rgba(255,255,255,0.38)"
+    ctx.fillRect(gx, tops[lane]!, 1, laneH)
+  }
   ctx.fillStyle = "rgba(0,0,0,0.85)"
   ctx.fillRect(x - 1, 0, 1, h)
   ctx.fillStyle = "#fff"
