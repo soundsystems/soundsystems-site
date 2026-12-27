@@ -5061,6 +5061,7 @@ html.has-mini footer {
 
 .dj-wave-scrub.is-scrubbing {
   cursor: grabbing;
+  touch-action: none;
 }
 
 .dj-wave-scrub:focus-visible {

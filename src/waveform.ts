@@ -168,7 +168,7 @@ const installScrubbing = () => {
       releaseScrub(d)
     }
   })
-  const move = (e: PointerEvent) => {
+  const applyMove = (e: PointerEvent, clientX: number, clientY: number) => {
     const target = scrubTarget(e)
     if (!target) return
     const d = scrubDeck(target)
@@ -176,8 +176,8 @@ const installScrubbing = () => {
     const eng = getEngine()
     if (!s || s.ending || s.id !== e.pointerId || !eng) return
     if (!sameTrack(d, s)) return releaseScrub(d)
-    const dx = e.clientX - s.x
-    const dy = e.clientY - s.y
+    const dx = clientX - s.x
+    const dy = clientY - s.y
     if (!s.moved) {
       if (Math.abs(dy) >= SCRUB_THRESHOLD && Math.abs(dy) > Math.abs(dx)) return releaseScrub(d)
       if (Math.abs(dx) < SCRUB_THRESHOLD) return
@@ -187,15 +187,30 @@ const installScrubbing = () => {
       s.start = s.preview = eng.trackTime(d)
       target.classList.add("is-scrubbing")
     }
+    if (e.cancelable) e.preventDefault()
     // Left moves forward and right rewinds. Make the same signed platter
     // motion a finger on the record would make, including reversals and holds.
     const next = clampTime(s.start - dx / PX_PER_SEC, eng.trackDuration(d))
     moveWaveformDrag(d, (next - s.preview) * DEG_PER_SEC_AT_1X)
     s.preview = next
     syncControl(d, target)
-    kick()
   }
-  document.addEventListener("pointermove", move)
+  const move = (e: PointerEvent) => {
+    const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : []
+    if (samples.length) {
+      for (const sample of samples) applyMove(e, sample.clientX, sample.clientY)
+    } else {
+      applyMove(e, e.clientX, e.clientY)
+    }
+    const target = scrubTarget(e)
+    if (!target) return
+    const s = scrubs[scrubDeck(target)]
+    if (s?.moved && !s.ending) {
+      draw()
+      kick()
+    }
+  }
+  document.addEventListener("pointermove", move, { passive: false })
   document.addEventListener("pointerup", (e) => {
     const target = scrubTarget(e)
     if (!target) return
