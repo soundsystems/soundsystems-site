@@ -673,7 +673,8 @@ const STEM_ICONS = {
 } as const
 const StemButtons = (h: H, deck: "a" | "b", main = false) =>
   h.div.class(main ? "dj-stems dj-stems-main" : "dj-stems").children(
-    ...(["v", "d"] as const).map((k) =>
+    // Deck A mirrors deck B: drums sit on the outer edge, vocals toward the mixer.
+    ...(deck === "a" ? (["d", "v"] as const) : (["v", "d"] as const)).map((k) =>
       h.button
         .attrs({
           type: "button",
