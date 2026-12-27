@@ -23,6 +23,7 @@ export { detectPreset, rel64, relTwos }
 
 export type MidiHost = {
   play: (d: DeckId) => void
+  prev: (d: DeckId) => void
   cueDown: (d: DeckId) => boolean
   cueUp: (d: DeckId) => void
   sync: (d: DeckId) => void
@@ -82,7 +83,7 @@ type NavLike = {
 
 const STORE = "ss.midi."
 const MAP_SEL =
-  ".dj-play,.deck-play,.cd-play,.cd-cue,.dj-sync-deck,.dj-resync,.dj-pitch,.dj-vol,.dj-xfade,.dj-knob,.dj-key-dial,.dj-pad,.dj-stem,.dj-fx-on,.dj-fx-type,.dj-fx-deck,.dj-rec,.dj-slip,.dj-midi"
+  ".dj-play,.dj-prev,.deck-play,.cd-play,.cd-prev,.cd-cue,.dj-sync-deck,.dj-resync,.dj-pitch,.dj-vol,.dj-xfade,.dj-knob,.dj-key-dial,.dj-pad,.dj-stem,.dj-fx-on,.dj-fx-type,.dj-fx-deck,.dj-rec,.dj-slip,.dj-midi"
 
 let storageOverride: Storage | null = null
 export const setMidiStorage = (s: Storage | null) => {
@@ -256,6 +257,10 @@ const applyRouted = (host: MidiHost, routed: Routed, jogTouch: Record<DeckId, bo
     if (phase === "down") host.play(active)
     return
   }
+  if (control === "prev-active") {
+    if (phase === "down") host.prev(active)
+    return
+  }
   if (control === "cue-active") {
     if (phase === "down") host.cueDown(active)
     else if (phase === "up") host.cueUp(active)
@@ -299,6 +304,11 @@ const applyRouted = (host: MidiHost, routed: Routed, jogTouch: Record<DeckId, bo
   const play = /^play-([ab])$/.exec(control)
   if (play && phase === "down") {
     host.play(play[1] as DeckId)
+    return
+  }
+  const prev = /^prev-([ab])$/.exec(control)
+  if (prev && phase === "down") {
+    host.prev(prev[1] as DeckId)
     return
   }
   const cue = /^cue-([ab])$/.exec(control)
@@ -490,6 +500,10 @@ export const controlFromEl = (el: Element | null): string | null => {
   if (node.classList.contains("dj-play") || node.classList.contains("deck-play") || node.classList.contains("cd-play")) {
     if (node.classList.contains("dj-play")) return "play-active"
     return `play-${deck}`
+  }
+  if (node.classList.contains("dj-prev") || node.classList.contains("cd-prev")) {
+    if (node.classList.contains("dj-prev")) return "prev-active"
+    return `prev-${deck}`
   }
   if (node.classList.contains("cd-cue")) return `cue-${deck}`
   if (node.classList.contains("dj-sync-deck") || node.classList.contains("dj-resync")) return `sync-${deck}`

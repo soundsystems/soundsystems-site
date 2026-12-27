@@ -1533,6 +1533,9 @@ const onStep = (d: Deck, dir: 1 | -1) => {
   advance(d, dir, true)
 }
 
+/** Step a deck the same way the |< / >| transport buttons do. */
+export const stepDeck = (d: Deck, dir: 1 | -1) => onStep(d, dir)
+
 // Media Session: lock screen / notification / hardware keys. They follow the
 // active deck, or whichever deck is playing.
 type MS = MediaSession & { setPositionState?: unknown }

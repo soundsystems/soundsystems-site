@@ -11,9 +11,9 @@ type Pan = { x: number; y?: number }
 type Engine = typeof import("./ui-sound-engine.ts")
 
 const TAP =
-  ".cd-play,.deck-play,.dj-play,.cd-next,.deck-next,.cd-prev,.mini-sound,.dj-skip-back,.dj-skip-fwd,.dj-double,.dj-resync,.dj-interval,.dj-aim,.cd-track-btn,.dj-track-btn,.queue-load"
+  ".cd-play,.deck-play,.dj-play,.dj-prev,.cd-next,.deck-next,.cd-prev,.mini-sound,.dj-skip-back,.dj-skip-fwd,.dj-double,.dj-resync,.dj-interval,.dj-aim,.cd-track-btn,.dj-track-btn,.queue-load"
 const CUE = ".cd-cue"
-const TOGGLE = ".dj-slip,.dj-link,.dj-sync-deck,.dj-range,.dj-fx-on,.dj-stem,.dj-chip"
+const TOGGLE = ".dj-slip,.dj-sync-deck,.dj-range,.dj-fx-on,.dj-stem,.dj-chip"
 const OPENERS = ".cd-mixer,.cd-track-btn,.dj-track-btn"
 const CLOSERS = ".queue-close,.mixer-backdrop"
 

@@ -507,8 +507,8 @@ const RangeButton = (h: H, deck: "a" | "b") =>
     })
     .children("33")
 
-// Desktop-only pitch sync under 33/66. Hidden with the outer stack below 64rem,
-// where the shared mixer-tools link still locks both pitch faders.
+// Per-deck pitch sync. On wide screens it sits under 33/66 in the outer stack.
+// Below 64rem a second copy sits above each channel's stem mutes.
 const PitchSyncButton = (h: H, deck: "a" | "b") =>
   h.button
     .attrs({
@@ -729,6 +729,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
     h.div.class("mixer-key").children(KeyDial(h, deck)),
+    h.div.class("mixer-sync-mobile").children(PitchSyncButton(h, deck)),
     StemButtons(h, deck),
     // Key lock sits under the pitch fader side (outer edge), slip inside.
     deck === "a"
@@ -777,12 +778,12 @@ const FX_TYPES = [
 
 // The mixer drawer: a native <dialog> styled as a bottom sheet (opened by the
 // mixer button). Two channels (up-fader, pitch, filter, brake), one shared FX
-// block, pitch link / range / sync. No close button: it closes on a tap outside, a drag
+// block, previous track / range / sync. No close button: it closes on a tap outside, a drag
 // down on the grab handle, Esc or the mixer button. The crossfader sits on the page
 // under the beat tools. On wide screens (>= 64rem) it is shown inline below
 // both decks instead of as a sheet. Desktop channels carry their own 33/66
 // beside the pitch fader with pitch sync under it; the shared mixer-tools 33/66
-// and pitch link stay for smaller screens.
+// stays for smaller screens, and each channel shows pitch sync above its stems.
 // Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
@@ -979,17 +980,12 @@ const MixerDrawer = (h: H) =>
           h.button
             .attrs({
               type: "button",
-              class: "dj-tool dj-link",
-              "aria-pressed": "false",
-              "aria-label": "Pitch link: moving one pitch fader moves the other",
-              title: "pitch unlinked (tap to link)"
+              class: "dj-tool dj-prev",
+              "aria-label": "Previous track on deck A",
+              title: "previous a",
+              disabled: ""
             })
-            .children(
-              strokeIcon(
-                h,
-                "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
-              )
-            ),
+            .children(icon(h, [["", "M6 6h2v11H6zM19 6v11l-9.5-5.5z"]])),
           h.button
             .attrs({
               type: "button",
