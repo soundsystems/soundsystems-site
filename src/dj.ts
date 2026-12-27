@@ -1994,6 +1994,12 @@ export const installDj = () => {
   document.addEventListener("pointerup", (e) => fxRelease(e, false))
   document.addEventListener("pointercancel", (e) => fxRelease(e, true))
 
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return
+    const btn = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-play")
+    if (!btn) return
+    playDeck(getActive())
+  })
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
@@ -2027,7 +2033,10 @@ export const installDj = () => {
       return
     }
     if (btn.classList.contains("cd-mixer")) return // handled in player.ts (toggleMixer)
-    if (btn.classList.contains("dj-play")) return playDeck(getActive())
+    if (btn.classList.contains("dj-play")) {
+      if (e.detail === 0) playDeck(getActive())
+      return
+    }
     if (btn.classList.contains("dj-prev")) return stepDeck(getActive(), -1)
     if (btn.classList.contains("dj-rec-save")) {
       const format = btn.dataset.format === "wav" ? "wav" : "small"
