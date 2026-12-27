@@ -23,6 +23,13 @@ const RETURN_RATE = 1.1 // 1/s
 // A pitch change while the deck cruises: the motor follows the fader within
 // about 60 ms, and it is not "worked" (no surface noise, no slip divert).
 const PITCH_GLIDE_RATE = 17 // 1/s
+// Waveform scratch audio is driven on the pointer sample, not the next frame.
+// Keep the last hand speed across a short still gap so a 60 Hz frame that
+// lands between touch samples does not yank the rate back to zero.
+const WAVE_STILL_MS = 16
+const WAVE_FRAME_S = 1 / 60
+const WAVE_DT_MIN = 0.002
+const WAVE_DT_MAX = 0.05
 
 type Sample = { t: number; a: number }
 type WaveformRelease = { finish: (settle: boolean) => void; sampled: boolean }
@@ -48,6 +55,9 @@ type Platter = {
   samples: Sample[]
   startX: number
   startY: number
+  waveAt: number
+  waveOmega: number
+  waveHeardAt: number
 }
 
 const mkPlatter = (): Platter => ({
@@ -65,7 +75,10 @@ const mkPlatter = (): Platter => ({
   lastAngle: 0,
   samples: [],
   startX: 0,
-  startY: 0
+  startY: 0,
+  waveAt: 0,
+  waveOmega: 0,
+  waveHeardAt: 0
 })
 
 const platters: Record<Deck, Platter> = { a: mkPlatter(), b: mkPlatter() }
@@ -401,7 +414,27 @@ const step = (deck: Deck, now: number, dt: number) => {
   }
   const prev = p.prevFrameAngle
   if (dt > 0 || !release) p.prevFrameAngle = p.angle
-  const omega = dt > 0 ? (p.dragging ? (p.angle - prev) / dt : p.velocity) : 0
+  let omega = 0
+  if (dt > 0) {
+    if (p.dragging) {
+      const delta = p.angle - prev
+      if (p.scene === null) {
+        if (delta !== 0) {
+          omega = delta / dt
+          p.waveOmega = omega
+          p.waveHeardAt = now
+        } else if (p.waveHeardAt && now - p.waveHeardAt < WAVE_STILL_MS) {
+          omega = p.waveOmega
+        } else {
+          p.waveOmega = 0
+        }
+      } else {
+        omega = delta / dt
+      }
+    } else {
+      omega = p.velocity
+    }
+  }
   if (dt > 0) omegas[deck] = omega
   glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
   if (dt > 0) reflStep(deck, Math.abs(p.angle - prev) / dt, dt)
@@ -457,6 +490,14 @@ const isWaveformHeld = (deck: Deck) => {
   return p.dragging && p.scene === null
 }
 
+const hearWaveform = (deck: Deck, omega: number, dt: number, now: number) => {
+  const p = platters[deck]
+  p.waveOmega = omega
+  p.waveHeardAt = now
+  omegas[deck] = omega
+  spinListener?.({ omega, held: true, driven: true, dt, now }, deck)
+}
+
 export const beginWaveformDrag = (deck: Deck) => {
   const p = platters[deck]
   if (p.dragging) return false
@@ -464,15 +505,25 @@ export const beginWaveformDrag = (deck: Deck) => {
   p.prevFrameAngle = p.angle
   p.dragging = true
   p.glide = false
+  p.waveAt = performance.now()
+  p.waveOmega = 0
+  p.waveHeardAt = p.waveAt
   workListeners.forEach((fn) => fn())
   touchListeners.forEach((fn) => fn(deck))
+  hearWaveform(deck, 0, WAVE_FRAME_S, p.waveAt)
   return true
 }
 
 export const moveWaveformDrag = (deck: Deck, degrees: number) => {
   if (!isWaveformHeld(deck)) return
-  platters[deck].angle += degrees
+  const p = platters[deck]
+  p.angle += degrees
   if (!reducedMotion()) apply(deck)
+  const now = performance.now()
+  const elapsed = p.waveAt ? (now - p.waveAt) / 1000 : WAVE_FRAME_S
+  const dt = Math.min(WAVE_DT_MAX, Math.max(WAVE_DT_MIN, elapsed || WAVE_FRAME_S))
+  p.waveAt = now
+  hearWaveform(deck, degrees / dt, dt, now)
 }
 
 const finishWaveformDrag = (deck: Deck, settle: boolean, finish?: WaveformRelease["finish"]) => {
@@ -481,6 +532,9 @@ const finishWaveformDrag = (deck: Deck, settle: boolean, finish?: WaveformReleas
   p.waveformRelease = null
   p.dragging = false
   p.worked = false
+  p.waveAt = 0
+  p.waveOmega = 0
+  p.waveHeardAt = 0
   // No fling: land the audio at transport speed before Slip rejoins.
   snapPlatter(deck, idleVelocity(p))
   done?.(settle)

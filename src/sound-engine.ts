@@ -536,9 +536,9 @@ class Deck extends AudioWorkletProcessor {
       }
     }
     let tgt = target
-    const k = 1 - Math.exp(-1 / (sampleRate * 0.006))
+    const k = 1 - Math.exp(-1 / (sampleRate * (v.waveformHold ? 0.0025 : 0.006)))
     const kg = 1 - Math.exp(-1 / (sampleRate * 0.0015)) // gate ramp, a few ms
-    const kk = 1 - Math.exp(-1 / (sampleRate * 0.008)) // key lock blend in and out
+    const kk = 1 - Math.exp(-1 / (sampleRate * (v.waveformHold ? 0.003 : 0.008))) // key lock blend in and out
     const fade = Math.max(16, Math.round(sampleRate * 0.003)) // declick for loop jumps
     const step = v.sr / sampleRate
     const len = v.len
@@ -1526,7 +1526,9 @@ export const createEngine = async (
         }
       }
       // Smooth the measured speed: pointer events arrive unevenly.
-      const tau = loaded[deck] ? 0.018 : 0.03
+      // A held platter or waveform scratch follows the hand with a shorter
+      // time constant so the audible playhead stays with the finger.
+      const tau = held ? 0.008 : loaded[deck] ? 0.018 : 0.03
       let r = rS[deck] + (omega / DEG_PER_SEC_AT_1X - rS[deck]) * (1 - Math.exp(-dt / tau))
       if (Math.abs(r) < 0.0005) r = 0
       rS[deck] = r
