@@ -60,6 +60,26 @@ test("wall-clock censor length divides quantized track time by cruise", () => {
   assert.equal(censorWallSeconds(100, 0, 0, 0), CENSOR_FALLBACK_SEC)
 })
 
+test("censor length follows the selected beat step, including 1/4, 2 and 4", () => {
+  const bpm = 100
+  const beat = 0.6
+  assert.equal(censorBeatSeconds(bpm, 1, 1 / 4), beat / 4)
+  assert.equal(censorBeatSeconds(bpm, 1, 1), beat)
+  assert.equal(censorBeatSeconds(bpm, 1, 2), beat * 2)
+  assert.equal(censorBeatSeconds(bpm, 1, 4), beat * 4)
+  assert.equal(censorBeatSeconds(bpm, 1.1, 1 / 4), (beat / 4) / 1.1)
+  assert.equal(censorTrackSeconds(bpm, 0, 0, 1 / 4), beat / 4)
+  assert.equal(censorTrackSeconds(bpm, 0, 0, 2), beat * 2)
+  assert.equal(censorTrackSeconds(bpm, 0, 0, 4), beat * 4)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, 0.1, 0, 1 / 4) ?? 0) - 0.2) < 1e-9)
+  assert.ok(Math.abs((censorTrackSeconds(bpm, 0.14, 0, 1 / 4) ?? 0) - 0.16) < 1e-9)
+  assert.equal(censorWallSeconds(bpm, 1, 0, 0, 1 / 4), beat / 4)
+  assert.equal(censorWallSeconds(bpm, 1, 0, 0, 2), beat * 2)
+  assert.equal(censorWallSeconds(bpm, 1.1, 0, 0, 4), (beat * 4) / 1.1)
+  assert.equal(censorWallSeconds(null, 1, 0.2, 0, 1 / 4), CENSOR_FALLBACK_SEC / 4)
+  assert.equal(censorWallSeconds(null, 1, 0.2, 0, 4), CENSOR_FALLBACK_SEC * 4)
+})
+
 test("clampHead stays inside the buffer", () => {
   assert.equal(clampHead(-4, 100), 0)
   assert.equal(clampHead(140, 100), 100)
@@ -130,9 +150,11 @@ const workletSource = () => {
   return code
 }
 
-const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?: number } = {}) => {
+const makeDeck = (opts: { stereo?: boolean; voices?: number; sr?: number; seconds?: number; grid?: number; voice?: number } = {}) => {
   const sr = opts.sr ?? 48000
   const seconds = opts.seconds ?? 4
+  const voice = opts.voice ?? 0
+  const voices = opts.voices ?? (opts.stereo || voice === 1 ? 2 : 1)
   const code = workletSource()
   let Deck: any
   const messages: Array<Record<string, unknown>> = []
@@ -151,14 +173,14 @@ const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?
       Deck = type
     }
   })
-  const deck = new Deck({ processorOptions: { voices: opts.stereo ? 2 : 1 } })
+  const deck = new Deck({ processorOptions: { voices } })
   let rejoinPos: number | null = null
   const innerPost = deck.port.postMessage.bind(deck.port)
   deck.port.postMessage = (d: Record<string, unknown>) => {
     innerPost(d)
-    if (d.censorDone === true) rejoinPos = deck.v[0].pos / deck.v[0].sr
+    if (d.censorDone === true) rejoinPos = deck.v[voice].pos / deck.v[voice].sr
   }
-  const send = (data: Record<string, unknown>) => deck.port.onmessage({ data })
+  const send = (data: Record<string, unknown>) => deck.port.onmessage({ data: { voice, ...data } })
   const n = Math.round(sr * seconds)
   const sine = new Float32Array(n)
   const sineR = new Float32Array(n)
@@ -173,26 +195,34 @@ const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?
     for (let b = 0; b < blocks; b++) {
       const buf = new Float32Array(128)
       const bufR = new Float32Array(128)
-      deck.process([], [opts.stereo ? [buf, bufR] : [buf]], { rate: [rate], rateB: [rate] })
-      left.set(buf, b * 128)
-      right.set(opts.stereo ? bufR : buf, b * 128)
+      const outs = voices === 2 ? [[buf, bufR], [new Float32Array(128), new Float32Array(128)]] : [opts.stereo ? [buf, bufR] : [buf]]
+      if (voice === 1 && voices === 2) {
+        const bBuf = new Float32Array(128)
+        deck.process([], [[new Float32Array(128)], [bBuf]], { rate: [rate], rateB: [rate] })
+        left.set(bBuf, b * 128)
+        right.set(bBuf, b * 128)
+      } else {
+        deck.process([], outs, { rate: [rate], rateB: [rate] })
+        left.set(buf, b * 128)
+        right.set(opts.stereo ? bufR : buf, b * 128)
+      }
     }
     return { left, right }
   }
   const lastPos = () => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const t = messages[i]?.t
-      if (Array.isArray(t) && typeof t[0] === "number") return t[0]
+      if (Array.isArray(t) && typeof t[voice] === "number") return t[voice]
     }
-    return deck.v[0].pos / deck.v[0].sr
+    return deck.v[voice].pos / deck.v[voice].sr
   }
-  const posSec = () => deck.v[0].pos / deck.v[0].sr
-  const bgSec = () => deck.v[0].bg / deck.v[0].sr
-  const rateNow = () => deck.v[0].r as number
+  const posSec = () => deck.v[voice].pos / deck.v[voice].sr
+  const bgSec = () => deck.v[voice].bg / deck.v[voice].sr
+  const rateNow = () => deck.v[voice].r as number
   const lastGhost = () => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const r = messages[i]?.r
-      if (Array.isArray(r) && typeof r[0] === "number") return r[0]
+      if (Array.isArray(r) && typeof r[voice] === "number") return r[voice]
     }
     return 0
   }
@@ -200,9 +230,9 @@ const makeDeck = (opts: { stereo?: boolean; sr?: number; seconds?: number; grid?
   return { sr, send, render, lastPos, posSec, bgSec, rateNow, lastGhost, rejoinAt, messages, deck }
 }
 
-const nearestBeat = (pos: number, bpm: number, grid: number) => {
-  const beat = 60 / bpm
-  return grid + Math.round((pos - grid) / beat) * beat
+const nearestBeat = (pos: number, bpm: number, grid: number, beats = 1) => {
+  const step = (beats * 60) / bpm
+  return grid + Math.round((pos - grid) / step) * step
 }
 
 const runUntilDone = (
@@ -219,6 +249,8 @@ const runUntilDone = (
   }
   throw new Error("censor did not finish")
 }
+
+const blocksForSeconds = (seconds: number, sr = 48000) => Math.ceil((seconds * sr) / 128) + 32
 
 test("worklet censor plays reverse for one beat then rejoins slip", () => {
   const { send, render, lastPos, messages } = makeDeck()
@@ -257,10 +289,10 @@ test("worklet censor clamps reverse at the start of the buffer", () => {
   assert.ok(lastPos() >= 0)
 })
 
-const assertOnBeat = (pos: number, bpm: number, grid: number, sr: number) => {
-  const beat = nearestBeat(pos, bpm, grid)
+const assertOnBeat = (pos: number, bpm: number, grid: number, sr: number, beats = 1) => {
+  const beat = nearestBeat(pos, bpm, grid, beats)
   const err = Math.abs(pos - beat)
-  assert.ok(err < 3 / sr, `rejoin ${pos} missed beat ${beat} by ${err}s`)
+  assert.ok(err < 3 / sr, `rejoin ${pos} missed ${beats} beat step ${beat} by ${err}s`)
 }
 
 test("worklet quantized rejoin lands on the beat for on-beat, early, and late taps", () => {
@@ -507,4 +539,69 @@ test("parking the worklet at rate 0 is what cuts audio before reverse", () => {
   render(10, 1)
   const parked = render(24, 0)
   assert.ok(rms(parked.left.subarray(parked.left.length - 256)) < 0.08, `rate 0 should mute, rms ${rms(parked.left)}`)
+})
+
+test("worklet censor rejoins on the selected 1/4, 1, 2 and 4 beat steps", () => {
+  const bpm = 100
+  const grid = 0.05
+  for (const beats of [1 / 4, 1, 2, 4]) {
+    for (const seek of [grid, grid + 0.1, grid + 0.4]) {
+      const { sr, send, render, rejoinAt, messages } = makeDeck({ grid, seconds: 10 })
+      send({ seek })
+      send({ censor: { on: true, cruise: 1, bpm, grid, beats } })
+      runUntilDone(render, messages, -1, blocksForSeconds(beats * 1.6 + 0.4))
+      assertOnBeat(rejoinAt() ?? -1, bpm, grid, sr, beats)
+    }
+  }
+})
+
+test("1/4 beat censor stays audible and shorter than a full beat", () => {
+  const bpm = 180
+  const beats = 1 / 4
+  const quarter = (beats * 60) / bpm
+  const { send, render, messages } = makeDeck({ seconds: 4 })
+  send({ seek: 0.4 })
+  send({ censor: { on: true, cruise: 1, bpm, grid: 0, beats } })
+  const chunks = runUntilDone(render, messages, -1, blocksForSeconds(quarter * 2))
+  const reverse = new Float32Array(chunks.reduce((n, c) => n + c.length, 0))
+  let o = 0
+  for (const c of chunks) {
+    reverse.set(c, o)
+    o += c.length
+  }
+  const dur = reverse.length / 48000
+  assert.ok(dur < 0.2, `1/4 censor ran too long: ${dur}s`)
+  assert.ok(dur > quarter * 0.45, `1/4 censor ended too soon: ${dur}s`)
+  assertContinuous(reverse, "1/4 beat reverse")
+  const rampSec = 96 / 48000
+  assert.ok(rampSec * 4 < quarter, `declick ramp ${rampSec}s would swallow a 1/4 beat`)
+})
+
+test("2 and 4 beat censor finish without a duration cap on both decks", () => {
+  const bpm = 100
+  for (const voice of [0, 1]) {
+    for (const beats of [2, 4]) {
+      const { sr, send, render, rejoinAt, messages } = makeDeck({ seconds: 10, voice, grid: 0 })
+      send({ seek: 0.2 })
+      send({ censor: { on: true, cruise: 1, bpm, grid: 0, beats } })
+      runUntilDone(render, messages, -1, blocksForSeconds((beats * 60) / bpm + 0.8))
+      const landed = rejoinAt() ?? -1
+      assertOnBeat(landed, bpm, 0, sr, beats)
+      assert.ok(landed > 0.2, `deck voice ${voice} ${beats}-beat censor should land ahead`)
+    }
+  }
+})
+
+test("pitched 1/4 and 4 beat censor still rejoin on the selected step", () => {
+  const bpm = 100
+  const grid = 0.02
+  for (const beats of [1 / 4, 4]) {
+    for (const cruise of [1.1, 0.78]) {
+      const { sr, send, render, rejoinAt, messages } = makeDeck({ grid, seconds: 10 })
+      send({ seek: grid + 0.1 })
+      send({ censor: { on: true, cruise, bpm, grid, beats } })
+      runUntilDone(render, messages, -cruise, blocksForSeconds(((beats * 60) / bpm) * 1.6 / cruise + 0.4))
+      assertOnBeat(rejoinAt() ?? -1, bpm, grid, sr, beats)
+    }
+  }
 })

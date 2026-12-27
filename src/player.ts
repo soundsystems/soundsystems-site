@@ -12,6 +12,7 @@
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
 import { isHeld, isSpinningUp, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { selectedBeatInterval } from "./beat-interval.ts"
 import { censorWallSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
@@ -616,12 +617,13 @@ const startDeckACensor = () => {
   // Retrigger keeps the running slip head; quantize from that timeline.
   // A tap can leave slip diverted for a frame, so read the hidden head.
   const pos = eng.timelineTime("a")
-  const dur = censorWallSeconds(bpm, cruise, pos, grid)
+  const beats = selectedBeatInterval()
+  const dur = censorWallSeconds(bpm, cruise, pos, grid, beats)
   censoringA = true
   eng.onCensorDone((d) => {
     if (d === "a") endDeckACensor(true)
   })
-  eng.censor("a", bpm == null ? { on: true, dur, cruise, grid } : { on: true, dur, cruise, bpm, grid })
+  eng.censor("a", bpm == null ? { on: true, dur, cruise, grid, beats } : { on: true, dur, cruise, bpm, grid, beats })
   if (!isHeld("a")) snapPlatter("a", -DEG_PER_SEC_AT_1X * cruise)
   applyTransport()
 }

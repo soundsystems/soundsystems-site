@@ -85,6 +85,12 @@ import {
 } from "./pitch-play.ts"
 import { holdPhosphor, installPhosphor, setXyPadHandler, yieldXyPad } from "./phosphor.ts"
 import { mapXyToFx, nearestBeatIndex, xyPadLiveWet } from "./xy-pad.ts"
+import {
+  beatIntervalWord,
+  cycleBeatInterval,
+  selectedBeatInterval,
+  selectedBeatLabel
+} from "./beat-interval.ts"
 import { holdScope, installScope } from "./scope.ts"
 import {
   SLICE_DOMAIN_DEFAULT,
@@ -140,13 +146,6 @@ const BEATS = [
   { v: 16, label: "16" },
   { v: 32, label: "32" }
 ] as const
-const INTERVALS = [
-  { v: 1 / 4, label: "1/4" },
-  { v: 1 / 2, label: "1/2" },
-  { v: 1, label: "1" }
-] as const
-
-let iv = 1 // default 1/2 beat; tap cycles 1/2 -> 1 -> 1/4 -> 1/2
 // Each deck has its own pitch fader range. The shared 33/66 button in the
 // mixer tools row toggles the selected (last touched / chip-selected) deck.
 // On wide screens each channel also has its own 33/66 beside the pitch fader.
@@ -389,7 +388,7 @@ const syncSliceDomain = () => {
  * the jump is in track time, which is what stays on the beat grid). */
 export const jumpSeconds = () => {
   const bpm = currentBpm(getActive())
-  return bpm ? (60 / bpm) * INTERVALS[iv].v : 0
+  return bpm ? (60 / bpm) * selectedBeatInterval() : 0
 }
 
 // Fader position x in [-1, 1] <-> pitch in percent: pct = R * sign(x) * x^2,
@@ -855,12 +854,14 @@ const sync = (force = false) => {
       aim.title = `aimed at deck ${target}`
     }
     const frac = root.querySelector<HTMLElement>(".dj-frac")
-    if (frac && frac.textContent !== INTERVALS[iv].label) frac.textContent = INTERVALS[iv].label
+    const stepLabel = selectedBeatLabel()
+    const stepWord = beatIntervalWord()
+    if (frac && frac.textContent !== stepLabel) frac.textContent = stepLabel
     const ivBtn = root.querySelector<HTMLButtonElement>(".dj-interval")
     if (ivBtn) {
-      const label = `Jump size: ${INTERVALS[iv].label} beat. Tap to change`
+      const label = `Jump size: ${stepLabel} ${stepWord}. Tap to change`
       if (ivBtn.getAttribute("aria-label") !== label) ivBtn.setAttribute("aria-label", label)
-      ivBtn.title = `jump ${INTERVALS[iv].label} beat`
+      ivBtn.title = `jump ${stepLabel} ${stepWord}`
     }
     const deckName = target.toUpperCase()
     // Play/pause in the mixer acts on the selected deck (the lit chip).
@@ -882,9 +883,9 @@ const sync = (force = false) => {
     root.querySelectorAll<HTMLButtonElement>(".dj-skip-back,.dj-skip-fwd").forEach((b) => {
       b.disabled = !ready || !bpm
       const back = b.classList.contains("dj-skip-back")
-      const label = `Jump deck ${deckName} ${back ? "back" : "forward"} ${INTERVALS[iv].label} beat`
+      const label = `Jump deck ${deckName} ${back ? "back" : "forward"} ${stepLabel} ${stepWord}`
       if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label)
-      b.title = `${back ? "back" : "forward"} ${INTERVALS[iv].label} beat (deck ${target})`
+      b.title = `${back ? "back" : "forward"} ${stepLabel} ${stepWord} (deck ${target})`
     })
     document.querySelectorAll<HTMLButtonElement>(".dj-slip").forEach((b) => {
       const d: Deck = b.dataset.deck === "b" ? "b" : "a"
@@ -2091,7 +2092,7 @@ export const installDj = () => {
     if (btn.classList.contains("dj-skip-back")) jump(-1)
     else if (btn.classList.contains("dj-skip-fwd")) jump(1)
     else if (btn.classList.contains("dj-interval")) {
-      iv = (iv + 1) % INTERVALS.length
+      cycleBeatInterval()
       sync()
     } else if (btn.classList.contains("dj-resync")) resync()
     else if (btn.classList.contains("dj-double")) {

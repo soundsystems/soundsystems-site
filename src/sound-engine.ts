@@ -62,7 +62,7 @@ class Deck extends AudioWorkletProcessor {
         // slip mode: a hidden playhead (bg) keeps running at the cruise rate
         // while the audible one is scratched, braked or paused
         slipOn: false, divert: false, cruise: 1, vinyl: false, bg: 0, sn: 0, sp: 0, sf: 0, sN: 0,
-        // flip censor: reverse the audible head for a beat while bg keeps cruising
+        // flip censor: reverse the audible head for the selected beat step while bg keeps cruising
         censor: false, censorLeft: 0, censorResume: false,
         // stems: vocals (sv) and drums (sd) buffers the same length as buf; a
         // sample is buf * gm + sv * gv + sd * gd (so "other" = mix - v - d), with
@@ -284,7 +284,7 @@ class Deck extends AudioWorkletProcessor {
           one.censor = true
           one.censorResume = false
           if (d.censor.cruise !== undefined) one.cruise = d.censor.cruise
-          one.censorLeft = this.censorSamples(one, d.censor.bpm, d.censor.grid, d.censor.dur)
+          one.censorLeft = this.censorSamples(one, d.censor.bpm, d.censor.grid, d.censor.dur, d.censor.beats)
           // Crossfade the outgoing forward head into reverse so the tap stays
           // audible and click-free. Snap reverse on this message so the tap is
           // heard immediately, without waiting for the main-thread rate to slew.
@@ -335,13 +335,14 @@ class Deck extends AudioWorkletProcessor {
       }
     }
   }
-  censorSamples(v, bpm, grid, fallbackDur) {
+  censorSamples(v, bpm, grid, fallbackDur, beats) {
     const cruise = Math.abs(v.cruise) || 1
     const step = v.sr / sampleRate
+    const beatMul = typeof beats === "number" && beats > 0 ? beats : 1
     if (!(typeof bpm === "number" && bpm > 0) || !(step > 0) || !(cruise > 0)) {
-      return Math.max(1, Math.round((fallbackDur || 0.5) * sampleRate))
+      return Math.max(1, Math.round((fallbackDur || 0.5 * beatMul) * sampleRate))
     }
-    const beatSec = 60 / bpm
+    const beatSec = (beatMul * 60) / bpm
     const go = typeof grid === "number" ? grid : v.go
     const posSec = v.bg / v.sr
     let phase = (posSec - go) % beatSec
@@ -1119,8 +1120,8 @@ export type Engine = {
   /** Slip mode per deck: on, whether the audible playhead is being diverted
    * (scratch, hold, brake or pause) and the cruise rate of the hidden one. */
   setSlip(deck: DeckId, s: { on?: boolean; divert?: boolean; cruise?: number; vinyl?: boolean }): void
-  /** Reverse the audible head while the slip head cruises, then rejoin on the beat. */
-  censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number; bpm?: number; grid?: number }): void
+  /** Reverse the audible head while the slip head cruises, then rejoin on the selected beat step. */
+  censor(deck: DeckId, c: { on: boolean; dur?: number; cruise?: number; bpm?: number; grid?: number; beats?: number }): void
   onCensorDone(cb: (deck: DeckId) => void): void
   driveRates(a: number, b: number, tau: number): void
   /** iOS background: send the output through a media element instead of
