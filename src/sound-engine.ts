@@ -45,7 +45,8 @@ class Deck extends AudioWorkletProcessor {
         fk: 0, fon: false, fd: 0, fl: 0.5, gg: 1,
         rolling: false, ls: 0, slip: 0, tp: 0, tn: 0, lo: 0,
         // roll pads: hold-to-roll (pr), loop length in track seconds (pl), re-snap the loop start (rs)
-        pr: false, pl: 0.25, rs: false,
+        // rollSlip: this roll keeps a hidden timeline (pad rolls follow slipOn; Beat FX roll always slips)
+        pr: false, pl: 0.25, rs: false, rollSlip: false,
         // counted bar loop: on (bl), start (bls), length (bll), wraps left (bln)
         bl: false, bls: 0, bll: 0, bln: 0,
         // beat grid: first downbeat in track seconds (go); beats, bars, rolls,
@@ -109,6 +110,8 @@ class Deck extends AudioWorkletProcessor {
         one.sq = -1
         one.sa = false
         one.pr = false
+        one.rolling = false
+        one.rollSlip = false
         one.censor = false
         one.censorLeft = 0
         one.censorResume = false
@@ -163,6 +166,10 @@ class Deck extends AudioWorkletProcessor {
         if (d.roll.len > 0) one.pl = Math.max(0.002, d.roll.len)
         one.rs = true
         if (one.pr) one.bl = false
+        if (one.rolling) {
+          if (one.pr && !one.loop) one.rollSlip = !!one.slipOn || !!one.censor
+          else if (one.fk === 2 && one.fon && !one.loop) one.rollSlip = true
+        }
       } else if (d.barLoop) {
         if (!one || !one.len) return
         if (!d.barLoop.on) {
@@ -259,7 +266,16 @@ class Deck extends AudioWorkletProcessor {
         }
       } else if (d.slip) {
         if (!one) return
-        if (d.slip.on !== undefined) one.slipOn = !!d.slip.on
+        if (d.slip.on !== undefined) {
+          const nextOn = !!d.slip.on
+          // Pad rolls follow Slip live: turning it on starts a hidden head at
+          // the audible loop, turning it off drops that head so release stays put.
+          if (one.rolling && one.pr && !one.loop && nextOn !== one.slipOn && !one.censor) {
+            one.rollSlip = nextOn
+            one.slip = one.pos
+          }
+          one.slipOn = nextOn
+        }
         if (d.slip.cruise !== undefined) one.cruise = d.slip.cruise
         if (d.slip.vinyl !== undefined) one.vinyl = !!d.slip.vinyl
         if (d.slip.divert !== undefined) {
@@ -281,8 +297,10 @@ class Deck extends AudioWorkletProcessor {
         if (!one || !one.len) return
         if (d.censor.on) {
           if (!one.censor) {
-            if (one.rolling) one.bg = one.slip
-            else if (!(one.slipOn && one.divert)) one.bg = one.pos
+            if (one.rolling) {
+              one.bg = one.slip
+              one.rollSlip = true
+            } else if (!(one.slipOn && one.divert)) one.bg = one.pos
           }
           one.censor = true
           one.censorResume = false
@@ -325,6 +343,7 @@ class Deck extends AudioWorkletProcessor {
           t.waveformResume = waveformWasActive ? { rate: f.r, blocks: 3 } : null
           for (const k of ["sv", "sd", "svR", "sdR", "gm", "gv", "gd", "tm", "tv", "td", "st"]) t[k] = f[k]
           t.rolling = false
+          t.rollSlip = false
           t.tn = 0
           t.sq = -1
           t.sa = false
@@ -598,10 +617,12 @@ class Deck extends AudioWorkletProcessor {
     const fade = Math.max(16, Math.round(sampleRate * 0.003)) // declick for loop jumps
     const step = v.sr / sampleRate
     const len = v.len
-    // Roll: loop the slice that starts where it was engaged while the "slip"
-    // playhead keeps running; on release the read head jumps to the slip head.
-    // Roll pads (pr) do the same for one deck, with the loop start snapped down
-    // to the beat grid (from the first downbeat) so the roll stays in time.
+    // Roll: loop the slice that starts where it was engaged. Beat FX roll
+    // always keeps a hidden slip head and rejoins it on release. Pad rolls
+    // follow the deck Slip toggle: Slip off continues from the audible
+    // playhead, Slip on rejoins the hidden head.
+    // Roll pads (pr) snap the loop start down to the beat grid (from the
+    // first downbeat) so the roll stays in time.
     const pad = v.pr && !v.loop
     const want = (v.fk === 2 && v.fon && !v.loop) || pad
     const go = v.go * v.sr
@@ -613,15 +634,23 @@ class Deck extends AudioWorkletProcessor {
       v.rolling = true
       v.ls = pad ? snap() : v.pos
       v.slip = v.pos
+      v.rollSlip = pad ? !!v.slipOn || !!v.censor : true
       v.tn = 0
       v.rs = false
     } else if (!want && v.rolling) {
+      const jumped = v.rollSlip && Math.abs(v.slip - v.pos) > 1
       v.rolling = false
-      v.tp = v.pos
-      v.tn = fade
-      v.pos = Math.max(0, Math.min(len - 1, v.slip))
-      // Playhead jumps back to the slip head: restart key-lock grains there.
-      this.resetGrains(v)
+      v.rollSlip = false
+      if (jumped) {
+        v.tp = v.pos
+        v.tn = fade
+        v.pos = Math.max(0, Math.min(len - 1, v.slip))
+        // Playhead jumps back to the slip head: restart key-lock grains there.
+        this.resetGrains(v)
+      }
+    } else if (v.rolling) {
+      if (v.censor) v.rollSlip = true
+      else if (!pad && v.fk === 2 && v.fon && !v.loop) v.rollSlip = true
     }
     if (v.rs) {
       // pad pressed or its size changed while rolling: keep the loop on the grid
@@ -669,9 +698,11 @@ class Deck extends AudioWorkletProcessor {
       let adv = r * step
       let p = v.pos + adv
       if (v.rolling) {
-        v.slip += v.censor ? v.cruise * step : adv
-        if (v.slip > len - 1) v.slip = len - 1
-        else if (v.slip < 0) v.slip = 0
+        if (v.rollSlip) {
+          v.slip += v.censor ? v.cruise * step : adv
+          if (v.slip > len - 1) v.slip = len - 1
+          else if (v.slip < 0) v.slip = 0
+        }
         const ll = Math.max(32, Math.min(rollLen * v.sr, len - 2 - v.ls))
         const le = v.ls + ll
         if (p >= le) {
@@ -689,6 +720,7 @@ class Deck extends AudioWorkletProcessor {
           p = wrapped
           this.shiftGrains(v, delta)
         }
+        if (!v.rollSlip) v.slip = p
       } else if (v.bl) {
         const le = v.bls + v.bll
         if (p >= le) {
@@ -896,7 +928,7 @@ class Deck extends AudioWorkletProcessor {
     if (any && ++this.blocks % 8 === 0) {
       this.port.postMessage({
         t: this.v.map((v) => (v.buf ? v.pos / v.sr : 0)),
-        r: this.v.map((v) => (v.buf && v.rolling ? (v.slip - v.pos) / v.sr : v.buf && (v.censor || (v.slipOn && v.divert)) ? (v.bg - v.pos) / v.sr : 0)),
+        r: this.v.map((v) => (v.buf && v.rolling && v.rollSlip ? (v.slip - v.pos) / v.sr : v.buf && (v.censor || (v.slipOn && v.divert)) ? (v.bg - v.pos) / v.sr : 0)),
         // The remaining repeat count belongs to the audio clock, not a timer.
         b: this.v.map((v) => (v.buf && v.bl ? v.bln : null))
       })
@@ -1139,8 +1171,8 @@ export type Engine = {
   /** Per-deck key shift in semitones, -12..+12. Tempo stays on the beat grid. */
   setKeyShift(deck: DeckId, semitones: number): void
   /** Roll pad: hold a loop of `seconds` (track time) that starts on the beat
-   * grid; the deck rejoins the running timeline (slip) on release. Call again
-   * while held to change the size. */
+   * grid. Slip off continues from the audible playhead on release; Slip on
+   * rejoins the hidden timeline. Call again while held to change the size. */
   roll(deck: DeckId, on: boolean, seconds: number): void
   /** Counted bar loop: repeat the bar-aligned region of seconds so it is
    * heard times times, then continue forward out of the loop (not slip). */
@@ -1202,8 +1234,8 @@ export type Engine = {
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
-  /** Where the deck will be on its timeline: trackTime, or during a roll,
-   * slip divert, or flip censor the hidden playhead it rejoins. */
+  /** Where the deck will be on its timeline: trackTime, or during a slipping
+   * roll, slip divert, or flip censor the hidden playhead it rejoins. */
   timelineTime(deck?: DeckId): number
   trackDuration(deck?: DeckId): number
   destroy(): void
@@ -1521,7 +1553,7 @@ export const createEngine = async (
   const trackSamples = { a: 0, b: 0 }
   const stemAck: Record<DeckId, ((ok: boolean) => void) | null> = { a: null, b: null }
   const pos = { a: 0, b: 0 }
-  const rollAhead = { a: 0, b: 0 } // a roll's hidden playhead, ahead of pos
+  const rollAhead = { a: 0, b: 0 } // a slipping roll's hidden playhead, ahead of pos
   const barRepeats: Record<DeckId, number | null> = { a: null, b: null }
   let endedCb: ((deck: DeckId) => void) | null = null
   let censorCb: ((deck: DeckId) => void) | null = null

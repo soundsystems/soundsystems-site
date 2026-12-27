@@ -1957,8 +1957,9 @@ export const installDj = () => {
     if (!fxOn) setFxOn(true)
   })
   // Pads. Roll: press and hold loops that many beats, slide a finger to
-  // another pad to change the size, let go to rejoin the running track. Slice:
-  // a tap queues the jump for the next slice line.
+  // another pad to change the size. Slip off lets go on the audible playhead;
+  // Slip on rejoins the hidden timeline. Slice: a tap queues the jump for the
+  // next slice line.
   document.addEventListener("pointerdown", (e) => {
     const pad = (e.target as Element | null)?.closest?.<HTMLElement>(".dj-pad")
     if (!pad || (e.pointerType === "mouse" && e.button !== 0)) return
@@ -2338,7 +2339,7 @@ export const jumpBeats = (d: Deck, beats: number) => {
   return true
 }
 
-/** Hold or release a roll on a deck (beats: 1/32 .. 4). */
+/** Hold or release a roll on a deck (beats: 1/32 .. 4). Follows that deck's Slip toggle. */
 export const setRoll = (d: Deck, on: boolean, beats = 1) => {
   if (!on) {
     getEngine()?.roll(d, false, 0)
@@ -2472,7 +2473,7 @@ export const seekDeck = (d: Deck, seconds: number) => seekPlayhead(d, seconds)
 
 // Beat grid: like the slice and roll pads, beats are counted from the track's
 // first downbeat in track time (60 / BPM), bars are 4 beats.
-// Timeline time, so a roll does not move the grid under a pending crossfade.
+// Timeline time, so a slipping roll does not move the grid under a pending crossfade.
 const gridBeats = (d: Deck) => (getEngine()!.timelineTime(d) - gridOffset(d)) / beatSeconds(d)
 const beatPhase = (d: Deck) => {
   const t = gridBeats(d)
