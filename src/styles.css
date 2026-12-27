@@ -1260,7 +1260,9 @@ button.cd-hint:focus-visible {
   padding-inline: 0;
   gap: 0.5rem;
   max-width: min(100%, 30rem);
-  margin-top: 0.25rem;
+  /* Circular cue/play rings fill the 44px transport buttons. 1rem keeps the
+     title pill off those rings, in the same rhythm as the hint above them. */
+  margin-top: 1rem;
   font-size: 0.8rem;
   color: #c9c9c9;
 }
@@ -4183,6 +4185,9 @@ html.is-midi-learn .mixer {
     padding-inline: 0;
     text-align: end;
     overflow: hidden;
+    /* Booth row-gap is 0.5rem; 0.5rem more here keeps the title 1rem
+       below the circular transport rings, matching the stacked layout. */
+    margin-top: 0.5rem;
   }
 
   .cd-section:has(.dj) button.cd-track-btn {
@@ -4221,7 +4226,7 @@ html.is-midi-learn .mixer {
     width: 100%;
     max-width: min(100%, 30rem);
     /* Match deck A's .cd-track margin so the two title rows share a baseline. */
-    margin-top: 0.25rem;
+    margin-top: 0.5rem;
   }
 
   .mixer-dialog {
@@ -4603,10 +4608,10 @@ html.is-midi-learn .mixer {
   opacity: 0.8;
 }
 
-/* Phones: more air under the disc. The flip hint, the transport row and the
-   now-playing line were cramped, so each gap is about 1.75x its old size
-   (disc to hint 1.25rem -> 2.25rem, hint to transport and transport to
-   now-playing 0.25rem -> 0.4375rem). Desktop is unchanged. */
+/* Phones: more air under the disc. The flip hint and the transport row
+   were cramped (disc to hint 1.25rem -> 2.25rem, hint to transport
+   0.25rem -> 0.4375rem). The title pill keeps the same 1rem gap as
+   wider layouts so the circular cue ring is not tight against it. */
 @media (max-width: 47.999rem) {
   .cd-hint {
     margin-top: 2.25rem;
@@ -4617,7 +4622,7 @@ html.is-midi-learn .mixer {
   }
 
   .cd-track {
-    margin-top: 0.4375rem;
+    margin-top: 1rem;
   }
 }
 

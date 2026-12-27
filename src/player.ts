@@ -11,7 +11,7 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { isHeld, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { isHeld, isSpinningUp, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
 import { censorWallSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
@@ -582,10 +582,12 @@ const updateSlip = () => {
     const live = st.started && st.mode !== "idle"
     const divert = live && (st.mode !== "playing" || isWorked(d))
     const cruise = live ? deckCruise(d) : 0
-    const key = `${slip[d]}|${divert}|${cruise.toFixed(4)}`
+    // Vinyl needle for the whole spin-up, so key lock cannot clip the pitch rise.
+    const vinyl = live && st.mode === "playing" && isSpinningUp(d) && !logoBrake
+    const key = `${slip[d]}|${divert}|${cruise.toFixed(4)}|${vinyl}`
     if (key === slipSent[d]) continue
     slipSent[d] = key
-    eng.setSlip(d, { on: slip[d], divert, cruise })
+    eng.setSlip(d, { on: slip[d], divert, cruise, vinyl })
   }
 }
 
@@ -654,12 +656,13 @@ const applyDeckTransport = (d: Deck) => {
   )
 }
 const applyTransport = () => {
-  updateSlip()
   driveHidden()
   for (const d of DECKS) {
     if (decks[d].mode === "playing") decks[d].started = true
     applyDeckTransport(d)
   }
+  // Transport (and the immediate platter kick) must land before slip/vinyl.
+  updateSlip()
 }
 
 // Auto gain: every track plays at about the same loudness. A static gain per
@@ -2484,6 +2487,12 @@ export const installPlayer = () => {
     onStep(d, dir)
   })
   document.addEventListener("click", miniHome, true)
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return
+    const btn = (e.target as Element | null)?.closest<HTMLElement>(".cd-play,.deck-play")
+    if (!btn) return
+    playDeck(btn.dataset.deck === "b" ? "b" : "a")
+  })
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-track-btn,.dj-track-btn,.cd-mixer,.cd-cue,.mini-sound")
@@ -2492,6 +2501,12 @@ export const installPlayer = () => {
       // Pointer presses are handled on pointerdown. This is the keyboard
       // (Enter or Space on the focused button), a tap with no hold.
       if (e.detail === 0) onCueTap(btn.dataset.deck === "b" ? "b" : "a")
+      return
+    }
+    if (btn.matches(".cd-play,.deck-play")) {
+      // Pointer presses already toggled on pointerdown. Keyboard activation
+      // arrives as a click with detail 0.
+      if (e.detail === 0) playDeck(btn.dataset.deck === "b" ? "b" : "a")
       return
     }
     if (btn.matches(".mini-sound")) {
@@ -2512,8 +2527,7 @@ export const installPlayer = () => {
       return
     }
     const d: Deck = btn.dataset.deck === "b" ? "b" : "a"
-    if (btn.matches(".cd-play,.deck-play")) playDeck(d)
-    else onStep(d, btn.matches(".cd-prev") ? -1 : 1)
+    onStep(d, btn.matches(".cd-prev") ? -1 : 1)
   })
 
   // Space toggles play/pause on the last touched deck (deck A until one is
