@@ -471,7 +471,7 @@ const tools: Tool[] = [
   },
   {
     name: "set_roll",
-    description: "Hold or release a roll (slip loop) on a deck. beats is the loop size: 0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2 or 4. On release the deck rejoins the timeline. Use rarely, as an accent.",
+    description: "Hold or release a roll on a deck. beats is the loop size: 0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2 or 4. Slip off continues from the audible playhead on release; Slip on rejoins the hidden timeline. Use rarely, as an accent.",
     inputSchema: { type: "object", properties: { deck: DECK, on: { type: "boolean" }, beats: { type: "number" }, onBar: ON_BAR }, required: ["deck", "on"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)
