@@ -12,11 +12,13 @@ export const PITCH_RANGES = ["down", "mid", "up"] as const
 export type PitchRange = (typeof PITCH_RANGES)[number]
 export const PITCH_RANGE_DEFAULT: PitchRange = "mid"
 
-/** Pad semitones for each range. All values sit inside the key-shift dial. */
+/** Pad semitones for each range, Serato DJ Pro 2x4 order: pads 0..3 top row,
+ * pads 4..7 bottom row. Higher pitches sit on the top row. All values sit
+ * inside the key-shift dial, in 1-semitone steps. */
 export const PITCH_PADS: Record<PitchRange, readonly number[]> = {
-  down: [-7, -6, -5, -4, -3, -2, -1, 0],
-  mid: [-3, -2, -1, 0, 1, 2, 3, 4],
-  up: [0, 1, 2, 3, 4, 5, 6, 7]
+  down: [-3, -2, -1, 0, -7, -6, -5, -4],
+  mid: [0, 1, 2, 3, -4, -3, -2, -1],
+  up: [4, 5, 6, 7, 0, 1, 2, 3]
 }
 
 export const PITCH_RANGE_LABEL: Record<PitchRange, string> = {
@@ -92,6 +94,13 @@ export const setHotCue = (bank: HotCueBank, slot: number, seconds: number): HotC
   slots[i] = t
   return { slots, selected: i, lastUsed: i }
 }
+
+/** Drop the locked Pitch Play cue so the next pad tap re-anchors. */
+export const clearPitchAnchor = (): HotCueBank => emptyHotCues()
+
+/** Lock Pitch Play to a newly stored deck cue. */
+export const lockPitchCue = (seconds: number): HotCueBank =>
+  setHotCue(emptyHotCues(), 0, Number.isFinite(seconds) ? Math.max(0, seconds) : 0)
 
 export const pickHotCueSlot = (bank: HotCueBank, slot: number): HotCueBank => {
   const i = cueSlotIndex(slot)

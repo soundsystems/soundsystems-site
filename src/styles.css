@@ -3548,7 +3548,7 @@ button:focus:not(:focus-visible),
 }
 
 .dj-pad[data-layer="pitch"].is-root {
-  background: #ededed;
+  background: #fff;
   box-shadow: none;
   color: #0a0a0a;
 }
@@ -3693,12 +3693,13 @@ button:focus:not(:focus-visible),
 .dj-pitch-range {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  align-items: center;
+  grid-template-rows: 22px 22px;
   width: 44px;
   height: 44px;
 }
 
-.dj-pitch-range-btn {
+.dj-pitch-range-btn,
+.dj-pitch-rst {
   appearance: none;
   margin: 0;
   padding: 0;
@@ -3713,11 +3714,16 @@ button:focus:not(:focus-visible),
   touch-action: manipulation;
 }
 
+.dj-pitch-rst {
+  grid-column: 1 / -1;
+}
+
 .dj-pitch-range-btn[aria-pressed="true"] {
   color: #ededed;
 }
 
-.dj-pitch-range-btn:focus-visible {
+.dj-pitch-range-btn:focus-visible,
+.dj-pitch-rst:focus-visible {
   outline: 1px solid rgb(255 255 255 / 0.6);
   outline-offset: 1px;
 }

@@ -72,14 +72,15 @@ import {
   keyShiftAngle
 } from "./key-shift.ts"
 import {
+  clearPitchAnchor,
   emptyHotCues,
   isPitchRange,
+  lockPitchCue,
   PITCH_RANGE_DEFAULT,
   pitchPadLabel,
   pitchPadSemitone,
   rememberPitchCue,
   selectPitchCueTime,
-  setHotCue,
   type HotCueBank,
   type PitchRange
 } from "./pitch-play.ts"
@@ -184,6 +185,7 @@ let padMode: PadMode = "fx"
 let pitchRange: PitchRange = PITCH_RANGE_DEFAULT
 const hotCues: Record<Deck, HotCueBank> = { a: emptyHotCues(), b: emptyHotCues() }
 const hotCueTrack: Record<Deck, string | null> = { a: null, b: null }
+const pitchCueMark: Record<Deck, string | null> = { a: null, b: null }
 const ROLL_BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4] as const
 let rollHold: { id: number; deck: Deck; pad: number } | null = null
 let keyRoll: { deck: Deck; pad: number } | null = null
@@ -218,9 +220,9 @@ const syncModes = () => {
       const off = padMode !== "pitch"
       range.toggleAttribute("inert", off)
       range.setAttribute("aria-hidden", off ? "true" : "false")
-      range.querySelectorAll<HTMLButtonElement>(".dj-pitch-range-btn").forEach((b) => {
+      range.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
         b.tabIndex = off ? -1 : 0
-        b.setAttribute("aria-pressed", b.dataset.range === pitchRange ? "true" : "false")
+        if (b.dataset.range) b.setAttribute("aria-pressed", b.dataset.range === pitchRange ? "true" : "false")
       })
     }
     const fd = fx.querySelector<HTMLElement>(".dj-fx-deck")
@@ -311,13 +313,19 @@ const resetHotCuesIfTrackChanged = (d: Deck) => {
   if (hotCueTrack[d] === id) return
   hotCueTrack[d] = id
   hotCues[d] = emptyHotCues()
+  pitchCueMark[d] = null
 }
 
-const syncHotCueFromDeck = (d: Deck) => {
+const pitchCueStamp = (d: Deck) =>
+  `${currentTrack(d)?.id ?? ""}:${cueWasSet(d) ? "1" : "0"}:${getCuePoint(d)}`
+
+const syncPitchCueAnchor = (d: Deck) => {
   resetHotCuesIfTrackChanged(d)
-  if (!cueWasSet(d)) return
-  const slot = hotCues[d].selected ?? 0
-  hotCues[d] = setHotCue(hotCues[d], slot, getCuePoint(d))
+  const stamp = pitchCueStamp(d)
+  const prev = pitchCueMark[d]
+  pitchCueMark[d] = stamp
+  if (prev == null || prev === stamp) return
+  if (cueWasSet(d)) hotCues[d] = lockPitchCue(getCuePoint(d))
 }
 
 const syncPitchPads = () => {
@@ -341,9 +349,16 @@ const setPitchPlayRange = (range: PitchRange) => {
   syncPitchPads()
 }
 
+const resetPitchPlay = () => {
+  const deck = getActive()
+  hotCues[deck] = clearPitchAnchor()
+  setKeyShift(deck, KEY_SHIFT_DEFAULT)
+  setPitchPlayRange(PITCH_RANGE_DEFAULT)
+}
+
 const pitchHit = (deck: Deck, pad: number, el?: HTMLElement | null) => {
   if (!currentTrack(deck)) return
-  syncHotCueFromDeck(deck)
+  syncPitchCueAnchor(deck)
   const pick = selectPitchCueTime({
     bank: hotCues[deck],
     cuePoint: getCuePoint(deck),
@@ -352,6 +367,7 @@ const pitchHit = (deck: Deck, pad: number, el?: HTMLElement | null) => {
   })
   hotCues[deck] = rememberPitchCue(hotCues[deck], pick)
   const semis = pitchPadSemitone(pitchRange, pad)
+  // Key shift always stretches, so tempo stays locked while pitch moves.
   setKeyShift(deck, semis)
   seekPlayhead(deck, pick.seconds)
   deckMoved({ kind: "cue", deck })
@@ -928,6 +944,8 @@ const sync = (force = false) => {
     syncModes()
     watchSlice()
     syncSliceDomain()
+    syncPitchCueAnchor("a")
+    syncPitchCueAnchor("b")
     syncPitchPads()
     const posKnob = root.querySelector<HTMLElement>(".knob-pos")
     if (posKnob) posKnob.hidden = fxType !== "filter"
@@ -2004,7 +2022,7 @@ export const installDj = () => {
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest?.<HTMLElement>(
-      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-prev,.dj-aim,.dj-sync-deck,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-rec,.dj-rec-save"
+      ".dj-skip-back,.dj-skip-fwd,.dj-interval,.dj-resync,.dj-double,.dj-chip,.dj-play,.dj-prev,.dj-aim,.dj-sync-deck,.dj-range,.dj-fx-type,.dj-fx-on,.dj-fx-deck,.cd-mixer,.dj-slip,.dj-mode,.dj-pad,.dj-pitch-range-btn,.dj-pitch-rst,.dj-rec,.dj-rec-save"
     )
     if (!btn) return
     if (btn.classList.contains("dj-fx-deck")) {
@@ -2018,6 +2036,10 @@ export const installDj = () => {
     if (btn.classList.contains("dj-pitch-range-btn")) {
       const next = btn.dataset.range
       if (isPitchRange(next)) setPitchPlayRange(next)
+      return sync()
+    }
+    if (btn.classList.contains("dj-pitch-rst")) {
+      resetPitchPlay()
       return sync()
     }
     if (btn.classList.contains("dj-pad")) {
