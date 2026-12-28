@@ -1,4 +1,5 @@
 // Horizontal swipe-to-skip on the floating mini player (.mini).
+// Left swipe skips next. Right swipe restarts, then previous.
 // Pure gesture decisions live here so tests can cover edge guards, axis lock,
 // and commit thresholds without a DOM. installMiniSwipe wires pointer events.
 
@@ -45,19 +46,19 @@ export const miniSwipeLockMove = (lock: MiniSwipeLock, dx: number, dy: number): 
 export const miniSwipeFlick = (dx: number, elapsedMs: number): boolean =>
   elapsedMs > 0 && elapsedMs <= MINI_SWIPE_FLICK_MS && Math.abs(dx) >= MINI_SWIPE_FLICK_PX
 
-/** -1 left (prev / restart), 1 right (next), 0 no skip. */
+/** 1 left (next), -1 right (prev / restart), 0 no skip. */
 export const miniSwipeCommitDir = (lock: MiniSwipeLock, dx: number, elapsedMs: number): -1 | 0 | 1 => {
   if (lock !== "horizontal") return 0
   if (Math.abs(dx) < MINI_SWIPE_COMMIT_PX && !miniSwipeFlick(dx, elapsedMs)) return 0
-  if (dx < 0) return -1
-  if (dx > 0) return 1
+  if (dx < 0) return 1
+  if (dx > 0) return -1
   return 0
 }
 
 /** Horizontal lock suppresses the trailing click, even if the skip does not commit. */
 export const miniSwipeSuppressClick = (lock: MiniSwipeLock): boolean => lock === "horizontal"
 
-/** Same mapping as the prev / next buttons on the active miniplayer deck. */
+/** dir 1 skips next; dir -1 uses the same restart-then-previous cycle as |<. */
 export const miniSwipeSkip = (
   dir: -1 | 1,
   memory: PrevTapMemory,
