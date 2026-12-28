@@ -116,6 +116,9 @@ let suppressClick = false
 let installed = false
 let settleTimer = 0
 
+/** True after a horizontal swipe so the trailing play click does not fire. */
+export const miniSwipeBlocksClick = () => suppressClick
+
 const setFollow = (mini: HTMLElement, x: number) => {
   if (reducedMotion()) {
     mini.style.removeProperty("--mini-swipe-x")

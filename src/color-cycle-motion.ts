@@ -11,6 +11,34 @@ export const deckMotion = (active: boolean, omega: number, pitch: number, gain: 
   return { speed, color: motor * Math.min(1, Math.max(0, gain)) }
 }
 
+/** Title lights start on the play press. Cold decode and platter wind-up
+ * still report a resting omega, so the wordmark uses cruise until the
+ * platter is actually being held or has reached speed. Pause and scratch
+ * keep the live platter. */
+export const titlePlayOmega = (
+  playing: boolean,
+  pending: boolean,
+  spinningUp: boolean,
+  held: boolean,
+  omega: number,
+  cruiseOmega: number
+) => {
+  if (held) return omega
+  if (pending || (playing && spinningUp)) return cruiseOmega
+  return omega
+}
+
+/** Rise toward the play target immediately; falls stay locked to the platter. */
+export const TITLE_PLAY_ATTACK = 0.08
+
+export const stepTitleColor = (current: number, target: number, dt: number, still = false) => {
+  const from = Number.isFinite(current) ? Math.max(0, current) : 0
+  const to = Number.isFinite(target) ? Math.max(0, target) : 0
+  if (still || to <= from) return to
+  const next = from + (to - from) * (1 - Math.exp(-Math.max(0, dt) / TITLE_PLAY_ATTACK))
+  return next > to - 0.002 ? to : next
+}
+
 /** The visual layers follow the physical fader position linearly. The audio
  * mixer keeps its existing equal-power curve.
  */

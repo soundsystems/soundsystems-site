@@ -47,7 +47,9 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
     cancelAnimationFrame: () => { frame = null },
     trackReady: (d: string) => d === "a",
     isPlaying: (d?: string) => running && d !== "b",
+    isPlayPending: () => false,
     platterOmega: () => running ? 200 : 0,
+    isHeld: () => false, isSpinningUp: () => false, deckCruise: () => 1, DEG_PER_SEC_AT_1X: 200,
     currentBpm: () => 120, currentTrack: () => null, getPitch: () => 0, getMode300: () => false, isWorked: () => false,
     getEngine: () => ({
       visualMixer: () => ({position, channels: {a: channel, b: 1}}),
@@ -89,12 +91,12 @@ test("cue flashes for a loaded deck after the motor stops, but never for a muted
   }
 })
 
-test("a cruising platter stays plain until the deck is actually audible", () => {
+test("a playing deck lights the word even before the analyser reports audio", () => {
   const c = canvasFixture(0, 1, true)
   c.step(100)
   c.step(140)
   c.step(180)
-  assert.equal(c.rows(), 1)
+  assert.ok(c.rows() > 1)
 })
 
 test("an offscreen stop between painted frames repaints the word flat on return", () => {
