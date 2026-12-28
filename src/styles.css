@@ -5344,6 +5344,20 @@ html.has-mini footer {
   width: min(88vw, 26rem);
   height: 4.5rem;
   flex: none;
+  --wave-reveal: 0;
+  clip-path: inset(calc((1 - var(--wave-reveal)) * 50%) 0);
+  opacity: var(--wave-reveal);
+  pointer-events: none;
+}
+
+.dj-waves.is-open {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dj-waves {
+    transition: none;
+  }
 }
 
 .dj-waves-canvas {
