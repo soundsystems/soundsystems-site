@@ -12,11 +12,11 @@
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
 import { beginWaveformDrag, cancelWaveformRelease, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
-import { currentTrack, isPlaying, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
+import { brakeSeconds, currentTrack, getBrake, isPlaying, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
 import { buildPackedOverview, packBands, type PackedOverview } from "./wave-overview.ts"
-import { nextWavesOpen } from "./wave-reveal.ts"
+import { waveRevealAt, wavesWantOpen } from "./wave-reveal.ts"
 
 type Gains = { m: number; v: number; d: number }
 type Overview = {
@@ -67,6 +67,13 @@ const SCRUB_THRESHOLD = 5
 let generation = 0
 let installed = false
 let wavesOpen = false
+let reveal = 0
+let revealFrom = 0
+let revealTarget = 0
+let revealStart = 0
+let revealStop = 1
+let revealRaf = 0
+let revealDeck: Deck = "a"
 let raf = 0
 let timer = 0
 let onScreen = false
@@ -140,10 +147,63 @@ export const cancelDeckWaveformDrag = (d: Deck) => releaseScrub(d)
 
 const wavesBox = () => document.querySelector<HTMLElement>(".dj-waves")
 
-const syncReveal = () => {
-  wavesOpen = nextWavesOpen(wavesOpen, isPlaying("a"), isPlaying("b"))
+const stopReveal = () => {
+  if (revealRaf) cancelAnimationFrame(revealRaf)
+  revealRaf = 0
+}
+
+const paintReveal = (progress: number) => {
+  reveal = progress
+  wavesOpen = revealTarget === 1
   const el = wavesBox()
-  if (el) el.classList.toggle("is-open", wavesOpen)
+  if (!el) return
+  el.style.setProperty("--wave-reveal", String(progress))
+  el.classList.toggle("is-open", wavesOpen)
+}
+
+const tickReveal = (now: number) => {
+  revealRaf = 0
+  const elapsed = (now - revealStart) / 1000
+  const next = waveRevealAt(revealFrom, revealTarget, elapsed, revealStop)
+  paintReveal(next)
+  if (next !== revealTarget) revealRaf = requestAnimationFrame(tickReveal)
+  else syncControls()
+}
+
+const revealStopSeconds = (playingA: boolean, playingB: boolean) => {
+  if (playingA && playingB) return Math.max(brakeSeconds(getBrake("a")), brakeSeconds(getBrake("b")))
+  if (playingA) {
+    revealDeck = "a"
+    return brakeSeconds(getBrake("a"))
+  }
+  if (playingB) {
+    revealDeck = "b"
+    return brakeSeconds(getBrake("b"))
+  }
+  return brakeSeconds(getBrake(revealDeck))
+}
+
+const syncReveal = () => {
+  const playingA = isPlaying("a")
+  const playingB = isPlaying("b")
+  const want = wavesWantOpen(playingA, playingB) ? 1 : 0
+  const stopSeconds = revealStopSeconds(playingA, playingB)
+  if (want !== revealTarget || stopSeconds !== revealStop) {
+    revealFrom = reveal
+    revealTarget = want
+    revealStop = stopSeconds
+    revealStart = performance.now()
+    stopReveal()
+    if (reduced?.matches || revealStop <= 0 || revealFrom === revealTarget) {
+      paintReveal(revealTarget)
+      syncControls()
+      return
+    }
+    paintReveal(revealFrom)
+    revealRaf = requestAnimationFrame(tickReveal)
+    syncControls()
+    return
+  }
   syncControls()
 }
 

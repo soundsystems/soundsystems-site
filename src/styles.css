@@ -5344,28 +5344,18 @@ html.has-mini footer {
   width: min(88vw, 26rem);
   height: 4.5rem;
   flex: none;
-  clip-path: inset(50% 0);
-  opacity: 0;
+  --wave-reveal: 0;
+  clip-path: inset(calc((1 - var(--wave-reveal)) * 50%) 0);
+  opacity: var(--wave-reveal);
   pointer-events: none;
 }
 
 .dj-waves.is-open {
-  clip-path: inset(0);
-  opacity: 1;
   pointer-events: auto;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .dj-waves {
-    transition:
-      clip-path 0.56s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .dj-waves,
-  .dj-waves.is-open {
+  .dj-waves {
     transition: none;
   }
 }
