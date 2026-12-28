@@ -12,10 +12,11 @@
 // prefers-reduced-motion: the playhead steps twice a second instead of
 // coasting every frame. The loop stops off-screen and while the tab is hidden.
 import { beginWaveformDrag, cancelWaveformRelease, endWaveformDrag, isHeld, moveWaveformDrag, type Deck } from "./cd-drag.ts"
-import { currentTrack, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
+import { currentTrack, isPlaying, onPlayerChange, seekPlayhead, setActive, settleWaveformDrag, trackReady } from "./player.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { getEngine } from "./sound.ts"
 import { buildPackedOverview, packBands, type PackedOverview } from "./wave-overview.ts"
+import { nextWavesOpen } from "./wave-reveal.ts"
 
 type Gains = { m: number; v: number; d: number }
 type Overview = {
@@ -65,6 +66,7 @@ const SCRUB_THRESHOLD = 5
 
 let generation = 0
 let installed = false
+let wavesOpen = false
 let raf = 0
 let timer = 0
 let onScreen = false
@@ -87,13 +89,14 @@ const syncControl = (d: Deck, target = controlOf(d)) => {
   const eng = getEngine()
   const duration = eng && waves[d] && trackReady(d) ? eng.trackDuration(d) : 0
   const enabled = duration > 0
+  const live = enabled && wavesOpen
   const time = enabled && eng ? clampTime(scrubs[d]?.preview ?? eng.trackTime(d), duration) : 0
   const attrs = {
-    "aria-disabled": String(!enabled),
+    "aria-disabled": String(!live),
     "aria-valuemax": duration.toFixed(2),
     "aria-valuenow": Math.min(duration, Math.round(time * 10) / 10).toFixed(2),
     "aria-valuetext": enabled ? `${timeLabel(time)} of ${timeLabel(duration)}` : "Track not loaded",
-    tabindex: enabled ? "0" : "-1"
+    tabindex: live ? "0" : "-1"
   }
   for (const [name, value] of Object.entries(attrs)) {
     if (target.getAttribute(name) !== value) target.setAttribute(name, value)
@@ -135,7 +138,17 @@ const releaseScrub = (d: Deck, commit = false) => {
 
 export const cancelDeckWaveformDrag = (d: Deck) => releaseScrub(d)
 
+const wavesBox = () => document.querySelector<HTMLElement>(".dj-waves")
+
+const syncReveal = () => {
+  wavesOpen = nextWavesOpen(wavesOpen, isPlaying("a"), isPlaying("b"))
+  const el = wavesBox()
+  if (el) el.classList.toggle("is-open", wavesOpen)
+  syncControls()
+}
+
 const scrubTarget = (e: Event) => {
+  if (!wavesOpen) return null
   if (e.target instanceof Element) {
     const hit = e.target.closest<HTMLElement>(".dj-wave-scrub")
     if (hit) return hit
@@ -256,7 +269,7 @@ const installScrubbing = () => {
     syncControl(d, target)
     kick()
   })
-  onPlayerChange(syncControls)
+  onPlayerChange(syncReveal)
 }
 
 const MEASURE_YIELD = 1 << 16
@@ -702,7 +715,7 @@ const watchSize = () => {
 export const refreshWave = () => {
   if (!installed) return
   for (const d of DECKS) releaseScrub(d)
-  syncControls()
+  syncReveal()
   cssW = 0
   cssH = 0
   stamp = ""
@@ -717,7 +730,7 @@ export const installWaveform = () => {
   if (installed) return
   installed = true
   installScrubbing()
-  syncControls()
+  syncReveal()
   watch()
   watchSize()
   document.addEventListener("visibilitychange", () => {
