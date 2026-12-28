@@ -381,9 +381,6 @@ const DiscControls = AppDef.fragment((h, withPlayer: boolean) =>
           // until the mixer sheet opens and dj.ts parks it in .dj-waves-slot.
           h.div.attrs({ class: "dj-waves", role: "group", "aria-label": "Deck waveforms" }).children(
             h.canvas.attrs({ class: "dj-waves-canvas", width: "416", height: "72", "aria-hidden": "true" }),
-            // Desktop parks the phase meter in the seam between the two lanes.
-            // Phones keep the tempo-grid canvas; this one stays hidden there.
-            h.canvas.attrs({ class: "dj-phase", width: "48", height: "14", "aria-hidden": "true" }),
             h.div.class("dj-wave-controls").children(
               ...(["a", "b"] as const).map((deck) =>
                 h.div.attrs({
