@@ -42,27 +42,38 @@ test("docked sheet keeps the phase meter under the two tempo lines", () => {
   assert.match(dockPhase, /justify-self:\s*center/)
 })
 
-test("phones hide the waveform phase canvas so the sheet never doubles the meter", () => {
-  const wavesPhase = block(css, "\n.dj-waves .dj-phase {")
-  assert.match(wavesPhase, /display:\s*none/)
+test("the stacked waveforms keep a single canvas and a clean seam", () => {
   const wavesMarkup = app.slice(app.indexOf('class: "dj-waves"'), app.indexOf('class: "dj-tempo'))
-  assert.match(wavesMarkup, /class: "dj-phase"/)
+  assert.doesNotMatch(wavesMarkup, /class: "dj-phase"/)
   assert.match(app, /class: "dj-tempo[\s\S]*class: "dj-phase"/)
+  assert.doesNotMatch(css, /\.dj-waves \.dj-phase/)
+  assert.match(css, /\.dj-waves \{[\s\S]*?--wave-gap:\s*2px/)
 })
 
-test("desktop parks the phase meter in the seam between the stacked waveforms", () => {
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-tempo \.dj-phase \{\s*display:\s*none;/)
-  assert.match(
-    css,
-    /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-waves \.dj-phase \{\s*display:\s*block;\s*position:\s*absolute;\s*left:\s*50%;\s*top:\s*50%;/
-  )
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-waves \.dj-phase \{[\s\S]*?transform:\s*translate\(-50%,\s*-50%\)/)
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?--wave-gap:\s*16px/)
+test("desktop parks the phase meter beside the A/B BPM and key rows", () => {
+  assert.doesNotMatch(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-tempo \.dj-phase \{\s*display:\s*none;/)
+  const desktopPhase = block(css, "\n  .dj-tempo .dj-phase {")
+  assert.match(desktopPhase, /display:\s*block/)
+  assert.doesNotMatch(desktopPhase, /position:\s*absolute/)
+  assert.doesNotMatch(desktopPhase, /left:\s*50%/)
+  assert.match(desktopPhase, /width:\s*56px/)
+  assert.match(desktopPhase, /height:\s*22px/)
+  const phase = block(css, "\n.dj-phase {")
+  assert.match(phase, /grid-column:\s*3/)
+  assert.match(phase, /grid-row:\s*1\s*\/\s*span\s*2/)
+})
+
+test("phase meter keeps a reserved footprint so lock never shifts layout", () => {
+  const phase = block(css, "\n.dj-phase {")
+  assert.match(phase, /min-width:\s*48px/)
+  assert.match(phase, /min-height:\s*14px/)
+  assert.match(phase, /flex:\s*none/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-tempo \.dj-phase \{[\s\S]*?min-width:\s*56px;[\s\S]*?min-height:\s*22px;/)
 })
 
 test("phase meter grows on desktop and wide screens", () => {
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-waves \.dj-phase \{[\s\S]*?width:\s*88px;\s*height:\s*14px;/)
-  assert.match(css, /@media \(min-width: 96rem\) \{[\s\S]*?\.dj-waves \.dj-phase \{\s*width:\s*110px;\s*height:\s*16px;/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*?\.dj-tempo \.dj-phase \{[\s\S]*?width:\s*56px;[\s\S]*?height:\s*22px;/)
+  assert.match(css, /@media \(min-width: 96rem\) \{\s*\.dj-tempo \.dj-phase \{\s*width:\s*72px;\s*min-width:\s*72px;\s*height:\s*24px;/)
 })
 
 test("phase drawing follows the laid-out canvas size", () => {
@@ -99,7 +110,10 @@ test("opening the mixer sheet rewatches the visible phase canvas", () => {
   assert.match(phosphor, /export const holdPhosphor = \(on: boolean\) => \{\s*held = on\s*[\s\S]*?watch\(\)\s*kick\(\)/)
 })
 
-test("desktop waveform gap follows the phase-meter seam", () => {
+test("desktop waveform gap stays a tight seam without a phase meter", () => {
   assert.match(waveform, /--wave-gap/)
   assert.match(css, /\.dj-wave-controls \{[\s\S]*?gap:\s*var\(--wave-gap\)/)
+  assert.doesNotMatch(css, /--wave-gap:\s*16px/)
+  assert.doesNotMatch(css, /--wave-gap:\s*18px/)
+  assert.match(css, /\.dj-waves \{[\s\S]*?height:\s*4\.5rem/)
 })
