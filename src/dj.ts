@@ -1699,6 +1699,7 @@ export const installDj = () => {
   seenMode300 = getMode300()
   installScope()
   installPhosphor()
+  void import("./visualizer.ts").then((m) => m.installVisualizer()).catch(() => {})
   setXyPadHandler(setXyPad)
   document.addEventListener("selectstart", blockControlSelection)
   document.addEventListener("contextmenu", blockControlSelection)
