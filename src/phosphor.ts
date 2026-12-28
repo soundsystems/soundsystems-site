@@ -1,8 +1,7 @@
 // Channel peak meters sit above each mixer strip. The mixer center holds
-// the XY pad for the selected FX. The visible phase canvas shows deck lock:
-// phones keep it in the tempo grid, desktop parks it between the stacked
-// waveforms. The loop stops once audio is silent, trails have faded, and
-// the pad is idle or a latched glow has settled.
+// the XY pad for the selected FX. The phase canvas in the tempo grid shows
+// deck lock beside the BPM rows. The loop stops once audio is silent, trails
+// have faded, and the pad is idle or a latched glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -543,8 +542,8 @@ export const installPhosphor = () => {
     last = 0
     kick()
   })
-  // Crossing 64rem swaps which phase canvas is laid out. Rewatch and redraw
-  // so the visible meter gets a crisp DPR fit.
+  // Crossing 64rem resizes the tempo-grid phase canvas. Rewatch and redraw
+  // so the meter gets a crisp DPR fit.
   if (typeof matchMedia === "function") {
     matchMedia("(min-width: 64rem)").addEventListener("change", () => {
       watch()

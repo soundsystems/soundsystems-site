@@ -8,6 +8,7 @@ import {
   MINI_SWIPE_SLOP_PX,
   miniSwipeCommitDir,
   miniSwipeDecide,
+  miniSwipeFollowX,
   miniSwipeLockMove,
   miniSwipeSkip,
   miniSwipeStartLock
@@ -17,13 +18,29 @@ import { PREV_DOUBLE_TAP_MS, createPrevTapMemory } from "../src/prev-step.ts"
 const WIDTH = 390
 const MID = 180
 
+test("left swipe skips forward to the next track", () => {
+  const decided = miniSwipeDecide({
+    clientX: MID,
+    innerWidth: WIDTH,
+    dx: -MINI_SWIPE_COMMIT_PX,
+    dy: 2,
+    elapsedMs: 280
+  })
+  assert.equal(decided.lock, "horizontal")
+  assert.equal(decided.skip, 1)
+  assert.equal(decided.suppressClick, true)
+  const memory = createPrevTapMemory()
+  assert.equal(miniSwipeSkip(1, memory, "a", 1000), "next")
+  assert.equal(miniSwipeSkip(1, memory, "b", 1000), "next")
+})
+
 test("right swipe once restarts the track; a second right swipe in the window goes previous", () => {
   const first = miniSwipeDecide({
     clientX: MID,
     innerWidth: WIDTH,
     dx: MINI_SWIPE_COMMIT_PX,
-    dy: 2,
-    elapsedMs: 280
+    dy: 3,
+    elapsedMs: 300
   })
   assert.equal(first.lock, "horizontal")
   assert.equal(first.skip, -1)
@@ -43,19 +60,10 @@ test("right swipe once restarts the track; a second right swipe in the window go
   assert.equal(miniSwipeSkip(-1, memory, "a", 1000 + PREV_DOUBLE_TAP_MS), "previous")
 })
 
-test("left swipe skips forward to the next track", () => {
-  const decided = miniSwipeDecide({
-    clientX: MID,
-    innerWidth: WIDTH,
-    dx: -MINI_SWIPE_COMMIT_PX,
-    dy: 3,
-    elapsedMs: 300
-  })
-  assert.equal(decided.lock, "horizontal")
-  assert.equal(decided.skip, 1)
-  const memory = createPrevTapMemory()
-  assert.equal(miniSwipeSkip(1, memory, "a", 1000), "next")
-  assert.equal(miniSwipeSkip(1, memory, "b", 1000), "next")
+test("rubber-band follow still tracks the finger after the skip mapping is reversed", () => {
+  assert.ok(miniSwipeFollowX(-MINI_SWIPE_COMMIT_PX) < 0)
+  assert.ok(miniSwipeFollowX(MINI_SWIPE_COMMIT_PX) > 0)
+  assert.equal(miniSwipeFollowX(0), 0)
 })
 
 test("touches starting near the left or right viewport edge are ignored", () => {
