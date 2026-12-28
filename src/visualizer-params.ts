@@ -38,6 +38,15 @@ export type VisualizerState = {
   tintB?: Tint
 }
 
+export type DeckView = {
+  /** 0 = Deck A, 1 = Deck B */
+  deck: 0 | 1
+  /** platter spin in turns, follows --cd-spin */
+  spin: number
+  /** label radius as a fraction of the disc radius */
+  label: number
+}
+
 export type VisualizerParams = {
   resolution: [number, number]
   time: number
@@ -49,7 +58,11 @@ export type VisualizerParams = {
   mix: [number, number, number, number]
   tintA: [number, number, number, number]
   tintB: [number, number, number, number]
+  deck: [number, number, number, number]
 }
+
+export const LABEL_A = 0.74
+export const LABEL_B = 0.38
 
 const LEVEL_DIV = 4.2
 const NEUTRAL_TINT: Tint = [1, 1, 1, 0]
@@ -98,8 +111,18 @@ const tintOf = (t: Tint | undefined): [number, number, number, number] => {
   return [src[0], src[1], src[2], src[3]]
 }
 
+const wrapTurn = (spin: number) => {
+  const t = spin % 1
+  return t < 0 ? t + 1 : t
+}
+
 /** Uniform object for vgpu effect.set({ params }). Same layout in browser and Node. */
-export const paramsFor = (s: VisualizerState, width: number, height: number): VisualizerParams => {
+export const paramsFor = (
+  s: VisualizerState,
+  width: number,
+  height: number,
+  view: DeckView = { deck: 0, spin: 0, label: LABEL_A }
+): VisualizerParams => {
   const [deckA, deckA2] = deckPair(s.deckA)
   const [deckB, deckB2] = deckPair(s.deckB)
   return {
@@ -112,7 +135,8 @@ export const paramsFor = (s: VisualizerState, width: number, height: number): Vi
     deckB2,
     mix: [s.crossfader, s.beatPhase, s.bpm, s.dpr],
     tintA: tintOf(s.tintA),
-    tintB: tintOf(s.tintB)
+    tintB: tintOf(s.tintB),
+    deck: [view.deck, wrapTurn(view.spin), view.label, 0]
   }
 }
 

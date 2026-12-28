@@ -43,7 +43,8 @@ test("paramsFor packs deck, mix, and reduced-motion uniforms", () => {
       dpr: 2
     },
     256,
-    256
+    256,
+    { deck: 1, spin: 0.25, label: 0.38 }
   )
   assert.deepEqual(packed.resolution, [256, 256])
   assert.equal(packed.deckA[0], 0.9)
@@ -52,6 +53,8 @@ test("paramsFor packs deck, mix, and reduced-motion uniforms", () => {
   assert.equal(packed.mix[0], 0.25)
   assert.equal(packed.mix[3], 2)
   assert.equal(packed.reduced, 0)
+  assert.equal(packed.deck[0], 1)
+  assert.equal(packed.deck[2], 0.38)
 })
 
 test("reduced motion freezes shader time and sets the reduced flag", () => {
@@ -65,5 +68,6 @@ test("visualizer.wgsl keeps dither locked to dpr and freezes motion", () => {
   assert.match(wgsl, /let dpr = max\(params\.mix\.w, 1\.0\)/)
   assert.match(wgsl, /let dp = floor\(px \/ dpr\)/)
   assert.match(wgsl, /let motion = 1\.0 - step\(0\.5, params\.reduced\)/)
+  assert.match(wgsl, /let inLabel = 1\.0 - smoothstep/)
   assert.match(wgsl, /@fragment fn fs_main/)
 })

@@ -5756,66 +5756,15 @@ html[data-input="pointer"] :focus-visible {
   outline: none;
 }
 
-/* Ambient WebGPU platter. Mounted on the services section so the wide DJ
-   grid (where .dj is display:contents) never gains an extra in-flow item. */
-.cd-section:has(.ss-viz) {
-  position: relative;
-}
-
-.ss-viz {
+/* Per-deck WebGPU sheen. The canvas sits on the existing spin layer and
+   leaves the cover-art label visible through a transparent cutout. */
+.dj-vgpu {
   position: absolute;
-  left: 50%;
-  top: 52%;
-  z-index: 0;
-  width: min(86vw, 40rem);
-  height: min(86vw, 40rem);
-  margin-left: calc(min(86vw, 40rem) / -2);
-  margin-top: calc(min(86vw, 40rem) / -2);
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-}
-
-.ss-viz.is-on {
-  opacity: 1;
-  visibility: visible;
-}
-
-.ss-viz-canvas {
+  inset: 0;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
   display: block;
   background: transparent;
-}
-
-.cd-section:has(.ss-viz) :is(h2, .cd-scene, .cd-hint, .cd-controls, .cd-controls-wrap, .cd-readouts, .cd-track, .dj, .dj-disc, .dj-disc-col, .dj-tools, .dj-xfade-row, .dj-slip-row, .dj-waves, .dj-tempo, .dj-track, .mixer, .mixer-dialog, .mixer-backdrop) {
-  position: relative;
-  z-index: 1;
-}
-
-.ss-viz-toggle {
-  position: absolute;
-  top: 0.35rem;
-  right: 0.15rem;
-  z-index: 2;
-  width: 1.15rem;
-  height: 1.15rem;
-  padding: 0;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  border-radius: 50%;
-  background: transparent;
-  color: #9a9a9a;
-  cursor: pointer;
-}
-
-.ss-viz-toggle[aria-pressed="true"] {
-  border-color: rgb(255 255 255 / 0.55);
-  background: rgb(255 255 255 / 0.08);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ss-viz,
-  .ss-viz-toggle {
-    transition: none;
-  }
 }

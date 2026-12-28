@@ -35,7 +35,8 @@ fx.set({
       dpr: 1
     },
     64,
-    64
+    64,
+    { deck: 0, spin: 0, label: 0.74 }
   )
 })
 fx.draw(out)

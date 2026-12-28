@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { prepareShader } from "@vgpu/wgsl/prepare"
 import { effect, frame, init, target } from "vgpu/node"
-import { paramsFor, type DeckBands, type VisualizerState } from "../src/visualizer-params.ts"
+import { LABEL_A, LABEL_B, paramsFor, type DeckBands, type DeckView, type VisualizerState } from "../src/visualizer-params.ts"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = process.env.SHADER_OUT ?? "/tmp/sndsys-visualizer"
@@ -99,8 +99,11 @@ export const renderScenes = async (width = W, height = H) => {
   const fx = effect(gpu, shader)
   const out = target(gpu, { size: [width, height], format: "rgba8unorm" })
 
-  const render = async (s: VisualizerState) => {
-    fx.set({ params: paramsFor(s, width, height) })
+  const viewA: DeckView = { deck: 0, spin: 0.08, label: LABEL_A }
+  const viewB: DeckView = { deck: 1, spin: 0.21, label: LABEL_B }
+
+  const render = async (s: VisualizerState, view: DeckView) => {
+    fx.set({ params: paramsFor(s, width, height, view) })
     frame(gpu, (f) => {
       f.pass(out, fx)
     })
@@ -109,11 +112,15 @@ export const renderScenes = async (width = W, height = H) => {
     return px instanceof Uint8Array ? px : new Uint8Array(px)
   }
 
-  await render(SCENES[0]!.state)
+  await render(SCENES[0]!.state, viewA)
   const frames: Record<string, Uint8Array> = {}
-  for (const sc of SCENES) frames[sc.id] = await render(sc.state)
-  frames["reduced-motion"] = await render(reducedMotionState())
-  frames["reduced-motion-later"] = await render({ ...reducedMotionState(), time: 9.4 })
+  for (const sc of SCENES) {
+    frames[`${sc.id}-a`] = await render(sc.state, viewA)
+    frames[`${sc.id}-b`] = await render(sc.state, viewB)
+  }
+  frames["deck-a-cut"] = await render({ ...SCENES[1]!.state, crossfader: 0.94 }, viewA)
+  frames["reduced-motion"] = await render(reducedMotionState(), viewB)
+  frames["reduced-motion-later"] = await render({ ...reducedMotionState(), time: 9.4 }, viewB)
   gpu.dispose()
   return { frames, errors, width, height }
 }

@@ -1,25 +1,32 @@
-// Toggleable ambient platter for the DJ. Feature-detects WebGPU, never throws
-// or logs when it is missing, and lazy-loads the vgpu chunk on first use.
+// Per-deck WebGPU sheen on the existing platters. Feature-detects WebGPU,
+// stays silent when it is missing, and leaves the CSS records untouched
+// under prefers-reduced-motion.
 import { beatPhase } from "./phosphor-levels.ts"
 import { currentBpm, gridOffset } from "./player.ts"
 import { getEngine, isSoundOn } from "./sound.ts"
-import { bandsFromFft, silentDeck, type DeckBands, type Tint, type VisualizerState } from "./visualizer-params.ts"
+import {
+  bandsFromFft,
+  LABEL_A,
+  LABEL_B,
+  silentDeck,
+  type DeckBands,
+  type DeckView,
+  type Tint,
+  type VisualizerState
+} from "./visualizer-params.ts"
 
 type Deck = "a" | "b"
 
-const ROOT = "ss-viz"
-const TOGGLE = "ss-viz-toggle"
-const KEY = "ss-viz"
+const CANVAS = "dj-vgpu"
 
 let installed = false
 let failed = false
-let open = true
-let handle: { stop: () => void } | null = null
+let handle: { stop: () => void; setActive: (on: boolean) => void } | null = null
 let starting = false
 const freq: Record<Deck, Uint8Array<ArrayBuffer> | null> = { a: null, b: null }
+const motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
 
-const reducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+const reducedMotion = () => !!motionQuery?.matches
 
 const hasWebGpu = () => {
   try {
@@ -36,20 +43,6 @@ const probeAdapter = async () => {
   } catch {
     return false
   }
-}
-
-const readPref = () => {
-  try {
-    return localStorage.getItem(KEY) !== "0"
-  } catch {
-    return true
-  }
-}
-
-const writePref = (on: boolean) => {
-  try {
-    localStorage.setItem(KEY, on ? "1" : "0")
-  } catch {}
 }
 
 const parseTint = (raw: string): Tint | undefined => {
@@ -89,11 +82,32 @@ const readCrossfader = () => {
   return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5
 }
 
-const masterDeck = (xf: number): Deck => (xf > 0.5 ? "b" : "a")
+const platterOf = (d: Deck) =>
+  document.querySelector<HTMLElement>(d === "a" ? ".cd-scene" : ".dj-disc")
+
+const spinOf = (d: Deck) => {
+  const el = platterOf(d)
+  const raw = el ? getComputedStyle(el).getPropertyValue("--cd-spin") : "0"
+  const deg = Number.parseFloat(raw)
+  return Number.isFinite(deg) ? deg / 360 : 0
+}
+
+const labelOf = (d: Deck) => {
+  const host = platterOf(d)
+  const label = host?.querySelector<HTMLElement>(d === "a" ? ".cd-label" : ".dj-label")
+  if (!host || !label || !(host.clientWidth > 0)) return d === "a" ? LABEL_A : LABEL_B
+  return Math.max(0.18, Math.min(0.86, label.clientWidth / host.clientWidth))
+}
+
+const viewOf = (d: Deck): DeckView => ({
+  deck: d === "b" ? 1 : 0,
+  spin: spinOf(d),
+  label: labelOf(d)
+})
 
 const readState = (dpr: number, time: number): VisualizerState => {
   const xf = readCrossfader()
-  const deck = masterDeck(xf)
+  const deck: Deck = xf > 0.5 ? "b" : "a"
   const bpm = currentBpm(deck) ?? 0
   const engine = getEngine()
   const t = engine ? engine.timelineTime(deck) : 0
@@ -114,59 +128,32 @@ const readState = (dpr: number, time: number): VisualizerState => {
   return state
 }
 
-const djHost = () => document.querySelector<HTMLElement>(".dj")
-const vizHost = () => document.querySelector<HTMLElement>(".cd-section:has(.dj)") ?? djHost()
+const spinHost = (d: Deck) =>
+  document.querySelector<HTMLElement>(d === "a" ? ".cd-scene .cd-spin" : ".dj-disc .dj-spin")
+
+const ensureCanvas = (d: Deck) => {
+  const host = spinHost(d)
+  if (!host) return null
+  let canvas = host.querySelector<HTMLCanvasElement>(`canvas.${CANVAS}[data-deck="${d}"]`)
+  if (!canvas) {
+    canvas = document.createElement("canvas")
+    canvas.className = CANVAS
+    canvas.dataset.deck = d
+    canvas.setAttribute("aria-hidden", "true")
+    host.append(canvas)
+  }
+  return canvas
+}
+
+const removeCanvases = () => {
+  document.querySelectorAll(`canvas.${CANVAS}`).forEach((el) => el.remove())
+}
 
 const tearDown = () => {
   failed = true
-  stopGpu()
-  document.querySelector(`.${ROOT}`)?.remove()
-  document.querySelector(`.${TOGGLE}`)?.remove()
-}
-
-const ensureDom = () => {
-  if (failed) return null
-  const host = vizHost()
-  let root = document.querySelector<HTMLElement>(`.${ROOT}`)
-  if (!root) {
-    root = document.createElement("div")
-    root.className = ROOT
-    root.setAttribute("aria-hidden", "true")
-    const canvas = document.createElement("canvas")
-    canvas.className = `${ROOT}-canvas`
-    root.append(canvas)
-  }
-  if (host && root.parentElement !== host) {
-    stopGpu()
-    host.prepend(root)
-  }
-  if (host && !host.querySelector(`.${TOGGLE}`)) {
-    const btn = document.createElement("button")
-    btn.type = "button"
-    btn.className = TOGGLE
-    btn.setAttribute("aria-pressed", open ? "true" : "false")
-    btn.setAttribute("aria-label", "Visualizer")
-    btn.title = "visualizer"
-    btn.addEventListener("click", () => {
-      open = !open
-      writePref(open)
-      syncOpen()
-    })
-    host.append(btn)
-  }
-  return root
-}
-
-const syncOpen = () => {
-  if (failed) return
-  const root = document.querySelector<HTMLElement>(`.${ROOT}`)
-  const btn = document.querySelector<HTMLButtonElement>(`.${TOGGLE}`)
-  const dj = djHost()
-  const show = open && !!dj && !dj.hidden
-  root?.classList.toggle("is-on", show)
-  if (btn) btn.setAttribute("aria-pressed", open ? "true" : "false")
-  if (show) void startGpu()
-  else stopGpu()
+  handle?.stop()
+  handle = null
+  removeCanvases()
 }
 
 const stopGpu = () => {
@@ -175,14 +162,21 @@ const stopGpu = () => {
 }
 
 const startGpu = async () => {
-  if (failed || handle || starting || !open) return
-  const canvas = document.querySelector<HTMLCanvasElement>(`.${ROOT}-canvas`)
-  if (!canvas) return
+  if (failed || handle || starting || reducedMotion()) return
+  const canvasA = ensureCanvas("a")
+  const canvasB = ensureCanvas("b")
+  if (!canvasA || !canvasB) return
   starting = true
   try {
     const gpu = await import("./visualizer-gpu.ts")
-    if (failed || !open || handle) return
-    handle = await gpu.startVisualizerGpu(canvas, readState)
+    if (failed || handle || reducedMotion()) return
+    handle = await gpu.startVisualizerGpu(
+      [
+        { canvas: canvasA, view: () => viewOf("a") },
+        { canvas: canvasB, view: () => viewOf("b") }
+      ],
+      readState
+    )
   } catch {
     tearDown()
   } finally {
@@ -190,11 +184,20 @@ const startGpu = async () => {
   }
 }
 
+const syncMotion = () => {
+  if (failed) return
+  if (reducedMotion()) {
+    stopGpu()
+    removeCanvases()
+    return
+  }
+  void startGpu()
+}
+
 export const installVisualizer = () => {
   if (installed || failed) return
   if (!hasWebGpu()) return
   installed = true
-  open = readPref()
   void (async () => {
     try {
       if (!(await probeAdapter())) {
@@ -202,12 +205,18 @@ export const installVisualizer = () => {
         installed = false
         return
       }
-      ensureDom()
-      syncOpen()
+      if (reducedMotion()) {
+        motionQuery?.addEventListener("change", syncMotion)
+        return
+      }
+      await startGpu()
+      motionQuery?.addEventListener("change", syncMotion)
       window.addEventListener("pageshow", () => {
-        if (failed) return
-        ensureDom()
-        syncOpen()
+        if (failed || reducedMotion()) return
+        if (!handle) void startGpu()
+      })
+      document.addEventListener("visibilitychange", () => {
+        handle?.setActive(!document.hidden && !reducedMotion())
       })
     } catch {
       tearDown()
