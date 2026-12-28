@@ -17,11 +17,11 @@ import { PREV_DOUBLE_TAP_MS, createPrevTapMemory } from "../src/prev-step.ts"
 const WIDTH = 390
 const MID = 180
 
-test("left swipe once restarts the track; a second left swipe in the window goes previous", () => {
+test("right swipe once restarts the track; a second right swipe in the window goes previous", () => {
   const first = miniSwipeDecide({
     clientX: MID,
     innerWidth: WIDTH,
-    dx: -MINI_SWIPE_COMMIT_PX,
+    dx: MINI_SWIPE_COMMIT_PX,
     dy: 2,
     elapsedMs: 280
   })
@@ -35,7 +35,7 @@ test("left swipe once restarts the track; a second left swipe in the window goes
   const second = miniSwipeDecide({
     clientX: MID,
     innerWidth: WIDTH,
-    dx: -(MINI_SWIPE_COMMIT_PX + 6),
+    dx: MINI_SWIPE_COMMIT_PX + 6,
     dy: 1,
     elapsedMs: 260
   })
@@ -43,11 +43,11 @@ test("left swipe once restarts the track; a second left swipe in the window goes
   assert.equal(miniSwipeSkip(-1, memory, "a", 1000 + PREV_DOUBLE_TAP_MS), "previous")
 })
 
-test("right swipe skips forward to the next track", () => {
+test("left swipe skips forward to the next track", () => {
   const decided = miniSwipeDecide({
     clientX: MID,
     innerWidth: WIDTH,
-    dx: MINI_SWIPE_COMMIT_PX,
+    dx: -MINI_SWIPE_COMMIT_PX,
     dy: 3,
     elapsedMs: 300
   })
@@ -139,8 +139,8 @@ test("small taps below threshold do not trigger a skip or suppress normal clicks
 })
 
 test("a fast horizontal flick past the flick travel commits a skip", () => {
-  assert.equal(miniSwipeCommitDir("horizontal", MINI_SWIPE_FLICK_PX, MINI_SWIPE_FLICK_MS), 1)
-  assert.equal(miniSwipeCommitDir("horizontal", -MINI_SWIPE_FLICK_PX, MINI_SWIPE_FLICK_MS), -1)
+  assert.equal(miniSwipeCommitDir("horizontal", MINI_SWIPE_FLICK_PX, MINI_SWIPE_FLICK_MS), -1)
+  assert.equal(miniSwipeCommitDir("horizontal", -MINI_SWIPE_FLICK_PX, MINI_SWIPE_FLICK_MS), 1)
   assert.equal(miniSwipeCommitDir("horizontal", MINI_SWIPE_FLICK_PX, MINI_SWIPE_FLICK_MS + 1), 0)
 })
 

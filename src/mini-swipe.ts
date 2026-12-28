@@ -45,12 +45,12 @@ export const miniSwipeLockMove = (lock: MiniSwipeLock, dx: number, dy: number): 
 export const miniSwipeFlick = (dx: number, elapsedMs: number): boolean =>
   elapsedMs > 0 && elapsedMs <= MINI_SWIPE_FLICK_MS && Math.abs(dx) >= MINI_SWIPE_FLICK_PX
 
-/** -1 left (prev / restart), 1 right (next), 0 no skip. */
+/** -1 right (prev / restart), 1 left (next), 0 no skip. */
 export const miniSwipeCommitDir = (lock: MiniSwipeLock, dx: number, elapsedMs: number): -1 | 0 | 1 => {
   if (lock !== "horizontal") return 0
   if (Math.abs(dx) < MINI_SWIPE_COMMIT_PX && !miniSwipeFlick(dx, elapsedMs)) return 0
-  if (dx < 0) return -1
-  if (dx > 0) return 1
+  if (dx > 0) return -1
+  if (dx < 0) return 1
   return 0
 }
 
@@ -114,6 +114,9 @@ let session: Session | null = null
 let suppressClick = false
 let installed = false
 let settleTimer = 0
+
+/** True after a horizontal swipe so the trailing play click does not fire. */
+export const miniSwipeBlocksClick = () => suppressClick
 
 const setFollow = (mini: HTMLElement, x: number) => {
   if (reducedMotion()) {

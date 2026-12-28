@@ -18,7 +18,7 @@ import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
-import { installMiniSwipe } from "./mini-swipe.ts"
+import { installMiniSwipe, miniSwipeBlocksClick } from "./mini-swipe.ts"
 import { miniPlayerMode } from "./mini-state.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
@@ -729,6 +729,9 @@ export const trackReady = (d: Deck = active) =>
   !!getEngine()?.hasTrack(d) && decks[d].loadedId === decks[d].track?.id && !decks[d].loading
 export const currentTrack = (d: Deck = active) => decks[d].track
 export const isPlaying = (d?: Deck) => (d ? decks[d].mode === "playing" : anyPlaying())
+/** Play was pressed and is waiting on decode, so the titlemark can start now. */
+export const isPlayPending = (d?: Deck) =>
+  d ? playArm[d] && decks[d].mode !== "playing" : (playArm.a && decks.a.mode !== "playing") || (playArm.b && decks.b.mode !== "playing")
 export const isDeckLoading = (d: Deck) => decks[d].loading
 export const getActive = () => active
 export const setActive = (d: Deck) => {
@@ -884,7 +887,19 @@ const decode = (
   return run
 }
 
-const loadDeck = async (d: Deck): Promise<boolean> => {
+const deckLoad: Record<Deck, Promise<boolean>> = {
+  a: Promise.resolve(false),
+  b: Promise.resolve(false)
+}
+
+const loadDeck = (d: Deck): Promise<boolean> => {
+  if (decks[d].loading) return deckLoad[d]
+  const run = loadDeckNow(d)
+  deckLoad[d] = run
+  return run
+}
+
+const loadDeckNow = async (d: Deck): Promise<boolean> => {
   const st = decks[d]
   const t = st.track
   if (!t) return false
@@ -975,7 +990,19 @@ const loadDeck = async (d: Deck): Promise<boolean> => {
 
 /** Decode whatever deck is missing its track (the requested one first). */
 const ensureLoaded = async (d: Deck): Promise<boolean> => {
-  const ok = decks[d].loadedId === decks[d].track?.id && !!getEngine()?.hasTrack(d) ? true : await loadDeck(d)
+  if (trackReady(d)) {
+    backgroundLoadOther(d)
+    return true
+  }
+  if (decks[d].loading) {
+    const waited = await deckLoad[d]
+    if (trackReady(d)) {
+      backgroundLoadOther(d)
+      return true
+    }
+    if (!waited && decks[d].failed) return false
+  }
+  const ok = trackReady(d) ? true : await loadDeck(d)
   if (ok) backgroundLoadOther(d)
   return ok
 }
@@ -1455,9 +1482,11 @@ const typingTarget = (t: EventTarget | null) => {
 // Generation token so a pause during decode cannot be overwritten when the
 // in-flight play later finishes loading.
 const playWanted: Record<Deck, number> = { a: 0, b: 0 }
+const playArm: Record<Deck, boolean> = { a: false, b: false }
 
 const pauseDeckNow = (d: Deck) => {
   playWanted[d]++
+  playArm[d] = false
   const st = decks[d]
   if (st.mode !== "playing") return
   if (d === "a") endDeckACensor(false)
@@ -1481,32 +1510,35 @@ export const playDeck = (d: Deck) => {
   const st = decks[d]
   if (!st.track) return
   active = d
-  if (st.mode === "playing") {
+  if (st.mode === "playing" || playArm[d]) {
     pauseDeckNow(d)
     syncUi()
     return
   }
-  if (st.loading) return
   gesture()
   const gen = ++playWanted[d]
   const go = async () => {
     const ok = await ensureLoaded(d)
     if (gen !== playWanted[d]) {
+      playArm[d] = false
       syncUi()
       return
     }
     if (!ok) {
+      playArm[d] = false
       syncUi()
       return
     }
+    playArm[d] = false
     st.mode = "playing"
     applyTransport()
     syncUi()
     prefetchNext()
     if (d === "a") finishMode300Pending()
   }
-  if (getEngine()?.hasTrack(d) && st.loadedId === st.track.id) {
+  if (getEngine()?.hasTrack(d) && st.loadedId === st.track.id && !st.loading) {
     playWanted[d]++
+    playArm[d] = false
     st.mode = "playing"
     applyTransport()
     syncUi()
@@ -1514,6 +1546,8 @@ export const playDeck = (d: Deck) => {
     backgroundLoadOther(d)
     return
   }
+  playArm[d] = true
+  syncUi()
   void go()
 }
 
@@ -2340,22 +2374,23 @@ const syncMini = () => {
   } else miniRowOut = false
   const has = !!(decks.a.track || decks.b.track)
   const playing = anyPlaying()
+  const pending = isPlayPending()
   const d = miniPick()
   miniDeck = d
-  if (playing || !decks[d].loading) miniTap = false
-  const loadingTap = miniTap && decks[d].loading
+  if (playing || pending || !decks[d].loading) miniTap = false
+  const loadingTap = (miniTap || pending) && decks[d].loading
   const state = miniPlayerMode({
     hasTrack: has,
     home,
     decksInView: home && !miniRowOut,
-    playing,
+    playing: playing || pending,
     loadingTap
   })
   const wasFull = mini.dataset.mini === "full"
   if (mini.dataset.mini !== state) mini.dataset.mini = state
   if (state !== "full") syncCoverTint(mini, "")
   document.documentElement.classList.toggle("has-mini", state !== "off")
-  const on = playing || (miniTap && decks[d].loading)
+  const on = playing || pending || (miniTap && decks[d].loading)
   const btn = mini.querySelector<HTMLButtonElement>(".mini-sound")
   if (btn) {
     btn.classList.toggle("is-on", on)
@@ -2399,7 +2434,7 @@ const resumeMiniPlayback = () => {
 }
 
 const miniToggle = () => {
-  if (anyPlaying() || miniTap || miniColdPending()) {
+  if (anyPlaying() || isPlayPending() || miniTap || miniColdPending()) {
     pauseMiniPlayback()
     return
   }
@@ -2495,6 +2530,13 @@ export const installPlayer = () => {
     if (!btn) return
     playDeck(btn.dataset.deck === "b" ? "b" : "a")
   })
+  document.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return
+    const btn = (e.target as Element | null)?.closest<HTMLElement>(".mini-sound")
+    if (!btn) return
+    if (miniSwipeBlocksClick()) return
+    toggleMiniSound()
+  })
   document.addEventListener("click", (e) => {
     const el = e.target as Element | null
     const btn = el?.closest<HTMLElement>(".cd-play,.deck-play,.cd-next,.deck-next,.cd-prev,.cd-track-btn,.dj-track-btn,.cd-mixer,.cd-cue,.mini-sound")
@@ -2512,7 +2554,9 @@ export const installPlayer = () => {
       return
     }
     if (btn.matches(".mini-sound")) {
-      toggleMiniSound()
+      // Pointer presses already toggled on pointerup. Keyboard activation
+      // arrives as a click with detail 0.
+      if (e.detail === 0) toggleMiniSound()
       return
     }
     if (btn.matches(".cd-mixer")) {

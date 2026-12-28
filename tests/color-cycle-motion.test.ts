@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
 import { newAudibleHold, stepAudibleHold, titleLightColor } from "../src/color-cycle-volume.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
@@ -22,11 +22,20 @@ test("decorative motion on an unloaded idle deck does not light the word", () =>
   assert.deepEqual(deckMotion(false, 200, 0, 1), { speed: 0, color: 0 })
 })
 
-test("brake wind-up colors stay dark until the audible gate opens", () => {
-  const startup = [0, 50, 100, 150, 200].map((omega) => deckMotion(true, omega, 0, 1).color)
-  startup.forEach((motor) => assert.equal(titleLightColor(motor, 0), 0))
-  assert.equal(titleLightColor(startup[2]!, 1), 0.5)
-  assert.equal(titleLightColor(startup[4]!, 0.4), 0.4)
+test("play press starts title lights at cruise before wind-up or audio", () => {
+  assert.equal(titlePlayOmega(false, true, false, false, 0, 200), 200)
+  assert.equal(titlePlayOmega(true, false, true, false, 40, 200), 200)
+  assert.equal(titlePlayOmega(true, false, false, true, 0, 200), 0)
+  assert.equal(titlePlayOmega(true, false, false, false, 200, 200), 200)
+  assert.equal(titlePlayOmega(false, false, false, false, 80, 200), 80)
+  const started = deckMotion(true, titlePlayOmega(true, false, true, false, 0, 200), 0, 1)
+  assert.equal(started.color, 1)
+  let color = 0
+  color = stepTitleColor(color, started.color, 1 / 30)
+  assert.ok(color > 0.3, `play press should start the ease immediately, got ${color}`)
+  color = stepTitleColor(color, 0, 1 / 30)
+  assert.equal(color, 0)
+  assert.equal(stepTitleColor(0, 1, 1 / 30, true), 1)
 })
 
 test("visual mix follows the fader linearly at both stops and between them", () => {
@@ -127,30 +136,30 @@ test("play zoom centers the scaled wordmark in the viewport", () => {
   assert.ok(Math.abs(mid) < Math.abs(full))
 })
 
-test("play zoom opens once through a quiet valley after music starts", () => {
-  let hold = newAudibleHold()
-  const live = { active: true, playing: true, ready: true, trackId: "mini-sound-start" }
+test("play zoom opens on the press and stays open through a quiet valley", () => {
   const dt = 1 / 30
   const max = 2.22
-  const motor = deckMotion(true, 200, 0, 1).color
-  let prev = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+  const motor = deckMotion(true, titlePlayOmega(true, false, true, false, 0, 200), 0, 1).color
+  let color = 0
+  let prev = playScaleWordmark(color, 0, false, max)
   assert.equal(prev, 1)
 
-  hold = stepAudibleHold(hold, 0.08, dt, live)
-  let scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
-  assert.ok(scale > prev, `first peak should open play zoom, got ${scale}`)
+  color = stepTitleColor(color, motor, dt)
+  let scale = playScaleWordmark(color, 0, false, max)
+  assert.ok(scale > prev, `play press should open play zoom, got ${scale}`)
   prev = scale
   for (let i = 0; i < 10; i++) {
-    hold = stepAudibleHold(hold, 0.08, dt, live)
-    scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
+    color = stepTitleColor(color, motor, dt)
+    scale = playScaleWordmark(color, 0, false, max)
     assert.ok(scale + 1e-9 >= prev, `play zoom should rise once, ${prev} -> ${scale}`)
     prev = scale
   }
-  for (let i = 0; i < 16; i++) {
-    hold = stepAudibleHold(hold, 0, dt, live)
-    scale = playScaleWordmark(titleLightColor(motor, hold.gate), 0, false, max)
-    assert.ok(scale + 1e-9 >= prev, `quiet valley must not collapse play zoom, ${prev} -> ${scale}`)
-    prev = scale
-  }
+  assert.ok(scale > 2)
+  let hold = newAudibleHold()
+  const live = { active: true, playing: true, ready: true, trackId: "mini-sound-start" }
+  hold = stepAudibleHold(hold, 0.08, dt, live)
+  for (let i = 0; i < 16; i++) hold = stepAudibleHold(hold, 0, dt, live)
+  assert.ok(hold.gate > 0.95)
+  scale = playScaleWordmark(color, 0, false, max)
   assert.ok(scale > 2)
 })

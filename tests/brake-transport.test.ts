@@ -91,6 +91,15 @@ test("play and pause fire on pointerdown, with keyboard still on click", () => {
   assert.match(dragSrc, /if \(changed\) kickTransport\(deck\)/)
 })
 
+test("miniplayer play fires on pointerup, queues decode, and keyboard stays on click", () => {
+  assert.match(playerSrc, /addEventListener\("pointerup"[\s\S]*\.mini-sound/)
+  assert.match(playerSrc, /if \(miniSwipeBlocksClick\(\)\) return/)
+  assert.match(playerSrc, /if \(e\.detail === 0\) toggleMiniSound\(\)/)
+  assert.match(playerSrc, /playArm\[d\] = true/)
+  assert.match(playerSrc, /export const isPlayPending/)
+  assert.doesNotMatch(playerSrc, /if \(st\.loading\) return\n  gesture\(\)/)
+})
+
 const makeDeck = () => {
   const sr = 44100
   const code = workletSource()

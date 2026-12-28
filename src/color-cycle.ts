@@ -1,12 +1,13 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stretchWordmark, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
-import { dimWordRows, newAudibleHold, newVolumeMeter, rmsLevel, stepAudibleHold, stepVolumeMeter, titleLightColor } from "./color-cycle-volume.ts"
-import { isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
+import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
+import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
+import { isHeld, isSpinningUp, isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
-import { currentBpm, currentTrack, getMode300, getPitch, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
+import { currentBpm, currentTrack, deckCruise, getMode300, getPitch, isPlayPending, isPlaying, onMixChange, onPlayerChange, trackReady } from "./player.ts"
 import { getEngine } from "./sound.ts"
+import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 
 // Drives the color-cycling wordmark on the home page (src/color-cycle-word.ts).
 //
@@ -18,10 +19,9 @@ import { getEngine } from "./sound.ts"
 // Each deck gets a full-wordmark layer; the raw crossfader position blends
 // the two layers. With no music playing, both are plain and nothing moves.
 // Once a deck plays (or its platter is scratched), its layer follows it:
-// - colors: channel gain, platter speed and the deck's real audible level
-//   drive the layer's color before the crossfade, so a muted or stopped deck
-//   contributes plain text, and a playing flag cannot light the word before
-//   the brake has wound the music back up or a new track is actually heard;
+// - colors: a play press lights the layer immediately, then channel gain and
+//   platter speed drive it, so a muted or stopped deck contributes plain text
+//   and pause / brake still close the word with the motor;
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
@@ -43,8 +43,8 @@ import { getEngine } from "./sound.ts"
 // When the music stops, the colors fade back out and the loop stops.
 //
 // Reduced motion: no sweep, hits, effects, flashes, stretch or play zoom. The
-// word still turns colored with the same motor and audible envelope, as a
-// still frame that follows brake wind-up and wind-down.
+// word still turns colored with the same motor envelope, as a still frame
+// that follows brake wind-up and wind-down.
 
 // Visitors can switch palettes with the "colors" button beside the tagline,
 // or by tapping the word itself. The choice is kept in localStorage. "track"
@@ -142,9 +142,6 @@ let playing = false
 let dim = 0 // trans gate, 0 to 1
 let spectrum: Float32Array<ArrayBuffer> | null = null
 let masterTime: Float32Array<ArrayBuffer> | null = null
-const scopeTime: { a: Float32Array<ArrayBuffer> | null; b: Float32Array<ArrayBuffer> | null } = { a: null, b: null }
-const audibleHold = { a: newAudibleHold(), b: newAudibleHold() }
-const audible = { a: 0, b: 0 }
 let volumeMeter = newVolumeMeter()
 let wake = () => {}
 let redraw = () => {}
@@ -233,30 +230,20 @@ const onsetStep = (o: Onset, v: number, dt: number, release: number) => {
   return t - was // how sharply it rose this frame
 }
 
-// RMS of one deck's scope tap. Used only to decide whether the title lights
-// may show; the y-axis meter still reads the master bus.
-const deckRms = (d: (typeof DECKS)[number]) => {
-  const engine = getEngine()
-  if (!engine) return 0
-  const an = engine.scopeAnalyser(d)
-  let buf = scopeTime[d]
-  if (!buf || buf.length !== an.fftSize) {
-    buf = new Float32Array(an.fftSize)
-    scopeTime[d] = buf
-  }
-  an.getFloatTimeDomainData(buf)
-  return rmsLevel(buf)
-}
-
 // What one deck and its channel are doing this frame.
 const listen = (d: (typeof DECKS)[number], levels: { a: number; b: number } | undefined) => {
-  const omega = platterOmega(d)
+  const pending = isPlayPending(d)
+  const playing = isPlaying(d)
+  const held = isHeld(d)
+  const cruiseOmega = DEG_PER_SEC_AT_1X * deckCruise(d)
+  const omega = titlePlayOmega(playing, pending, isSpinningUp(d), held, platterOmega(d), cruiseOmega)
   // A skip keeps the platter at cruise while the next track loads, so
   // trackReady alone would blank the word and then snap it back on. Follow
-  // play / work / motion, and let the audible gate decide the lights.
-  const moving = Math.abs(omega) > 0.5 || isWorked(d)
-  const liveDeck = trackReady(d) || isPlaying(d)
-  const active = liveDeck && (isPlaying(d) || isWorked(d) || moving)
+  // play / pending / work / motion so a press lights the word immediately.
+  const liveDeck = trackReady(d) || playing || pending
+  // Idle platter spin must not light the word. Play, a pending press, a
+  // scratch, or brake wind-down still count.
+  const active = liveDeck && (playing || pending || isWorked(d) || held)
   const motion = deckMotion(active, omega, getPitch(d), levels?.[d] ?? 1)
   return {
     active,
@@ -324,7 +311,7 @@ const maybeActivateMode300Dblcup = () => {
 }
 
 const retarget = () => {
-  playing = isPlaying()
+  playing = isPlaying() || isPlayPending()
   if (playing) askDj()
   maybeActivateMode300Dblcup()
   maybeUnlockDblcup()
@@ -699,7 +686,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   let alive = true
   let active = false
 
-  const settled = () => !active && !playing && audible.a <= 0 && audible.b <= 0 && !DECKS.some((d) => busy(word[d]))
+  const settled = () => !active && !playing && !DECKS.some((d) => busy(word[d]))
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
@@ -722,29 +709,10 @@ const bind = (h1: HTMLElement): (() => void) => {
       const w = word[d]
       const live = listen(d, levels)
       active ||= live.active
-      // Cold start, unpause and track swap stay shut until real audio arrives.
-      // After this playing track has been heard, hold the gate through quiet
-      // valleys. A stopped deck snaps shut; skip-load and a new track id reset
-      // the hold. Brake wind-down stays active (isWorked), so motor * gain
-      // still eases the word closed, and fader / chip mute do the same.
-      audibleHold[d] = stepAudibleHold(
-        audibleHold[d],
-        live.active ? deckRms(d) : 0,
-        dt,
-        {
-          active: live.active,
-          playing: isPlaying(d),
-          ready: trackReady(d),
-          trackId: currentTrack(d)?.id ?? null
-        },
-        !live.active
-      )
-      audible[d] = audibleHold[d].gate
 
-      // The actual platter speed supplies the ramp, including the deck's
-      // brake knob, pitch and instant cut. The audible gate keeps that ramp
-      // from lighting the word before sound is actually back.
-      w.color = titleLightColor(live.color, audible[d])
+      // Play press starts the lights immediately and eases them up. Pause,
+      // brake, mute and a held platter still follow the live target down.
+      w.color = stepTitleColor(w.color, live.color, dt, reduceMotion())
       // A new track's colors blend in.
       for (let i = 0; i < w.ramp.length; i++) w.ramp[i]! += (w.target[i]! - w.ramp[i]!) * bl
 
@@ -803,8 +771,8 @@ const bind = (h1: HTMLElement): (() => void) => {
       if (fx?.type === "filter") f += Math.sin(phase * 2 * Math.PI) * 0.6 * wet
       w.filter += (Math.max(-1, Math.min(1, f)) - w.filter) * s
 
-      // Hits. Reverb lengthens their fall. Stay dark until this deck is heard.
-      const heard = live.active && audible[d] > 0.01 && !reduceMotion() ? bands(d) : null
+      // Hits. Reverb lengthens their fall. Stay dark until this deck is moving.
+      const heard = live.active && w.color > 0.01 && !reduceMotion() ? bands(d) : null
       const tail = fx?.type === "reverb" ? 0.9 * wet : 0
       for (const b of BAND_NAMES) {
         const rise = onsetStep(w.hits[b], heard ? heard[b] : 0, dt, RELEASES[b] + tail)
@@ -847,7 +815,7 @@ const bind = (h1: HTMLElement): (() => void) => {
       }
       dim = 0
     }
-    if (!playing && !DECKS.some(isWorked) && audible.a <= 0 && audible.b <= 0 && !DECKS.some((d) => busy(word[d]))) {
+    if (!playing && !DECKS.some(isWorked) && !DECKS.some((d) => busy(word[d]))) {
       // The last moving frame may still be visible if a stop fell between
       // draws just as the browser hid the wordmark. Repaint once on return.
       draw()
