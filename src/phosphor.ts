@@ -129,8 +129,8 @@ type VuGl = {
   uGlow: WebGLUniformLocation | null
 }
 
-let vuGl: VuGl | null = null
-let vuGlFailed = false
+const vuGlByCanvas = new WeakMap<HTMLCanvasElement, VuGl>()
+const vuGlFailed = new WeakSet<HTMLCanvasElement>()
 
 const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
 const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
@@ -161,21 +161,30 @@ const compileShader = (gl: WebGLRenderingContext, type: number, src: string) => 
   return sh
 }
 
-const ensureVuGl = () => {
-  if (vuGlFailed) return null
-  if (vuGl) return vuGl
-  const canvas = document.createElement("canvas")
+const bindVuGl = (gpu: VuGl) => {
+  const { gl, prog, buf } = gpu
+  gl.useProgram(prog)
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  const loc = gl.getAttribLocation(prog, "aPos")
+  gl.enableVertexAttribArray(loc)
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+}
+
+const ensureVuGl = (canvas: HTMLCanvasElement) => {
+  if (vuGlFailed.has(canvas)) return null
+  const cached = vuGlByCanvas.get(canvas)
+  if (cached) return cached
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
     depth: false,
     stencil: false,
     premultipliedAlpha: false,
-    preserveDrawingBuffer: true,
+    preserveDrawingBuffer: false,
     powerPreference: "low-power"
   })
   if (!gl) {
-    vuGlFailed = true
+    vuGlFailed.add(canvas)
     return null
   }
   const vs = compileShader(gl, gl.VERTEX_SHADER, VU_VERT)
@@ -183,23 +192,19 @@ const ensureVuGl = () => {
   const prog = gl.createProgram()
   const buf = gl.createBuffer()
   if (!vs || !fs || !prog || !buf) {
-    vuGlFailed = true
+    vuGlFailed.add(canvas)
     return null
   }
   gl.attachShader(prog, vs)
   gl.attachShader(prog, fs)
   gl.linkProgram(prog)
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    vuGlFailed = true
+    vuGlFailed.add(canvas)
     return null
   }
-  gl.useProgram(prog)
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, "aPos")
-  gl.enableVertexAttribArray(loc)
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-  vuGl = {
+  const gpu: VuGl = {
     canvas,
     gl,
     prog,
@@ -212,7 +217,9 @@ const ensureVuGl = () => {
     uSegs: gl.getUniformLocation(prog, "uSegs"),
     uGlow: gl.getUniformLocation(prog, "uGlow")
   }
-  return vuGl
+  bindVuGl(gpu)
+  vuGlByCanvas.set(canvas, gpu)
+  return gpu
 }
 
 const drawXy = () => {
@@ -338,16 +345,12 @@ const drawVu2d = (
   }
 }
 
-const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
-  const gpu = ensureVuGl()
+const drawVuGl = (c: HTMLCanvasElement, meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
+  const gpu = ensureVuGl(c)
   if (!gpu) return false
-  const { canvas, gl } = gpu
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w
-    canvas.height = h
-  }
+  const { gl } = gpu
+  bindVuGl(gpu)
   gl.viewport(0, 0, w, h)
-  gl.useProgram(gpu.prog)
   gl.uniform2f(gpu.uRes, w, h)
   gl.uniform1f(gpu.uLevelL, meter.l.persist)
   gl.uniform1f(gpu.uLevelR, meter.r.persist)
@@ -369,17 +372,15 @@ const syncMeterAria = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
 }
 
 const drawMeter = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
-  const ctx = meterContext(c)
-  if (!ctx) return
   const box = fitVu(c)
   if (box.w < 2 || box.h < 2) return
   const still = reduced?.matches ?? false
   const glow = !still
   const meter = vuMeter[deck]
   const segs = box.segs || vuSegmentCount(box.cssH)
-  if (drawVuGl(meter, box.w, box.h, segs, glow) && vuGl) {
-    ctx.drawImage(vuGl.canvas, 0, 0, box.w, box.h)
-  } else {
+  if (!drawVuGl(c, meter, box.w, box.h, segs, glow)) {
+    const ctx = meterContext(c)
+    if (!ctx) return
     drawVu2d(ctx, box.w, box.h, meter, segs, glow)
   }
   syncMeterAria(c, deck, nowMs)
