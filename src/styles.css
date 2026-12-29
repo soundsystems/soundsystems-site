@@ -5149,7 +5149,8 @@ button.dj-track-btn::before {
   user-select: none;
   opacity: 0;
   visibility: hidden;
-  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0);
+  transform: translate3d(0, 0, 0);
+  transform-origin: 50% 50%;
   transition:
     opacity 0.2s ease,
     visibility 0s linear 0.2s;
@@ -5164,25 +5165,20 @@ button.dj-track-btn::before {
 }
 
 .mini[data-mini="full"] .mini-sound {
-  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0);
+  transform: translate3d(0, 0, 0);
+  transform-origin: 50% 50%;
+}
+
+.mini[data-mini="full"] .mini-home,
+.mini[data-mini="full"] .mini-sound {
+  touch-action: pan-y;
 }
 
 .mini.is-swiping .mini-sound,
-.mini.is-swiping .mini-home {
+.mini.is-swiping .mini-home,
+.mini.is-swipe-spring .mini-sound,
+.mini.is-swipe-spring .mini-home {
   transition: none;
-}
-
-.mini.is-swipe-settle[data-mini="full"] .mini-sound {
-  transition:
-    color 0.2s ease,
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mini.is-swipe-settle[data-mini="full"] .mini-home {
-  transition:
-    opacity 0.3s ease 0.15s,
-    visibility 0s,
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mini-disc {
@@ -5293,7 +5289,7 @@ html.has-mini footer {
 
   .mini[data-mini="full"] .mini-sound,
   .mini[data-mini="full"] .mini-home {
-    transform: none;
+    transition: none;
   }
 
   /* The peek just fades, already in place above the pill. */
