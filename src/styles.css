@@ -5745,3 +5745,16 @@ html[data-input="pointer"] :focus,
 html[data-input="pointer"] :focus-visible {
   outline: none;
 }
+
+/* Per-deck WebGPU sheen. The canvas sits on the existing spin layer and
+   leaves the cover-art label visible through a transparent cutout. */
+.dj-vgpu {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+  display: block;
+  background: transparent;
+}

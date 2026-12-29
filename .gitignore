@@ -3,3 +3,5 @@ dist
 .vercel
 .env*
 public/admin-app.js
+.shader-out
+previews

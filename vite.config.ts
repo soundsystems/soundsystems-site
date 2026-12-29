@@ -1,5 +1,6 @@
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite"
 import tailwindcss from "@tailwindcss/vite"
+import { wgslVitePlugin } from "@vgpu/wgsl/loader-vite"
 import { defineConfig } from "vite"
 
 export default defineConfig({
@@ -10,6 +11,7 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
+    wgslVitePlugin(),
     htmlServer({
       entry: "/src/entry.server.ts",
       origin: "https://sndsys.co"
