@@ -129,8 +129,8 @@ type VuGl = {
   uGlow: WebGLUniformLocation | null
 }
 
-const vuGlByCanvas = new WeakMap<HTMLCanvasElement, VuGl>()
-const vuGlFailed = new WeakSet<HTMLCanvasElement>()
+let vuGl: VuGl | null = null
+let vuGlFailed = false
 
 const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
 const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
@@ -170,41 +170,56 @@ const bindVuGl = (gpu: VuGl) => {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 }
 
-const ensureVuGl = (canvas: HTMLCanvasElement) => {
-  if (vuGlFailed.has(canvas)) return null
-  const cached = vuGlByCanvas.get(canvas)
-  if (cached) return cached
+const dropVuGl = () => {
+  vuGl = null
+  vuGlFailed = true
+}
+
+const ensureVuGl = () => {
+  if (vuGlFailed) return null
+  if (vuGl) {
+    if (vuGl.gl.isContextLost()) {
+      dropVuGl()
+      return null
+    }
+    return vuGl
+  }
+  const canvas = document.createElement("canvas")
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
     depth: false,
     stencil: false,
     premultipliedAlpha: false,
-    preserveDrawingBuffer: false,
+    preserveDrawingBuffer: true,
     powerPreference: "low-power"
   })
   if (!gl) {
-    vuGlFailed.add(canvas)
+    vuGlFailed = true
     return null
   }
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault()
+    dropVuGl()
+  })
   const vs = compileShader(gl, gl.VERTEX_SHADER, VU_VERT)
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, VU_FRAG)
   const prog = gl.createProgram()
   const buf = gl.createBuffer()
   if (!vs || !fs || !prog || !buf) {
-    vuGlFailed.add(canvas)
+    vuGlFailed = true
     return null
   }
   gl.attachShader(prog, vs)
   gl.attachShader(prog, fs)
   gl.linkProgram(prog)
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    vuGlFailed.add(canvas)
+    vuGlFailed = true
     return null
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const gpu: VuGl = {
+  vuGl = {
     canvas,
     gl,
     prog,
@@ -217,9 +232,8 @@ const ensureVuGl = (canvas: HTMLCanvasElement) => {
     uSegs: gl.getUniformLocation(prog, "uSegs"),
     uGlow: gl.getUniformLocation(prog, "uGlow")
   }
-  bindVuGl(gpu)
-  vuGlByCanvas.set(canvas, gpu)
-  return gpu
+  bindVuGl(vuGl)
+  return vuGl
 }
 
 const drawXy = () => {
@@ -345,11 +359,17 @@ const drawVu2d = (
   }
 }
 
-const drawVuGl = (c: HTMLCanvasElement, meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
-  const gpu = ensureVuGl(c)
+const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
+  const gpu = ensureVuGl()
   if (!gpu) return false
-  const { gl } = gpu
-  bindVuGl(gpu)
+  const { canvas, gl } = gpu
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+    bindVuGl(gpu)
+  } else {
+    bindVuGl(gpu)
+  }
   gl.viewport(0, 0, w, h)
   gl.uniform2f(gpu.uRes, w, h)
   gl.uniform1f(gpu.uLevelL, meter.l.persist)
@@ -359,7 +379,7 @@ const drawVuGl = (c: HTMLCanvasElement, meter: VuMeterState, w: number, h: numbe
   gl.uniform1f(gpu.uSegs, segs)
   gl.uniform1f(gpu.uGlow, glow ? 1 : 0)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
-  return true
+  return !gl.isContextLost()
 }
 
 const syncMeterAria = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
@@ -372,15 +392,17 @@ const syncMeterAria = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
 }
 
 const drawMeter = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
+  const ctx = meterContext(c)
+  if (!ctx) return
   const box = fitVu(c)
   if (box.w < 2 || box.h < 2) return
   const still = reduced?.matches ?? false
   const glow = !still
   const meter = vuMeter[deck]
   const segs = box.segs || vuSegmentCount(box.cssH)
-  if (!drawVuGl(c, meter, box.w, box.h, segs, glow)) {
-    const ctx = meterContext(c)
-    if (!ctx) return
+  if (drawVuGl(meter, box.w, box.h, segs, glow) && vuGl) {
+    ctx.drawImage(vuGl.canvas, 0, 0, box.w, box.h)
+  } else {
     drawVu2d(ctx, box.w, box.h, meter, segs, glow)
   }
   syncMeterAria(c, deck, nowMs)
