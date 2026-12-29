@@ -3219,11 +3219,24 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-.dj-ch-meter {
+.dj-ch-meter-slot {
   display: block;
   width: 15px;
   height: 36px;
   flex: none;
+}
+
+.dj-ch-meter {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 18px;
+  height: 100%;
+  translate: -50% 0;
+  pointer-events: none;
+  flex: none;
+  z-index: 0;
 }
 
 .mixer-faders {
@@ -3358,6 +3371,8 @@ button:focus:not(:focus-visible),
   appearance: none;
   writing-mode: vertical-lr;
   direction: rtl;
+  position: relative;
+  z-index: 1;
   width: 44px;
   height: 100%;
   margin: 0;
@@ -3371,14 +3386,14 @@ button:focus:not(:focus-visible),
   width: 4px;
   height: 100%;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.16);
+  background: transparent;
 }
 
 .dj-vol::-moz-range-track {
   width: 4px;
   height: 100%;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.16);
+  background: transparent;
 }
 
 .dj-vol::-webkit-slider-thumb {

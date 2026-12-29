@@ -1,7 +1,8 @@
-// Channel peak meters sit above each mixer strip. The mixer center holds
-// the XY pad for the selected FX. The phase canvas in the tempo grid shows
-// deck lock beside the BPM rows. The loop stops once audio is silent, trails
-// have faded, and the pad is idle or a latched glow has settled.
+// Channel phosphor VU columns sit in each volume fader track. The mixer
+// center holds the XY pad for the selected FX. The phase canvas in the
+// tempo grid shows deck lock beside the BPM rows. The loop stops once
+// audio is silent, trails have faded, and the pad is idle or a latched
+// glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
 import {
   currentBpm,
@@ -13,41 +14,35 @@ import {
 import {
   advancePadGlow,
   beatPhase,
-  channelMeterLive,
-  clipHot,
-  dbLevel,
+  clearVuPeaks,
   lightPadGlow,
-  METER_COLS,
-  METER_ROWS,
-  METER_SETTLE,
   meterDelta,
-  meterLedAmount,
-  meterLedFillPx,
-  meterZone,
   N,
-  newChannelMeter,
+  newVuMeter,
   padGlowAbove,
   padTrailAbove,
   peakAbs,
   PHASE_LOCK,
   phaseDelta,
-  stepChannelMeter,
-  type ChannelMeterState
+  restVuMeter,
+  stepVuMeter,
+  vuAfterglow,
+  vuAriaNow,
+  vuBackingSize,
+  vuFallbackSize,
+  vuHotMix,
+  vuMeterLive,
+  vuSegmentCount,
+  vuStereoLevels,
+  VU_ARIA_MS,
+  type VuMeterState
 } from "./phosphor-levels.ts"
 import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
 
-const IDLE = 0.16
-const LIT = 0.95
 const SILENT = 0.008
 const DECAY_EPS = 0.02
 const REDUCED_MS = 480
 const DEAD = 0.08
-const CLIP_HOLD = 0.7
-const ZONE = {
-  g: [62, 196, 92],
-  y: [232, 188, 64],
-  r: [232, 72, 64]
-} as const
 
 type Deck = "a" | "b"
 
@@ -75,12 +70,67 @@ let meterWatched: Element | null = null
 let padWatched: Element | null = null
 let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
-const channelMeter: Record<Deck, ChannelMeterState> = { a: newChannelMeter(), b: newChannelMeter() }
-const clipUntil: Record<Deck, number> = { a: 0, b: 0 }
+const vuMeter: Record<Deck, VuMeterState> = { a: newVuMeter(), b: newVuMeter() }
 const meterCtx = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>()
-const METER_CSS_W = 15
-const METER_CSS_H = 36
+const ariaAt: Record<Deck, number> = { a: 0, b: 0 }
+const ariaNow: Record<Deck, number> = { a: -1, b: -1 }
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+
+const VU_VERT = `
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`
+const VU_FRAG = `
+precision mediump float;
+uniform vec2 uRes;
+uniform float uLevelL;
+uniform float uLevelR;
+uniform float uPeakL;
+uniform float uPeakR;
+uniform float uSegs;
+uniform float uGlow;
+float channelBar(vec2 uv, float xCenter, float halfW, float level, float peak) {
+  float dx = abs(uv.x - xCenter);
+  float insideX = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, dx);
+  if (insideX <= 0.001) return 0.0;
+  float segs = uSegs;
+  float segY = fract(uv.y * segs);
+  float maskSeg = smoothstep(0.16, 0.24, segY) * (1.0 - smoothstep(0.84, 0.92, segY));
+  float lit = step(uv.y, level);
+  float decay = exp(-max(0.0, uv.y - level) * 26.0) * 0.42 * uGlow;
+  float pk = (1.0 - smoothstep(0.003, 0.011, abs(uv.y - peak))) * 0.95;
+  float base = 0.075;
+  return insideX * maskSeg * (base + lit * 0.88 + decay) + insideX * pk;
+}
+void main() {
+  vec2 uv = vec2(gl_FragCoord.x / uRes.x, gl_FragCoord.y / uRes.y);
+  float vL = channelBar(uv, 0.28, 0.19, uLevelL, uPeakL);
+  float vR = channelBar(uv, 0.72, 0.19, uLevelR, uPeakR);
+  float v = max(vL, vR);
+  vec3 tint = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.36, 0.22), smoothstep(0.84, 0.93, uv.y));
+  vec3 col = tint * v + tint * pow(v, 3.0) * 0.22;
+  gl_FragColor = vec4(col, 1.0);
+}
+`
+
+type VuGl = {
+  canvas: HTMLCanvasElement
+  gl: WebGLRenderingContext
+  prog: WebGLProgram
+  buf: WebGLBuffer
+  uRes: WebGLUniformLocation | null
+  uLevelL: WebGLUniformLocation | null
+  uLevelR: WebGLUniformLocation | null
+  uPeakL: WebGLUniformLocation | null
+  uPeakR: WebGLUniformLocation | null
+  uSegs: WebGLUniformLocation | null
+  uGlow: WebGLUniformLocation | null
+}
+
+let vuGl: VuGl | null = null
+let vuGlFailed = false
 
 const meters = () => [...document.querySelectorAll<HTMLCanvasElement>("canvas.dj-ch-meter")]
 const padOf = () => document.querySelector<HTMLCanvasElement>("canvas.dj-xy-pad")
@@ -97,6 +147,93 @@ const fit = (c: HTMLCanvasElement, cssW: number, cssH: number) => {
     c.height = h
   }
   return dpr
+}
+
+const compileShader = (gl: WebGLRenderingContext, type: number, src: string) => {
+  const sh = gl.createShader(type)
+  if (!sh) return null
+  gl.shaderSource(sh, src)
+  gl.compileShader(sh)
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    gl.deleteShader(sh)
+    return null
+  }
+  return sh
+}
+
+const bindVuGl = (gpu: VuGl) => {
+  const { gl, prog, buf } = gpu
+  gl.useProgram(prog)
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  const loc = gl.getAttribLocation(prog, "aPos")
+  gl.enableVertexAttribArray(loc)
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+}
+
+const dropVuGl = () => {
+  vuGl = null
+  vuGlFailed = true
+}
+
+const ensureVuGl = () => {
+  if (vuGlFailed) return null
+  if (vuGl) {
+    if (vuGl.gl.isContextLost()) {
+      dropVuGl()
+      return null
+    }
+    return vuGl
+  }
+  const canvas = document.createElement("canvas")
+  const gl = canvas.getContext("webgl", {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: false,
+    preserveDrawingBuffer: true,
+    powerPreference: "low-power"
+  })
+  if (!gl) {
+    vuGlFailed = true
+    return null
+  }
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault()
+    dropVuGl()
+  })
+  const vs = compileShader(gl, gl.VERTEX_SHADER, VU_VERT)
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, VU_FRAG)
+  const prog = gl.createProgram()
+  const buf = gl.createBuffer()
+  if (!vs || !fs || !prog || !buf) {
+    vuGlFailed = true
+    return null
+  }
+  gl.attachShader(prog, vs)
+  gl.attachShader(prog, fs)
+  gl.linkProgram(prog)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    vuGlFailed = true
+    return null
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  vuGl = {
+    canvas,
+    gl,
+    prog,
+    buf,
+    uRes: gl.getUniformLocation(prog, "uRes"),
+    uLevelL: gl.getUniformLocation(prog, "uLevelL"),
+    uLevelR: gl.getUniformLocation(prog, "uLevelR"),
+    uPeakL: gl.getUniformLocation(prog, "uPeakL"),
+    uPeakR: gl.getUniformLocation(prog, "uPeakR"),
+    uSegs: gl.getUniformLocation(prog, "uSegs"),
+    uGlow: gl.getUniformLocation(prog, "uGlow")
+  }
+  bindVuGl(vuGl)
+  return vuGl
 }
 
 const drawXy = () => {
@@ -150,51 +287,125 @@ const meterContext = (c: HTMLCanvasElement) => {
   return ctx ?? null
 }
 
-const drawMeter = (c: HTMLCanvasElement, deck: Deck, now: number) => {
-  const ctx = meterContext(c)
-  if (!ctx) return
-  const dpr = fit(c, METER_CSS_W, METER_CSS_H)
-  const w = c.width
-  const h = c.height
-  ctx.clearRect(0, 0, w, h)
-  const pitchX = w / METER_COLS
-  const pitchY = h / METER_ROWS
-  const insetX = Math.max(1, Math.round(dpr * 0.45))
-  const insetY = Math.max(1, Math.round(dpr * 0.35))
-  const rw = Math.max(1, Math.round(pitchX - insetX * 2))
-  const rh = Math.max(1, Math.round(pitchY - insetY * 2))
-  const meter = channelMeter[deck]
-  const clipped = now < clipUntil[deck]
-  const feather = Math.max(1, dpr * 0.7)
-  for (let row = 0; row < METER_ROWS; row++) {
-    const fromBottom = METER_ROWS - 1 - row
-    const amt = clipped && fromBottom === METER_ROWS - 1 ? 1 : meterLedAmount(meter.level, fromBottom)
-    const zone = meterZone(fromBottom)
-    const rgb = ZONE[clipped && fromBottom === METER_ROWS - 1 ? "r" : zone]
-    const y = Math.round(row * pitchY + insetY)
-    const fillH = clipped && fromBottom === METER_ROWS - 1 ? rh : meterLedFillPx(meter.level, fromBottom, rh)
-    for (let col = 0; col < METER_COLS; col++) {
-      const x = Math.round(col * pitchX + insetX)
-      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${IDLE})`
-      ctx.fillRect(x, y, rw, rh)
-      if (fillH <= 0) continue
-      ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${LIT})`
-      ctx.fillRect(x, y + rh - fillH, rw, fillH)
-      if (amt > 0 && amt < 1) {
-        const fade = Math.min(feather, Math.max(0, rh - fillH))
-        if (fade > 0) {
-          ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(IDLE + (LIT - IDLE) * 0.38).toFixed(3)})`
-          ctx.fillRect(x, Math.max(y, y + rh - fillH - fade), rw, fade)
-        }
-      }
+const meterBox = (c: HTMLCanvasElement) => {
+  const track = c.parentElement
+  const trackW = track?.clientWidth || 44
+  const trackH = c.clientHeight || track?.clientHeight || 0
+  return vuFallbackSize(trackW, trackH)
+}
+
+const fitVu = (c: HTMLCanvasElement) => {
+  const box = meterBox(c)
+  const back = vuBackingSize(box.cssW, box.cssH, window.devicePixelRatio || 1)
+  if (c.width !== back.w || c.height !== back.h) {
+    c.width = back.w
+    c.height = back.h
+  }
+  return { ...box, ...back }
+}
+
+const tintRgb = (y: number) => {
+  const t = vuHotMix(y)
+  return {
+    r: Math.round((0.92 + (1.0 - 0.92) * t) * 255),
+    g: Math.round((0.96 + (0.36 - 0.96) * t) * 255),
+    b: Math.round((1.0 + (0.22 - 1.0) * t) * 255)
+  }
+}
+
+const drawVu2d = (
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  meter: VuMeterState,
+  segs: number,
+  glow: boolean
+) => {
+  ctx.fillStyle = "#000"
+  ctx.fillRect(0, 0, w, h)
+  const cols = [
+    { x0: 0.09, x1: 0.47, col: meter.l },
+    { x0: 0.53, x1: 0.91, col: meter.r }
+  ] as const
+  const gap = 0.16
+  for (const { x0, x1, col } of cols) {
+    const x = Math.round(x0 * w)
+    const cw = Math.max(1, Math.round((x1 - x0) * w))
+    const level = col.persist
+    const peak = col.peak
+    for (let i = 0; i < segs; i++) {
+      const y0 = i / segs
+      const y1 = (i + 1) / segs
+      const mid = (y0 + y1) / 2
+      const cellTop = Math.round((1 - y1 + (y1 - y0) * gap * 0.5) * h)
+      const cellBot = Math.round((1 - y0 - (y1 - y0) * gap * 0.5) * h)
+      const ch = Math.max(1, cellBot - cellTop)
+      const lit = mid <= level ? 1 : 0
+      const after = glow ? vuAfterglow(mid, level) : 0
+      const v = Math.min(1, 0.075 + lit * 0.88 + after)
+      const bloom = v * v * v * 0.22
+      const rgb = tintRgb(mid)
+      const a = Math.min(1, v + bloom)
+      ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${a.toFixed(3)})`
+      ctx.fillRect(x, cellTop, cw, ch)
+    }
+    if (peak > 0.004) {
+      const thick = Math.max(1, Math.round(h / segs / 5))
+      const y = Math.max(0, Math.min(h - thick, Math.round((1 - peak) * h - thick / 2)))
+      const rgb = tintRgb(peak)
+      ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.95)`
+      ctx.fillRect(x, y, cw, thick)
     }
   }
-  if (meter.peak > METER_SETTLE) {
-    const thick = Math.max(1, Math.round(dpr))
-    const y = Math.max(0, Math.min(h - thick, Math.round((1 - meter.peak) * h - thick / 2)))
-    ctx.fillStyle = "rgba(255,255,255,0.92)"
-    ctx.fillRect(Math.round(pitchX * 0.2), y, Math.max(1, w - Math.round(pitchX * 0.4)), thick)
+}
+
+const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
+  const gpu = ensureVuGl()
+  if (!gpu) return false
+  const { canvas, gl } = gpu
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+    bindVuGl(gpu)
+  } else {
+    bindVuGl(gpu)
   }
+  gl.viewport(0, 0, w, h)
+  gl.uniform2f(gpu.uRes, w, h)
+  gl.uniform1f(gpu.uLevelL, meter.l.persist)
+  gl.uniform1f(gpu.uLevelR, meter.r.persist)
+  gl.uniform1f(gpu.uPeakL, meter.l.peak)
+  gl.uniform1f(gpu.uPeakR, meter.r.peak)
+  gl.uniform1f(gpu.uSegs, segs)
+  gl.uniform1f(gpu.uGlow, glow ? 1 : 0)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  return !gl.isContextLost()
+}
+
+const syncMeterAria = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
+  const next = vuAriaNow(vuMeter[deck])
+  if (next === ariaNow[deck]) return
+  if (nowMs - ariaAt[deck] < VU_ARIA_MS && ariaNow[deck] >= 0) return
+  ariaNow[deck] = next
+  ariaAt[deck] = nowMs
+  c.setAttribute("aria-valuenow", String(next))
+}
+
+const drawMeter = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
+  const ctx = meterContext(c)
+  if (!ctx) return
+  const box = fitVu(c)
+  if (box.w < 2 || box.h < 2) return
+  const still = reduced?.matches ?? false
+  const glow = !still
+  const meter = vuMeter[deck]
+  const segs = box.segs || vuSegmentCount(box.cssH)
+  if (drawVuGl(meter, box.w, box.h, segs, glow) && vuGl) {
+    ctx.drawImage(vuGl.canvas, 0, 0, box.w, box.h)
+  } else {
+    drawVu2d(ctx, box.w, box.h, meter, segs, glow)
+  }
+  syncMeterAria(c, deck, nowMs)
 }
 
 const drawPhase = () => {
@@ -234,16 +445,15 @@ const drawPhase = () => {
 }
 
 const restMeters = () => {
-  channelMeter.a.level = channelMeter.a.peak = channelMeter.a.peakHoldUntil = 0
-  channelMeter.b.level = channelMeter.b.peak = channelMeter.b.peakHoldUntil = 0
-  clipUntil.a = clipUntil.b = 0
+  restVuMeter(vuMeter.a)
+  restVuMeter(vuMeter.b)
 }
 
 const paintIdle = () => {
   restMeters()
   padGlow.fill(0)
-  const now = performance.now() / 1000
-  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
+  const nowMs = performance.now()
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", nowMs)
   drawXy()
   drawPhase()
 }
@@ -278,6 +488,12 @@ const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
   return peakAbs(buf)
 }
 
+/** Existing channel tap is one AnalyserNode. Time-domain reads are mono. */
+const readVuPeaks = (an: AnalyserNode | undefined, slot: Deck) => {
+  const peak = readPeak(an, slot)
+  return { peak, ...vuStereoLevels(peak) }
+}
+
 const padBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
 
 const padSnapping = () => !dragging && !latched && (Math.abs(snapX) > 0.001 || Math.abs(snapY - 0.5) > 0.001)
@@ -308,11 +524,9 @@ const tick = (nowMs: number, snap: boolean) => {
   const muted = !isSoundOn()
   let live = false
   for (const d of ["a", "b"] as const) {
-    const peak = muted ? 0 : readPeak(engine?.channelAnalyser(d), d)
-    const next = dbLevel(peak)
-    channelMeter[d] = stepChannelMeter(channelMeter[d], next, dt, now, snap)
-    if (clipHot(peak) || peak >= 1) clipUntil[d] = now + CLIP_HOLD
-    if (channelMeterLive(channelMeter[d], peak, now, clipUntil[d], SILENT)) live = true
+    const sample = muted ? { peak: 0, l: 0, r: 0 } : readVuPeaks(engine?.channelAnalyser(d), d)
+    stepVuMeter(vuMeter[d], sample.l, sample.r, dt, now, snap)
+    if (vuMeterLive(vuMeter[d], sample.peak, SILENT)) live = true
   }
 
   advancePadGlow(padGlow, dt, {
@@ -324,7 +538,7 @@ const tick = (nowMs: number, snap: boolean) => {
     clearIdle: !padBusy()
   })
 
-  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
+  for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", nowMs)
   drawXy()
   drawPhase()
   const both = isPlaying("a") && isPlaying("b")
@@ -352,8 +566,7 @@ const loop = (now: number) => {
   const keep = tick(now, still)
   if (!keep) {
     restMeters()
-    const t = now / 1000
-    for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", t)
+    for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", now)
     if (still && !latched) paintIdle()
     return
   }
@@ -552,6 +765,12 @@ export const installPhosphor = () => {
   }
   window.addEventListener("pageshow", () => {
     watch()
+    kick()
+  })
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return
+    clearVuPeaks(vuMeter.a)
+    clearVuPeaks(vuMeter.b)
     kick()
   })
   onSoundChange(() => kick())

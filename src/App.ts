@@ -557,6 +557,17 @@ const VolumeFader = (h: H, deck: "a" | "b") =>
   h.div.class("dj-fader").children(
     h.span.class("dj-fader-end").attr("aria-hidden", "true").children("+"),
     h.div.class("dj-fader-track is-vol").children(
+      h.canvas.attrs({
+        class: "dj-ch-meter",
+        "data-deck": deck,
+        role: "meter",
+        "aria-label": `Deck ${deck.toUpperCase()} level`,
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+        "aria-valuenow": "0",
+        width: "18",
+        height: "136"
+      }),
       h.input.attrs({
         type: "range",
         class: "dj-vol",
@@ -718,7 +729,7 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
               })
             )
         ),
-      h.canvas.attrs({ class: "dj-ch-meter", "data-deck": deck, width: "15", height: "36", "aria-hidden": "true" })
+      h.span.attrs({ class: "dj-ch-meter-slot", "aria-hidden": "true" })
     ),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.

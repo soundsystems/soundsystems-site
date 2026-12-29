@@ -252,3 +252,184 @@ export const phaseDelta = (a: number, b: number) => {
 }
 
 export const PHASE_LOCK = 0.045
+
+// ---- channel VU (phosphor column in the volume fader track) ----
+
+/** Target segment count on a mixer-length fader. Never fewer than 22. */
+export const VU_SEGS_TARGET = 28
+export const VU_SEGS_MIN = 22
+export const VU_SEGS_MAX = 36
+/** CSS pixel pitch that keeps a segment crisp. */
+export const VU_SEG_PITCH = 4.8
+/** Reserved meter width inside the 44px fader hit area. */
+export const VU_CSS_W = 18
+/** Cap device pixel ratio so two strips stay cheap beside other GPU work. */
+export const VU_DPR_CAP = 2
+/** Peak-hold hairline stays put this long, then falls. */
+export const VU_PEAK_HOLD_S = 1
+/** Exponential fall of the peak hairline after the hold window. */
+export const VU_PEAK_FALL_TAU = 0.42
+/** Time-based phosphor persistence after the live level drops. */
+export const VU_PERSIST_TAU = 0.38
+/** Fast attack so transients still read on the column. */
+export const VU_ATTACK_TAU = 0.016
+/** Live-level release, quicker than persistence so the trail can lag. */
+export const VU_RELEASE_TAU = 0.22
+/** Hot zone starts at the top 14% of the column (0 dB area). */
+export const VU_HOT_Y = 0.86
+/** Snap residual glow to rest. */
+export const VU_SETTLE = 0.004
+/** aria-valuenow updates at most this often, in milliseconds. */
+export const VU_ARIA_MS = 250
+
+export type VuColumnState = {
+  level: number
+  persist: number
+  peak: number
+  peakHoldUntil: number
+}
+
+export type VuMeterState = {
+  l: VuColumnState
+  r: VuColumnState
+}
+
+export const newVuColumn = (): VuColumnState => ({
+  level: 0,
+  persist: 0,
+  peak: 0,
+  peakHoldUntil: 0
+})
+
+export const newVuMeter = (): VuMeterState => ({
+  l: newVuColumn(),
+  r: newVuColumn()
+})
+
+/** Scale segment count to the fader length so cells stay crisp. */
+export const vuSegmentCount = (cssHeight: number) => {
+  if (!(cssHeight > 0)) return VU_SEGS_TARGET
+  const n = Math.round(cssHeight / VU_SEG_PITCH)
+  if (n < VU_SEGS_MIN) return VU_SEGS_MIN
+  if (n > VU_SEGS_MAX) return VU_SEGS_MAX
+  return n
+}
+
+/** Identical CSS box for WebGL and the 2D fallback. Height follows the track. */
+export const vuFallbackSize = (trackW: number, trackH: number) => {
+  const cssW = VU_CSS_W
+  const cssH = Math.max(1, Math.round(trackH > 0 ? trackH : 0))
+  const segs = vuSegmentCount(cssH)
+  return {
+    cssW,
+    cssH,
+    segs,
+    trackW: Math.max(0, trackW),
+    dprCap: VU_DPR_CAP
+  }
+}
+
+export const vuBackingSize = (cssW: number, cssH: number, dpr: number) => {
+  const cap = Math.min(Math.max(1, dpr || 1), VU_DPR_CAP)
+  return {
+    w: Math.max(1, Math.round(cssW * cap)),
+    h: Math.max(1, Math.round(cssH * cap)),
+    dpr: cap
+  }
+}
+
+/**
+ * Map analyser peaks onto the two columns. The existing channel tap exposes
+ * one time-domain buffer, so both columns share that mono peak unless a
+ * second channel buffer is already available.
+ */
+export const vuStereoLevels = (leftPeak: number, rightPeak?: number) => {
+  const l = dbLevel(leftPeak)
+  const r = rightPeak === undefined ? l : dbLevel(rightPeak)
+  return { l, r }
+}
+
+const settleVu = (value: number) => (value < VU_SETTLE ? 0 : value)
+
+/** Advance one phosphor column: ballistics, persistence, peak hold then fall. */
+export const stepVuColumn = (
+  col: VuColumnState,
+  sample: number,
+  dt: number,
+  now: number,
+  snap = false
+): VuColumnState => {
+  const target = Number.isFinite(sample) ? clamp01(sample) : 0
+  if (snap) {
+    col.level = target
+    col.persist = target
+    col.peak = target
+    col.peakHoldUntil = 0
+    return col
+  }
+
+  const tau = target > col.level ? VU_ATTACK_TAU : VU_RELEASE_TAU
+  col.level = settleVu(followMeter(col.level, target, dt, tau))
+  if (target <= 0 && col.level < VU_SETTLE) col.level = 0
+
+  if (col.level >= col.persist) col.persist = col.level
+  else col.persist = settleVu(decay(col.persist, dt, VU_PERSIST_TAU))
+  if (col.persist < col.level) col.persist = col.level
+
+  if (target >= col.peak) {
+    col.peak = target
+    col.peakHoldUntil = now + VU_PEAK_HOLD_S
+  } else if (now >= col.peakHoldUntil) {
+    col.peak = settleVu(followMeter(col.peak, target, dt, VU_PEAK_FALL_TAU))
+  }
+  if (col.peak < col.persist) col.peak = col.persist
+  if (col.peak <= 0) col.peakHoldUntil = 0
+  return col
+}
+
+export const stepVuMeter = (
+  meter: VuMeterState,
+  left: number,
+  right: number,
+  dt: number,
+  now: number,
+  snap = false
+): VuMeterState => {
+  stepVuColumn(meter.l, left, dt, now, snap)
+  stepVuColumn(meter.r, right, dt, now, snap)
+  return meter
+}
+
+export const clearVuPeaks = (meter: VuMeterState) => {
+  meter.l.peak = meter.l.persist
+  meter.r.peak = meter.r.persist
+  meter.l.peakHoldUntil = 0
+  meter.r.peakHoldUntil = 0
+}
+
+export const restVuMeter = (meter: VuMeterState) => {
+  meter.l = newVuColumn()
+  meter.r = newVuColumn()
+}
+
+export const vuMeterLive = (meter: VuMeterState, samplePeak: number, silent = 0.008) =>
+  samplePeak > silent ||
+  meter.l.level > 0 ||
+  meter.r.level > 0 ||
+  meter.l.persist > 0 ||
+  meter.r.persist > 0 ||
+  meter.l.peak > 0 ||
+  meter.r.peak > 0
+
+/** Integer 0..100 for the louder column, used by the throttled meter role. */
+export const vuAriaNow = (meter: VuMeterState) =>
+  Math.round(Math.max(meter.l.persist, meter.r.persist) * 100)
+
+/** Spatial afterglow just above the lit column, matching the fragment shader. */
+export const vuAfterglow = (y: number, level: number) => Math.exp(-Math.max(0, y - level) * 26) * 0.42
+
+export const vuHotMix = (y: number) => {
+  if (y <= 0.84) return 0
+  if (y >= 0.93) return 1
+  return (y - 0.84) / (0.93 - 0.84)
+}
