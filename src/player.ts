@@ -18,7 +18,13 @@ import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
-import { installMiniSwipe, miniSwipeBlocksClick, type MiniSwipeSkip } from "./mini-swipe.ts"
+import {
+  installMiniSwipe,
+  miniSwipeBlocksClick,
+  miniSwipePlayCommitSlide,
+  miniSwipeTakeSlide,
+  type MiniSwipeSkip
+} from "./mini-swipe.ts"
 import { miniPlayerMode } from "./mini-state.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
@@ -2219,6 +2225,8 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
     st.shownId = id
     clearGhosts(st)
     miniWrite(mini, home, text, src, true)
+    const slide = miniSwipeTakeSlide()
+    if (slide) miniSwipePlayCommitSlide(mini, slide, null)
     return
   }
   const commit = (ok: boolean) => {
@@ -2234,6 +2242,11 @@ const paintMini = (mini: HTMLElement, d: Deck, animate: boolean) => {
     if (ghost && spin) ghost.style.animationDelay = `-${spin}ms`
     const artReady = ok && !!src
     miniWrite(mini, home, text, src, artReady)
+    const slide = miniSwipeTakeSlide()
+    if (slide) {
+      const slideGhost = st.ghosts[st.ghosts.length - 1]?.el ?? null
+      miniSwipePlayCommitSlide(mini, slide, slideGhost)
+    }
     const art = home.querySelector<HTMLImageElement>(".mini-art")
     if (art && artReady) {
       st.artAnim = art.animate([{ filter: `blur(${XFADE_BLUR})` }, { filter: "blur(0px)" }], { duration: XFADE_MS, easing: XFADE_EASE })

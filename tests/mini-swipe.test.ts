@@ -1,24 +1,35 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
-  MINI_SWIPE_BACK_C,
-  MINI_SWIPE_BACK_DIM_PX,
-  MINI_SWIPE_BACK_FREE_PX,
+  MINI_SWIPE_COMMIT_BOUNCE,
   MINI_SWIPE_COMMIT_PX,
+  MINI_SWIPE_DETENT_OPACITY,
   MINI_SWIPE_DETENT_PX,
   MINI_SWIPE_DETENT_SCALE,
+  MINI_SWIPE_DIM_FALLBACK_PX,
   MINI_SWIPE_EDGE_PX,
   MINI_SWIPE_FLICK_MS,
   MINI_SWIPE_FLICK_PX,
+  MINI_SWIPE_FREE_PX,
+  MINI_SWIPE_PREV_DISARM_PX,
   MINI_SWIPE_PREV_PX,
+  MINI_SWIPE_PROJECTION_D,
+  MINI_SWIPE_RUBBER_C,
   MINI_SWIPE_SLOP_PX,
+  MINI_SWIPE_SNAP_RESPONSE_S,
   miniSwipeBackCommit,
   miniSwipeCommitDir,
   miniSwipeDecide,
+  miniSwipeDetentArmed,
+  miniSwipeFollowInverse,
   miniSwipeFollowX,
   miniSwipeLockMove,
+  miniSwipeProject,
+  miniSwipeReleaseVelocity,
   miniSwipeRubberBand,
   miniSwipeSkip,
+  miniSwipeSpringSettled,
+  miniSwipeSpringStep,
   miniSwipeStartLock,
   miniSwipeVisual
 } from "../src/mini-swipe.ts"
@@ -26,6 +37,7 @@ import { PREV_DOUBLE_TAP_MS, createPrevTapMemory } from "../src/prev-step.ts"
 
 const WIDTH = 390
 const MID = 180
+const DIM = MINI_SWIPE_DIM_FALLBACK_PX
 
 test("left swipe skips forward to the next track", () => {
   const decided = miniSwipeDecide({
@@ -99,36 +111,59 @@ test("a long back pull past the second threshold goes previous in one gesture", 
 })
 
 test("rubber-band follow still tracks the finger after the skip mapping is reversed", () => {
-  assert.ok(miniSwipeFollowX(-MINI_SWIPE_COMMIT_PX) < 0)
-  assert.ok(miniSwipeFollowX(MINI_SWIPE_COMMIT_PX) > 0)
-  assert.equal(miniSwipeFollowX(0), 0)
+  assert.ok(miniSwipeFollowX(-MINI_SWIPE_COMMIT_PX, DIM) < 0)
+  assert.ok(miniSwipeFollowX(MINI_SWIPE_COMMIT_PX, DIM) > 0)
+  assert.equal(miniSwipeFollowX(0, DIM), 0)
 })
 
-test("back pull tracks 1:1 through the free zone, then resistance grows", () => {
-  assert.equal(miniSwipeFollowX(MINI_SWIPE_BACK_FREE_PX), MINI_SWIPE_BACK_FREE_PX)
-  assert.equal(miniSwipeFollowX(10), 10)
-  const atCommit = miniSwipeFollowX(MINI_SWIPE_COMMIT_PX)
-  const atPrev = miniSwipeFollowX(MINI_SWIPE_PREV_PX)
-  const pastPrev = miniSwipeFollowX(MINI_SWIPE_PREV_PX + 40)
+test("tracking stays 1:1 through the free zone, then Apple rubber-band resistance grows", () => {
+  assert.equal(miniSwipeFollowX(MINI_SWIPE_FREE_PX, DIM), MINI_SWIPE_FREE_PX)
+  assert.equal(miniSwipeFollowX(10, DIM), 10)
+  assert.equal(miniSwipeFollowX(-10, DIM), -10)
+  const atCommit = miniSwipeFollowX(MINI_SWIPE_COMMIT_PX, DIM)
+  const atPrev = miniSwipeFollowX(MINI_SWIPE_PREV_PX, DIM)
+  const pastPrev = miniSwipeFollowX(MINI_SWIPE_PREV_PX + 40, DIM)
   assert.ok(atCommit < MINI_SWIPE_COMMIT_PX)
   assert.ok(atPrev - atCommit < MINI_SWIPE_PREV_PX - MINI_SWIPE_COMMIT_PX)
   assert.ok(pastPrev - atPrev < 40)
-  const stepEarly =
-    miniSwipeFollowX(MINI_SWIPE_BACK_FREE_PX + 8) - miniSwipeFollowX(MINI_SWIPE_BACK_FREE_PX)
-  const stepLate = miniSwipeFollowX(MINI_SWIPE_PREV_PX + 8) - miniSwipeFollowX(MINI_SWIPE_PREV_PX)
+  assert.ok(pastPrev < DIM)
+  const stepEarly = miniSwipeFollowX(MINI_SWIPE_FREE_PX + 8, DIM) - miniSwipeFollowX(MINI_SWIPE_FREE_PX, DIM)
+  const stepLate = miniSwipeFollowX(MINI_SWIPE_PREV_PX + 8, DIM) - miniSwipeFollowX(MINI_SWIPE_PREV_PX, DIM)
   assert.ok(stepLate < stepEarly)
-  const band = miniSwipeRubberBand(40, MINI_SWIPE_BACK_DIM_PX, MINI_SWIPE_BACK_C)
-  assert.equal(band, (40 * MINI_SWIPE_BACK_DIM_PX * MINI_SWIPE_BACK_C) / (MINI_SWIPE_BACK_DIM_PX + MINI_SWIPE_BACK_C * 40))
+  const band = miniSwipeRubberBand(40, DIM, MINI_SWIPE_RUBBER_C)
+  assert.equal(band, (40 * DIM * MINI_SWIPE_RUBBER_C) / (DIM + MINI_SWIPE_RUBBER_C * 40))
+  assert.equal(MINI_SWIPE_RUBBER_C, 0.55)
 })
 
-test("crossing into the previous zone applies a tiny detent without extra layout", () => {
-  const before = miniSwipeVisual(MINI_SWIPE_PREV_PX - 1)
-  const armed = miniSwipeVisual(MINI_SWIPE_PREV_PX)
+test("thresholds stay on raw finger distance even after tension changes the follow", () => {
+  assert.ok(miniSwipeFollowX(MINI_SWIPE_PREV_PX, DIM) < MINI_SWIPE_PREV_PX)
+  assert.equal(miniSwipeBackCommit(MINI_SWIPE_PREV_PX, 400), "previous")
+  assert.equal(miniSwipeBackCommit(MINI_SWIPE_PREV_PX - 1, 400), "restart")
+})
+
+test("the previous detent arms at the long threshold and disarms a few px below it", () => {
+  assert.equal(miniSwipeDetentArmed(MINI_SWIPE_PREV_PX - 1, false), false)
+  assert.equal(miniSwipeDetentArmed(MINI_SWIPE_PREV_PX, false), true)
+  assert.equal(miniSwipeDetentArmed(MINI_SWIPE_PREV_DISARM_PX, true), true)
+  assert.equal(miniSwipeDetentArmed(MINI_SWIPE_PREV_DISARM_PX - 1, true), false)
+  const before = miniSwipeVisual(MINI_SWIPE_PREV_PX - 1, false, DIM)
+  const armed = miniSwipeVisual(MINI_SWIPE_PREV_PX, true, DIM)
   assert.equal(before.prev, false)
   assert.equal(before.scale, 1)
   assert.equal(armed.prev, true)
   assert.equal(armed.scale, MINI_SWIPE_DETENT_SCALE)
-  assert.equal(armed.x, miniSwipeFollowX(MINI_SWIPE_PREV_PX) + MINI_SWIPE_DETENT_PX)
+  assert.equal(armed.opacity, MINI_SWIPE_DETENT_OPACITY)
+  assert.equal(armed.x, miniSwipeFollowX(MINI_SWIPE_PREV_PX, DIM) + MINI_SWIPE_DETENT_PX)
+})
+
+test("reduced motion keeps direct tracking and drops the lean and scale detent", () => {
+  const tracked = miniSwipeVisual(MINI_SWIPE_COMMIT_PX, false, DIM, true)
+  assert.equal(tracked.x, miniSwipeFollowX(MINI_SWIPE_COMMIT_PX, DIM))
+  const armed = miniSwipeVisual(MINI_SWIPE_PREV_PX, true, DIM, true)
+  assert.equal(armed.prev, false)
+  assert.equal(armed.scale, 1)
+  assert.equal(armed.opacity, 1)
+  assert.equal(armed.x, miniSwipeFollowX(MINI_SWIPE_PREV_PX, DIM))
 })
 
 test("touches starting near the left or right viewport edge are ignored", () => {
@@ -238,11 +273,13 @@ test("a fast back flick restarts, and only becomes previous when the long-pull d
     innerWidth: WIDTH,
     dx: MINI_SWIPE_PREV_PX - 8,
     dy: 0,
-    elapsedMs: 90
+    elapsedMs: 90,
+    velocity: 2400
   })
   assert.equal(fastButShortOfPrev.skip, -1)
   assert.equal(fastButShortOfPrev.action, "restart")
-  assert.equal(miniSwipeBackCommit(MINI_SWIPE_PREV_PX - 8, 90), "restart")
+  assert.equal(miniSwipeBackCommit(MINI_SWIPE_PREV_PX - 8, 90, 2400), "restart")
+  assert.ok(miniSwipeProject(MINI_SWIPE_PREV_PX - 8, 2400) > MINI_SWIPE_PREV_PX)
 
   const fastAndLong = miniSwipeDecide({
     clientX: MID,
@@ -253,6 +290,47 @@ test("a fast back flick restarts, and only becomes previous when the long-pull d
   })
   assert.equal(fastAndLong.action, "previous")
   assert.equal(miniSwipeBackCommit(MINI_SWIPE_PREV_PX, 90), "previous")
+})
+
+test("release velocity comes from a short pointer history and seeds the settle spring", () => {
+  const velocity = miniSwipeReleaseVelocity([
+    { x: 0, t: 0 },
+    { x: 10, t: 20 },
+    { x: 30, t: 50 }
+  ])
+  assert.equal(velocity, 600)
+  const handed = miniSwipeSpringStep({ x: 24, v: velocity }, 0, 0.016, MINI_SWIPE_SNAP_RESPONSE_S, 0)
+  assert.ok(handed.x > 24)
+  assert.equal(MINI_SWIPE_PROJECTION_D, 0.998)
+})
+
+test("snap-back is critically damped and a momentum commit may bounce only a little", () => {
+  let snap = { x: 30, v: 0 }
+  let crossed = false
+  for (let i = 0; i < 80; i++) {
+    snap = miniSwipeSpringStep(snap, 0, 0.016, MINI_SWIPE_SNAP_RESPONSE_S, 0)
+    if (snap.x < 0) crossed = true
+  }
+  assert.equal(crossed, false)
+  assert.ok(miniSwipeSpringSettled(snap, 0))
+
+  let bounced = { x: 30, v: 0 }
+  let bounceCross = false
+  for (let i = 0; i < 80; i++) {
+    bounced = miniSwipeSpringStep(bounced, 0, 0.016, MINI_SWIPE_SNAP_RESPONSE_S, MINI_SWIPE_COMMIT_BOUNCE)
+    if (bounced.x < -0.2) bounceCross = true
+  }
+  assert.equal(bounceCross, true)
+  assert.ok(MINI_SWIPE_COMMIT_BOUNCE >= 0.1 && MINI_SWIPE_COMMIT_BOUNCE <= 0.2)
+})
+
+test("grabbing mid-settle resumes from the live presentation value with no jump", () => {
+  const live = miniSwipeFollowX(70, DIM)
+  const resumeDx = miniSwipeFollowInverse(live, DIM)
+  assert.ok(Math.abs(resumeDx - 70) < 0.05)
+  assert.ok(Math.abs(miniSwipeFollowX(resumeDx, DIM) - live) < 0.05)
+  const continued = miniSwipeFollowX(resumeDx + 6, DIM)
+  assert.ok(continued > live)
 })
 
 test("axis lock waits for slop and prefers the dominant direction", () => {
