@@ -37,7 +37,7 @@ test("each mixer channel wraps key shift and the phone sync copy together", () =
   assert.match(mixer, /PitchSyncButton\(h, deck\)/)
 })
 
-test("phones place the key and sync stack beside the outer A/B chip and meter", () => {
+test("phones place the key and sync stack beside the outer A/B chip", () => {
   const phone = phoneMixer()
   assert.match(phone, /@media \(max-width: 63\.999rem\)/)
   assert.match(phone, /column-gap:\s*0\.5rem/)
@@ -47,6 +47,9 @@ test("phones place the key and sync stack beside the outer A/B chip and meter", 
   assert.match(phone, /"head side"/)
   assert.match(phone, /\.mixer-side \{\s*grid-area:\s*side;/)
   assert.match(phone, /\.mixer-chan-head \{\s*grid-area:\s*head;/)
+  assert.match(phone, /\.mixer-chan \{\s*display:\s*grid;[\s\S]*container-type:\s*inline-size;/)
+  assert.match(phone, /\.mixer-chan\[data-deck="a"\] \.mixer-chan-head \{\s*justify-content:\s*flex-end;\s*padding-right:\s*calc\(\(100cqw - 88px - 0\.25rem\) \/ 2\);/)
+  assert.match(phone, /\.mixer-chan\[data-deck="b"\] \.mixer-chan-head \{\s*justify-content:\s*flex-start;\s*padding-left:\s*calc\(\(100cqw - 88px - 0\.25rem\) \/ 2\);/)
   assert.match(phone, /\.mixer-chan\[data-deck="a"\] \.mixer-side \{\s*justify-self:\s*start;/)
   assert.match(phone, /\.mixer-chan\[data-deck="b"\] \.mixer-side \{\s*justify-self:\s*end;/)
   assert.match(phone, /\.mixer-faders \{\s*grid-area:\s*faders;/)
@@ -61,13 +64,14 @@ test("desktop keeps the key dial under the knobs and hides the phone sync copy",
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-side \{\s*display:\s*contents;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-sync-mobile \{\s*display:\s*none;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-outer-tools \{\s*display:\s*flex;/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-spacer\.is-outer,[\s\S]*\.mixer-head-spacer\.is-pitch \{\s*display:\s*block;/)
   assert.match(
     css,
-    /\.mixer-chan\[data-deck="a"\] \.mixer-chan-head,[\s\S]*?\.mixer-chan\[data-deck="a"\] \.mixer-key \{\s*padding-left:\s*calc\(44px \+ 0\.25rem\);/
+    /\.mixer-chan\[data-deck="a"\] \.mixer-knobs,[\s\S]*?\.mixer-chan\[data-deck="a"\] \.mixer-key \{\s*padding-left:\s*calc\(44px \+ 0\.25rem\);/
   )
   assert.match(
     css,
-    /\.mixer-chan\[data-deck="b"\] \.mixer-chan-head,[\s\S]*?\.mixer-chan\[data-deck="b"\] \.mixer-key \{\s*padding-right:\s*calc\(44px \+ 0\.25rem\);/
+    /\.mixer-chan\[data-deck="b"\] \.mixer-knobs,[\s\S]*?\.mixer-chan\[data-deck="b"\] \.mixer-key \{\s*padding-right:\s*calc\(44px \+ 0\.25rem\);/
   )
 })
 
