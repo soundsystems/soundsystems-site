@@ -18,7 +18,7 @@ import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
 import { deckMoved } from "./deck-moves.ts"
 import { persistDblcupUnlock } from "./color-cycle-dblcup.ts"
 import { SCREW_RATE } from "./logo-eggs-gesture.ts"
-import { installMiniSwipe, miniSwipeBlocksClick } from "./mini-swipe.ts"
+import { installMiniSwipe, miniSwipeBlocksClick, type MiniSwipeSkip } from "./mini-swipe.ts"
 import { miniPlayerMode } from "./mini-state.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
@@ -2518,11 +2518,25 @@ export const installPlayer = () => {
     startDeckACensor()
   })
 
-  installMiniSwipe((dir) => {
+  const onMiniSwipe = (skip: MiniSwipeSkip) => {
     const d = miniPick()
     miniDeck = d
-    onStep(d, dir)
-  })
+    if (skip === "next") {
+      onStep(d, 1)
+      return
+    }
+    if (skip === "restart") {
+      onStep(d, -1)
+      return
+    }
+    const st = decks[d]
+    if (st.loading || !st.track) return
+    active = d
+    gesture()
+    prevTaps[d] = null
+    advance(d, -1, true)
+  }
+  installMiniSwipe(onMiniSwipe)
   document.addEventListener("click", miniHome, true)
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return

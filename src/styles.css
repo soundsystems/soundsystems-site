@@ -5149,7 +5149,8 @@ button.dj-track-btn::before {
   user-select: none;
   opacity: 0;
   visibility: hidden;
-  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0);
+  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0) scale(var(--mini-swipe-scale, 1));
+  transform-origin: 50% 50%;
   transition:
     opacity 0.2s ease,
     visibility 0s linear 0.2s;
@@ -5164,11 +5165,14 @@ button.dj-track-btn::before {
 }
 
 .mini[data-mini="full"] .mini-sound {
-  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0);
+  transform: translate3d(var(--mini-swipe-x, 0px), 0, 0) scale(var(--mini-swipe-scale, 1));
+  transform-origin: 50% 50%;
 }
 
 .mini.is-swiping .mini-sound,
-.mini.is-swiping .mini-home {
+.mini.is-swiping .mini-home,
+.mini.is-swipe-spring .mini-sound,
+.mini.is-swipe-spring .mini-home {
   transition: none;
 }
 
