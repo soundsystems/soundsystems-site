@@ -3214,15 +3214,27 @@ button:focus:not(:focus-visible),
 
 .mixer-chan-head {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
   gap: 0.25rem;
+  /* Chip 30px + gap 0.25rem + old meter slot 36px: keep the faders put. */
+  min-height: 70px;
 }
 
-.dj-ch-meter-slot {
-  display: block;
-  width: 15px;
-  height: 36px;
+.mixer-head-spacer {
+  display: none;
+  width: 44px;
+  flex: none;
+}
+
+.mixer-head-vol {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 44px;
+  /* Old meter slot was 36px; the 30px chip sits in that band. */
+  min-height: 36px;
   flex: none;
 }
 
@@ -4468,15 +4480,19 @@ html.is-midi-learn .mixer {
     display: contents;
   }
 
-  /* Keep chip/meter, brake/filter and key/slip on the pitch+volume centre now that 33/66 sits outside. */
-  .mixer-chan[data-deck="a"] .mixer-chan-head,
+  /* Head mirrors the fader row so the chip stays on the volume centre.
+     Brake/filter and key/slip stay on the pitch+volume centre now that 33/66 sits outside. */
+  .mixer-head-spacer.is-outer,
+  .mixer-head-spacer.is-pitch {
+    display: block;
+  }
+
   .mixer-chan[data-deck="a"] .mixer-knobs,
   .mixer-chan[data-deck="a"] .mixer-pills,
   .mixer-chan[data-deck="a"] .mixer-key {
     padding-left: calc(44px + 0.25rem);
   }
 
-  .mixer-chan[data-deck="b"] .mixer-chan-head,
   .mixer-chan[data-deck="b"] .mixer-knobs,
   .mixer-chan[data-deck="b"] .mixer-pills,
   .mixer-chan[data-deck="b"] .mixer-key {
@@ -4485,7 +4501,7 @@ html.is-midi-learn .mixer {
 }
 
 /* Phones: park each deck's key dial and pitch sync in the outer gap beside
-   the A/B chip and peak meter. Deck A sits on the left, deck B on the right.
+   the A/B chip. Deck A sits on the left, deck B on the right.
    The channel column below stays centred, and the sheet loses the two rows
    those controls used to occupy. */
 @media (max-width: 63.999rem) {
@@ -4495,6 +4511,7 @@ html.is-midi-learn .mixer {
     justify-items: center;
     column-gap: 0.5rem;
     row-gap: 0.25rem;
+    container-type: inline-size;
   }
 
   .mixer-chan[data-deck="a"] {
@@ -4538,14 +4555,20 @@ html.is-midi-learn .mixer {
   .mixer-chan-head {
     grid-area: head;
     align-self: center;
+    justify-self: stretch;
+    width: 100%;
   }
 
+  /* Faders are 88px + 0.25rem and centred in the channel, so the inner
+     volume track sits that inset in from the channel edge. */
   .mixer-chan[data-deck="a"] .mixer-chan-head {
-    justify-self: start;
+    justify-content: flex-end;
+    padding-right: calc((100cqw - 88px - 0.25rem) / 2);
   }
 
   .mixer-chan[data-deck="b"] .mixer-chan-head {
-    justify-self: end;
+    justify-content: flex-start;
+    padding-left: calc((100cqw - 88px - 0.25rem) / 2);
   }
 
   .mixer-faders {

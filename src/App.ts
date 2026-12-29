@@ -508,7 +508,7 @@ const RangeButton = (h: H, deck: "a" | "b") =>
     .children("33")
 
 // Per-deck pitch sync. On wide screens it sits under 33/66 in the outer stack.
-// Below 64rem a second copy sits in the outer key+sync stack beside the A/B chip and meter.
+// Below 64rem a second copy sits in the outer key+sync stack beside the A/B chip.
 const PitchSyncButton = (h: H, deck: "a" | "b") =>
   h.button
     .attrs({
@@ -703,33 +703,44 @@ const StemButtons = (h: H, deck: "a" | "b", main = false) =>
     )
   )
 
+const DeckChip = (h: H, deck: "a" | "b") =>
+  h.button
+    .attrs({
+      type: "button",
+      class: "dj-chip",
+      "data-deck": deck,
+      "aria-pressed": deck === "a" ? "true" : "false",
+      "aria-label": `Select deck ${deck.toUpperCase()}`,
+      title: `select ${deck}`
+    })
+    .children(
+      h.span.class("dj-chip-id").attr("aria-hidden", "true").children(deck),
+      h.svg
+        .attrs({ viewBox: "0 0 24 24", class: "dj-chip-mute", "aria-hidden": "true" })
+        .children(
+          h.path.attrs({
+            d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "1.7",
+            "stroke-linecap": "round"
+          })
+        )
+    )
+
+// Invisible columns that keep the A/B chip on the volume fader centre.
+// Outer tools only occupy space on wide screens; phones hide that spacer.
+const HeadSpacer = (h: H, kind: "outer" | "pitch") =>
+  h.span.attrs({ class: `mixer-head-spacer is-${kind}`, "aria-hidden": "true" })
+
 const MixerChannel = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "mixer-chan", role: "group", "data-deck": deck, "aria-label": `Channel ${deck.toUpperCase()}` }).children(
+    // Chip sits in the old head-meter slot, centred on this deck's volume fader.
+    // Head height stays the chip + slot stack so the faders below do not move.
     h.div.class("mixer-chan-head").children(
-      h.button
-        .attrs({
-          type: "button",
-          class: "dj-chip",
-          "data-deck": deck,
-          "aria-pressed": deck === "a" ? "true" : "false",
-          "aria-label": `Select deck ${deck.toUpperCase()}`,
-          title: `select ${deck}`
-        })
-        .children(
-          h.span.class("dj-chip-id").attr("aria-hidden", "true").children(deck),
-          h.svg
-            .attrs({ viewBox: "0 0 24 24", class: "dj-chip-mute", "aria-hidden": "true" })
-            .children(
-              h.path.attrs({
-                d: "M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.7 7.7 0 0 1 0 10.8",
-                fill: "none",
-                stroke: "currentColor",
-                "stroke-width": "1.7",
-                "stroke-linecap": "round"
-              })
-            )
-        ),
-      h.span.attrs({ class: "dj-ch-meter-slot", "aria-hidden": "true" })
+      ...(deck === "a"
+        ? [HeadSpacer(h, "outer"), HeadSpacer(h, "pitch"), h.div.class("mixer-head-vol").children(DeckChip(h, deck))]
+        : [h.div.class("mixer-head-vol").children(DeckChip(h, deck)), HeadSpacer(h, "pitch"), HeadSpacer(h, "outer")])
     ),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
@@ -741,8 +752,8 @@ const MixerChannel = (h: H, deck: "a" | "b") =>
       ? h.div.class("mixer-knobs").children(brakeKnob(h, deck), filterKnob(h, deck))
       : h.div.class("mixer-knobs").children(filterKnob(h, deck), brakeKnob(h, deck)),
     // Key shift and the phone pitch-sync copy travel together. On phones the
-    // stack sits in the outer gap beside the A/B chip and peak meter. Wide
-    // screens flatten the wrap so the key dial stays under the knobs.
+    // stack sits in the outer gap beside the A/B chip. Wide screens
+    // flatten the wrap so the key dial stays under the knobs.
     h.div.class("mixer-side").children(
       h.div.class("mixer-key").children(KeyDial(h, deck)),
       h.div.class("mixer-sync-mobile").children(PitchSyncButton(h, deck))
@@ -801,7 +812,7 @@ const FX_TYPES = [
 // both decks instead of as a sheet. Desktop channels carry their own 33/66
 // beside the pitch fader with pitch sync under it; the shared mixer-tools 33/66
 // stays for smaller screens, and each channel parks key shift and pitch sync
-// beside the A/B chip and peak meter.
+// beside the A/B chip.
 // Behaviour lives in src/dj.ts.
 const MixerDrawer = (h: H) =>
   h.dialog.attrs({ class: "mixer-dialog", "aria-label": "Mixer" }).children(
