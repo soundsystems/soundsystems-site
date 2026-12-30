@@ -17,7 +17,7 @@ Bozak CMA-10-2DL:
 - GroupDIY thread with the owner's manual and schematics: https://groupdiy.com/threads/bozak.68700/
 - Module schematics and owner's manual scans mirrored from Dale Lee: https://web.archive.org/web/20180425074818/http://djdalelee.tripod.com/bozak.html
 - Fabric Astronaut teardown notes: https://fabricastronautblog.wordpress.com/2019/06/27/bozak-cma-10-2dl-pt-2-notes/
-- Owner's manual page 5: output capability of twelve volts before clipping. Page 3: main outputs drive loads down to 200 ohm. Page 6: line amp module 1.919.225-11, marked 26 dB / 28 dB.
+- Owner's manual page 5: the manual's rated output before clipping. Page 3: main outputs drive loads down to 200 ohm. Page 6: line amp module 1.919.225-11, marked 26 dB / 28 dB.
 - Schematic sheets used: the summing amplifier, the tone amplifier, tone network TC-1-3, the 28 dB line amp 1.919.225-11, and the supply board.
 - 1975 db Magazine note, high-level gain 27 dB, distortion under 0.2% at 1 kHz: https://www.worldradiohistory.com/Archive-All-Audio/Archive-DB-Magazine/70s/DB-1975-09.pdf
 
@@ -75,7 +75,7 @@ Frequency-response error is relative to 1 kHz, 20 Hz to 20 kHz. THD error is the
 
 UREI spice, 1 kHz: THD stays under 0.01% through 0 dBFS, then 5.0% at +1 dBFS and 13.7% at +3 dBFS. Output peak stops near 15.1 V. Harmonics at clip are mostly odd.
 
-Bozak spice, 1 kHz: THD stays under 0.02% through -4 dBFS, 0.60% at -1 dBFS, 6.7% at +1 dBFS. Clip begins near the manual's twelve volt figure. Response is within 0.13 dB to 20 kHz.
+Bozak spice, 1 kHz: THD stays under 0.02% through -4 dBFS, 0.60% at -1 dBFS, 6.7% at +1 dBFS. Clip begins near the manual's rated output level. Response is within 0.13 dB to 20 kHz.
 
 ## Verdict
 
