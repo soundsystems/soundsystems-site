@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "pearl-case-ring-icons",
+      "date": "2026-12-30",
+      "version": "0.15.84",
+      "kind": "release",
+      "title": "Smoother logo ring and clean app icons",
+      "summary": "The logo ring is smoother and the app icons have clean rounded corners. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "iphone-services-disc-ring",
       "date": "2026-12-30",
       "version": "0.15.83",

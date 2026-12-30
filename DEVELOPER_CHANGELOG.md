@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.84 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:50:00+00:00" -->
+
+- Pearl-case ring arcs now keep every endpoint on r 22 within 0.01u. The four endpoints that had been nudged inward are restored, and the neighboring segments were resplit so the ring still overlaps without a step. `src/brand-colors.ts`, `public/jewel-case.svg` and the inline header mark share those paths. The favicon ring stays on r 22 and only thickens to 6.66u; the small-variant hub is unchanged. `icon-192.png`, the large app icon and `favicon.ico` are regenerated with transparent rounded corners. The `.ico` uses the favicon variant at 16 and 32 and the full mark at 48. `apple-touch-icon.png` stays opaque with `#14110F` corners. `og-image.png` is redrawn from the corrected mark with the same lockup. Header `.logo` stays 2.5rem.
+
 ## 0.15.83 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:45:00+00:00" -->
 
