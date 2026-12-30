@@ -3223,10 +3223,13 @@ button:focus:not(:focus-visible),
   min-height: 70px;
 }
 
-.mixer-head-spacer {
+.mixer-head-sync {
   display: none;
   width: 44px;
+  height: 44px;
   flex: none;
+  align-items: center;
+  justify-content: center;
 }
 
 .mixer-trim {
@@ -3305,13 +3308,12 @@ button:focus:not(:focus-visible),
   gap: 0.25rem;
 }
 
-/* Per-deck 33/66 and pitch sync sit outside the pitch fader on wide screens only. */
+/* Per-deck 33/66 sits outside the pitch fader on wide screens only. */
 .mixer-outer-tools {
   display: none;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.15rem;
+  justify-content: flex-start;
   flex: none;
 }
 
@@ -4555,9 +4557,20 @@ html.is-midi-learn .mixer {
   }
 
   /* Head mirrors the fader row so the chip stays on the volume centre.
-     Brake/filter and key/slip stay on the pitch+volume centre now that 33/66 sits outside. */
-  .mixer-head-spacer.is-pitch {
-    display: block;
+     Pitch sync shares that chip row. Brake/filter and key/slip stay on the
+     pitch+volume centre now that 33/66 sits outside. */
+  .mixer-head-sync {
+    display: flex;
+    /* 44px sync vs 30px chip: drop the sync so both centres share one line. */
+    margin-bottom: calc((30px - 44px) / 2);
+  }
+
+  .mixer-chan-head {
+    margin-bottom: 6.66px;
+  }
+
+  .mixer-faders .mixer-outer-tools {
+    align-self: flex-start;
   }
 
   .mixer-chan[data-deck="a"] .mixer-knobs,
@@ -4615,6 +4628,7 @@ html.is-midi-learn .mixer {
     justify-content: center;
     gap: 0.15rem;
     align-self: center;
+    margin-bottom: 6.66px;
   }
 
   .mixer-chan[data-deck="a"] .mixer-side {
@@ -4627,9 +4641,17 @@ html.is-midi-learn .mixer {
 
   .mixer-chan-head {
     grid-area: head;
-    align-self: center;
+    /* Side stack is taller, so pinning the head to the end puts the chip
+       band on the sync button. Key and trim stay at the top of the row. */
+    align-self: end;
     justify-self: stretch;
     width: 100%;
+    margin-bottom: 6.66px;
+  }
+
+  .mixer-head-vol {
+    min-height: 44px;
+    align-items: center;
   }
 
   /* Faders are 88px + 0.25rem and centred in the channel, so the inner
