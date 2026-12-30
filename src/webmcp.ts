@@ -378,7 +378,7 @@ const tools: Tool[] = [
   },
   {
     name: "set_trim",
-    description: "Set a deck's channel trim in dB, from -13 to 6, with 0 at the centre. This sits on top of auto gain and before the fader.",
+    description: `Set a deck's channel trim in dB, from ${TRIM_DB_MIN} to ${TRIM_DB_MAX}, with 0 at the centre. This sits on top of auto gain and before the fader.`,
     inputSchema: { type: "object", properties: { deck: DECK, db: { type: "number", minimum: TRIM_DB_MIN, maximum: TRIM_DB_MAX }, beats: BEATS, onBar: ON_BAR }, required: ["deck", "db"], additionalProperties: false },
     async execute(a) {
       const d = deckArg(a)

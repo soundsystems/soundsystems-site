@@ -6,7 +6,7 @@ export const TRIM_POS_MIN = -100
 export const TRIM_POS_MAX = 100
 export const TRIM_POS_DEFAULT = 0
 export const TRIM_DB_MIN = -13
-export const TRIM_DB_MAX = 6
+export const TRIM_DB_MAX = 6.66
 export const TRIM_DEAD = 4 // position units, centre dead zone
 
 export const clampTrimPos = (v: number) => {
