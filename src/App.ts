@@ -244,6 +244,7 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   const topItemCount = topLines.filter((line) => line.kind === "item").length
 
   return h.div.class("cd-face", back && "cd-back").attr("aria-hidden", hidden ? "true" : "false").children(
+    h.div.class("cd-smoke").attr("aria-hidden", "true"),
     h.div.class("cd-grooves"),
     DiscGlint(h),
     h.div.class("cd-label").attrs({ style: `--cd-items:${topItemCount}` }).children(
