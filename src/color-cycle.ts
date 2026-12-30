@@ -1,5 +1,5 @@
 import { artRamp } from "./color-cycle-art.ts"
-import { applyDeckARing } from "./deck-a-ring.ts"
+import { applyDeckARing, syncDeckARingLayers } from "./deck-a-ring.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleColorsLift, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
@@ -302,6 +302,7 @@ const maybeActivateMode300Dblcup = () => {
   if (on && !mode300PaletteArmed) {
     mode300ReturnPalette = palette === DBLCUP_PALETTE ? "track" : palette
     applyDblcupPalette()
+    applyDeckARing(DBLCUP_PALETTE)
     mode300PaletteArmed = true
     return
   }
@@ -310,6 +311,7 @@ const maybeActivateMode300Dblcup = () => {
     mode300ReturnPalette = null
     mode300PaletteArmed = false
     applyPaletteChoice(restore)
+    applyDeckARing(restore)
     return
   }
   if (!on) {
@@ -898,6 +900,7 @@ export const installColorCycle = () => {
   const check = () => {
     label()
     syncPalette()
+    syncDeckARingLayers()
     const el = document.querySelector<HTMLElement>("h1.cc-word")
     if (el === current) return
     unbind()

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.83 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:45:00+00:00" -->
+
+- Deck A's services ring now paints opacity and background onto the live `.cd-ring-swap` layers as well as the html custom properties. iOS Safari can keep a cached composited bitmap while the disc spins under `will-change: transform`, so inherited variable updates alone may not redraw the ring. Named themes still default to `conic-gradient(... in oklch ...)`. When `CSS.supports` rejects that interpolation, the boot script and `ringConic` use an srgb conic with the same PALETTES stops. `--cd-ring-op-a` and `--cd-ring-op-b` are registered as numbers. Reduced motion still swaps instantly. 300 mode calls `applyDeckARing("dblcup")` after the palette switch, and leaving 300 mode paints the restored theme. Deck B, the header jewel-case mark, the mini-player art disc, and the favicon stay unchanged.
+
 ## 0.15.82 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:23:00+00:00" -->
 
