@@ -310,14 +310,7 @@ const transportSame = (a: Transport | null, b: Transport | null) =>
 // Play and pause used to wait for the next animation frame before the platter
 // (and the audio rate) moved. Step this deck now so the brake or spin-up is
 // heard on the pointer, click, or hotkey that triggered it.
-const kickTransport = (deck: Deck) => {
-  if (document.hidden) return
-  const p = platters[deck]
-  if (p.dragging) return
-  step(deck, performance.now(), WAVE_FRAME_S)
-}
-
-export const setTransport = (t: Transport | null, deck: Deck = "a") => {
+const assignTransport = (deck: Deck, t: Transport | null) => {
   const p = platters[deck]
   const prev = p.transport
   if (t && prev && t.velocity > 0 && prev.velocity > 0) {
@@ -325,7 +318,33 @@ export const setTransport = (t: Transport | null, deck: Deck = "a") => {
   } else p.glide = false
   const changed = !transportSame(prev, t)
   p.transport = t
-  if (changed) kickTransport(deck)
+  return changed
+}
+
+const kickTransport = (deck: Deck) => {
+  if (document.hidden) return
+  const p = platters[deck]
+  if (p.dragging) return
+  step(deck, platterNow(), WAVE_FRAME_S)
+}
+
+export const setTransport = (t: Transport | null, deck: Deck = "a") => {
+  if (assignTransport(deck, t)) kickTransport(deck)
+}
+
+/** Set both deck transports, then step every deck that changed before either
+ * rate is published. Logo brake and dual-deck play/pause use this so A and B
+ * share one kick and one audio-rate commit. */
+export const setPairedTransport = (a: Transport | null, b: Transport | null) => {
+  const changedA = assignTransport("a", a)
+  const changedB = assignTransport("b", b)
+  if (!changedA && !changedB) return
+  if (document.hidden) return
+  spinBatch?.begin()
+  const now = platterNow()
+  if (changedA && !platters.a.dragging) step("a", now, WAVE_FRAME_S)
+  if (changedB && !platters.b.dragging) step("b", now, WAVE_FRAME_S)
+  spinBatch?.end()
 }
 
 /** True while a playing platter is still winding up toward cruise. */
@@ -401,6 +420,23 @@ export const setSpinListener = (fn: SpinListener | null) => {
   spinListener = fn
 }
 
+// Batch the two deck frames so the engine can publish both rates at one
+// AudioContext time. Scratch still emits immediately, outside a batch.
+type SpinBatch = { begin: () => void; end: () => void }
+let spinBatch: SpinBatch | null = null
+export const setSpinBatch = (batch: SpinBatch | null) => {
+  spinBatch = batch
+}
+
+// Optional clock in milliseconds. Logo brake hands this the AudioContext
+// timeline so both platters integrate the same dt the worklet hears.
+let audioClock: (() => number) | null = null
+const platterNow = () => (audioClock ? audioClock() : performance.now())
+export const setPlatterAudioClock = (clock: (() => number) | null) => {
+  audioClock = clock
+  lastFrame = platterNow()
+}
+
 // Called when a platter is grabbed (the DJ panel tracks the last touched deck).
 type TouchListener = (deck: Deck) => void
 const touchListeners = new Set<TouchListener>()
@@ -471,18 +507,23 @@ const step = (deck: Deck, now: number, dt: number) => {
   if (release && !release.sampled && dt > 0) release.sampled = true
 }
 
-const frame = (now: number) => {
+const frame = (rafNow: number) => {
   if (!loopOn) return
+  // Tests drive the loop with a fake RAF clock. Logo brake swaps in the
+  // AudioContext timeline so both decks share that dt.
+  const now = audioClock ? platterNow() : rafNow
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000))
   lastFrame = now
+  spinBatch?.begin()
   for (const d of DECKS) step(d, now, dt)
+  spinBatch?.end()
   raf = requestAnimationFrame(frame)
 }
 
 const startLoop = () => {
   if (loopOn) return
   loopOn = true
-  lastFrame = performance.now()
+  lastFrame = audioClock ? platterNow() : performance.now()
   raf = requestAnimationFrame(frame)
 }
 

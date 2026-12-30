@@ -11,7 +11,8 @@
 // goes to the back, so the list keeps cycling). The playlist dialog
 // (queue.ts) reorders up next and loads tracks onto either deck.
 
-import { isHeld, isSpinningUp, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setTransport, snapPlatter, type Deck } from "./cd-drag.ts"
+import { isHeld, isSpinningUp, isWorked, matchPlatter, nudgePlatter, onPlatterWork, setPairedTransport, setPlatterAudioClock, snapPlatter, type Deck, type Transport } from "./cd-drag.ts"
+import { brakeCurve } from "./logo-brake.ts"
 import { selectedBeatInterval } from "./beat-interval.ts"
 import { censorWallSeconds } from "./censor.ts"
 import { syncCoverTint, syncPlatterTint } from "./color-cycle-art.ts"
@@ -502,6 +503,7 @@ export const deckCruise = (d: Deck) => 1 + pitch[d] + bend[d]
 export const setLogoBrake = (on: boolean) => {
   if (logoBrake === on) return
   logoBrake = on
+  if (on) logoBrakeClock = true
   applyTransport()
 }
 const cancelMode300Pending = () => {
@@ -648,29 +650,61 @@ const driveHidden = () => {
   eng.driveRates(rate("a"), rate("b"), anyPlaying() ? 0.12 : Math.max(0.005, 0.3 * stop))
 }
 
-const applyDeckTransport = (d: Deck) => {
+// Logo hold brakes every playing deck on one shared stop time, so a pair of
+// doubled or synced decks cannot walk apart because the knobs differ.
+const playingBrakeSeconds = () => {
+  let t = 0
+  if (decks.a.mode === "playing") t = Math.max(t, brakeSeconds(brake.a))
+  if (decks.b.mode === "playing") t = Math.max(t, brakeSeconds(brake.b))
+  return t
+}
+let logoBrakeClock = false
+let logoAudioClockOn = false
+const sharedLogoCurve = (spinningUp: boolean) => brakeCurve(playingBrakeSeconds(), spinningUp)
+const transportOf = (d: Deck): Transport | null => {
   const m = decks[d].mode
   if (logoBrake && m === "playing") {
-    setTransport(windDown(d), d)
-    return
+    const curve = sharedLogoCurve(false)
+    return { velocity: 0, rate: curve.rate, decel: curve.decel }
   }
   if (d === "a" && censoringA && m === "playing") {
-    setTransport({ velocity: -DEG_PER_SEC_AT_1X * deckCruise(d), rate: windUp(d) }, d)
+    return { velocity: -DEG_PER_SEC_AT_1X * deckCruise(d), rate: windUp(d) }
+  }
+  if (m === "playing") {
+    const rate = logoBrakeClock && !logoBrake ? sharedLogoCurve(true).rate : windUp(d)
+    return { velocity: DEG_PER_SEC_AT_1X * deckCruise(d), rate }
+  }
+  return m === "paused" ? windDown(d) : null
+}
+const syncLogoBrakeClock = (allowDisarm = true) => {
+  const spinning = isSpinningUp("a") || isSpinningUp("b")
+  if (logoBrake || (logoBrakeClock && (!allowDisarm || spinning))) {
+    logoBrakeClock = true
+    const eng = getEngine()
+    if (eng && !logoAudioClockOn) {
+      logoAudioClockOn = true
+      setPlatterAudioClock(() => eng.ctx.currentTime * 1000)
+    }
     return
   }
-  setTransport(
-    m === "playing" ? { velocity: DEG_PER_SEC_AT_1X * deckCruise(d), rate: windUp(d) } : m === "paused" ? windDown(d) : null,
-    d
-  )
+  if (!logoBrakeClock && !logoAudioClockOn) return
+  logoBrakeClock = false
+  logoAudioClockOn = false
+  setPlatterAudioClock(null)
 }
 const applyTransport = () => {
   driveHidden()
   for (const d of DECKS) {
     if (decks[d].mode === "playing") decks[d].started = true
-    applyDeckTransport(d)
   }
+  // Arm the shared audio clock before the kick so the first brake step
+  // already integrates on AudioContext time. Disarm only after the kick,
+  // once a release has finished winding back up.
+  syncLogoBrakeClock(false)
+  setPairedTransport(transportOf("a"), transportOf("b"))
   // Transport (and the immediate platter kick) must land before slip/vinyl.
   updateSlip()
+  syncLogoBrakeClock()
 }
 
 // Auto gain: every track plays at about the same loudness. A static gain per
@@ -2518,11 +2552,15 @@ export const installPlayer = () => {
   onSoundChange(() => {
     slipSent.a = slipSent.b = ""
     updateSlip()
+    syncLogoBrakeClock()
     pushKeyLock()
     pushKeyShift()
     syncUi()
   })
-  onPlatterWork(updateSlip)
+  onPlatterWork(() => {
+    updateSlip()
+    syncLogoBrakeClock()
+  })
 
   document.addEventListener("click", (e) => {
     const el = (e.target as Element | null)?.closest?.(".cd-scene, .cd-hint")
