@@ -47,7 +47,12 @@ test("reset returns trim to the 0 dB default", () => {
   assert.equal(formatTrimDb(3), "+3")
   assert.equal(formatTrimDb(-4.5), "−4.5")
   assert.equal(formatTrimDb(6), "+6")
-  assert.equal(formatTrimDb(TRIM_DB_MAX), "+6.7")
+  assert.equal(formatTrimDb(4.5), "+4.5")
+  assert.equal(formatTrimDb(-6.5), "−6.5")
+  assert.equal(formatTrimDb(6.6), "+6.6")
+  assert.equal(formatTrimDb(trimPosToDb(99)), "+6.6")
+  assert.equal(formatTrimDb(TRIM_DB_MAX), `+${TRIM_DB_MAX.toFixed(2)}`)
+  assert.equal(formatTrimDb(TRIM_DB_MAX - 0.004), `+${TRIM_DB_MAX.toFixed(2)}`)
   assert.equal(formatTrimDb(-13), "−13")
 })
 

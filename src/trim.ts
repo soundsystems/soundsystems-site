@@ -43,6 +43,9 @@ export const trimMidiToPos = (v: number) => {
 export const trimMidiToDb = (v: number) => trimPosToDb(trimMidiToPos(v))
 
 export const formatTrimDb = (db: number) => {
+  if (Number.isFinite(db) && Math.abs(db - TRIM_DB_MAX) <= 0.005) {
+    return `+${TRIM_DB_MAX.toFixed(2)}`
+  }
   const n = Math.round(db * 10) / 10
   if (n === 0) return "0"
   const mag = Math.abs(n)
