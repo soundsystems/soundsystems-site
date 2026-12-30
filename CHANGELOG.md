@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.83 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:45:00+00:00" -->
+
+### services
+
+- picking a **colors** theme now fades the **services** disc ring on iPhone too. **3hunna** mode turns that ring purple, then the ring returns to the previous theme.
+
 ## 0.15.82 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:23:00+00:00" -->
 

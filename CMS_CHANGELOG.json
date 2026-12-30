@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "iphone-services-disc-ring",
+      "date": "2026-12-30",
+      "version": "0.15.83",
+      "kind": "release",
+      "title": "iPhone services disc ring",
+      "summary": "The services disc ring now follows the selected colors theme on iPhone, and 3hunna mode turns that ring purple. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "pearl-case-logo",
       "date": "2026-12-30",
       "version": "0.15.82",

@@ -246,10 +246,26 @@ html {
   background: #000;
   color: #ededed;
   color-scheme: dark;
-  --cd-ring-a: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
-  --cd-ring-b: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
+  --cd-ring-a: conic-gradient(from 200deg, #000 0%, #000 100%);
+  --cd-ring-b: conic-gradient(from 200deg, #000 0%, #000 100%);
   --cd-ring-op-a: 0;
   --cd-ring-op-b: 0;
+}
+@supports (background: conic-gradient(from 200deg in oklch, #000 0%, #fff 100%)) {
+  html {
+    --cd-ring-a: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
+    --cd-ring-b: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
+  }
+}
+@property --cd-ring-op-a {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --cd-ring-op-b {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }
 
 /* The kit parks an unstyled dialog as a strip along the top of the viewport.
@@ -683,6 +699,7 @@ html {
 .cd-ring-swap {
   position: absolute;
   inset: 0;
+  z-index: 0;
   border-radius: 50%;
   pointer-events: none;
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
