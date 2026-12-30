@@ -466,6 +466,17 @@ html {
 .cd-scene {
   container-type: size;
   container-name: cd-scene;
+  /* Font tokens live here so 3.1cqw is the disc, matching main. The label is
+     its own container, and cqw on the label would shrink the type. */
+  --cd-label-font: clamp(0.68rem, 2.4vw, 0.9rem);
+  --cd-font: var(--cd-label-font);
+  --cd-side-font: calc(var(--cd-label-font) * 0.8);
+  --cd-item-lh: calc(var(--cd-font) * 1.35);
+  --cd-name-lh: calc(var(--cd-font) * 1.35);
+  --cd-side-lh: calc(var(--cd-side-font) * 1.35);
+  --cd-name-mb: calc(var(--cd-font) * 0.15);
+  --cd-base: calc(var(--cd-font) * 0.34);
+  --cd-side-base: calc(var(--cd-side-font) * 0.32);
   display: block;
   width: min(88vw, 30rem);
   aspect-ratio: 1;
@@ -536,6 +547,47 @@ html {
 /* Album light animates only during cover changes, independently per deck.
    Inherited typed values let the existing fixed-direction surfaces use the
    same tint without touching the rotation or audio loop. */
+@property --cd-font {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 14.4px;
+}
+@property --cd-side-font {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 11.52px;
+}
+@property --cd-item-lh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 19.44px;
+}
+@property --cd-name-lh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 19.44px;
+}
+@property --cd-side-lh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 15.552px;
+}
+@property --cd-name-mb {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 2.16px;
+}
+@property --cd-base {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 4.896px;
+}
+@property --cd-side-base {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 3.68px;
+}
+
 @property --platter-tint {
   syntax: "<color>";
   inherits: true;
@@ -634,6 +686,16 @@ html {
    The back is pre-rotated so its text reads normally once flipped. */
 .cd-face {
   transform: translateZ(0.01px);
+  /* Resolve disc-relative lengths here. The label is a container, so an
+     inherited 3.1cqw would otherwise shrink to the label when the arcs use it. */
+  --cd-font: var(--cd-label-font);
+  --cd-side-font: calc(var(--cd-label-font) * 0.8);
+  --cd-item-lh: calc(var(--cd-font) * 1.35);
+  --cd-name-lh: calc(var(--cd-font) * 1.35);
+  --cd-side-lh: calc(var(--cd-side-font) * 1.35);
+  --cd-name-mb: calc(var(--cd-font) * 0.15);
+  --cd-base: calc(var(--cd-font) * 0.34);
+  --cd-side-base: calc(var(--cd-side-font) * 0.32);
 }
 
 .cd-back {
@@ -902,19 +964,22 @@ html {
 
 /* Dark printed label in the middle keeps the text readable. */
 .cd-label {
-  /* cqw, not %, so the hub stays 6% of the label when this length is reused
-     inside font-size. A percentage there would resolve against the font. */
+  /* cqw here is the label, used only for radii. Type sizes come from the scene. */
   container-type: inline-size;
   container-name: cd-label;
+  --cd-rim: 50cqw;
   --cd-hub: calc(6cqw + 23px);
-  --cd-side-lh: calc(0.8em * 1.35);
-  --cd-name-lh: 1.35em;
-  --cd-item-lh: 1.35em;
-  --cd-name-mb: 0.15em;
-  --cd-base: 0.28em;
-  --cd-font: 1em;
-  --cd-side-font: 0.8em;
-  --cd-arc-lift: 0px;
+  --cd-edge: 3px;
+  --cd-items: 4;
+  /* Original hub stack, then shifted out so the side label uses the rim.
+     Each step is the original line box, so neighboring rings stay apart. */
+  --cd-top-outer: calc(
+    var(--cd-hub) + var(--cd-item-lh) / 2
+    + (var(--cd-items) - 1) * var(--cd-item-lh)
+    + var(--cd-item-lh) / 2 + var(--cd-name-mb) + var(--cd-name-lh) / 2
+    + var(--cd-name-lh) / 2 + var(--cd-side-lh) / 2
+  );
+  --cd-shift: max(0px, calc(var(--cd-rim) - var(--cd-side-lh) / 2 - var(--cd-edge) - var(--cd-top-outer)));
   position: relative;
   z-index: 1;
   width: 74%;
@@ -947,12 +1012,21 @@ html {
   pointer-events: none;
 }
 
-.cd-arc-top {
-  --cd-arc-r: calc(var(--cd-arc-mid) - var(--cd-base) + var(--cd-arc-lift));
+.cd-arc {
+  --cd-arc-r: calc(var(--cd-arc-mid) - var(--cd-base));
 }
 
-.cd-arc-bottom {
-  --cd-arc-r: calc(var(--cd-arc-mid) - var(--cd-base) + var(--cd-arc-lift));
+.cd-arc-side {
+  --cd-arc-r: calc(var(--cd-arc-mid) - var(--cd-side-base));
+}
+
+/* Same arc as the top half, rotated as a whole so the bottom reads upside
+   down at rest and upright once that half spins to the top. */
+.cd-rot {
+  position: absolute;
+  inset: 0;
+  transform: rotate(180deg);
+  pointer-events: none;
 }
 
 .cd-arc text {
@@ -986,18 +1060,15 @@ html {
   font-weight: 400;
 }
 
-/* Scale type with the label so the lists fit the circle on small phones. */
+/* Scale type with the disc so the lists fit the circle on small phones.
+   Side labels stay 0.8em of the label, which is what main actually renders. */
 @container cd-scene (max-width: 400px) {
-  .cd-label {
-    --cd-name-lh: calc(3.1cqw * 1.08);
-    --cd-item-lh: calc(3.1cqw * 1.08);
-    --cd-name-mb: calc(3.1cqw * 0.15);
-    --cd-base: calc(3.1cqw * 0.28);
+  .cd-face {
     --cd-font: 3.1cqw;
-    --cd-side-font: 2.8cqw;
-  }
-  .cd-hole {
-    width: 10%;
+    --cd-item-lh: calc(3.1cqw * 1.08);
+    --cd-name-lh: calc(3.1cqw * 1.08);
+    --cd-name-mb: calc(3.1cqw * 0.15);
+    --cd-base: calc(3.1cqw * 0.34);
   }
 }
 

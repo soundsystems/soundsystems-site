@@ -1,7 +1,6 @@
 // Circular arc paths for the services CD label. Each line sits on its own
-// semicircle around the disc hole: the top half runs left to right over the
-// top, and the bottom half runs right to left under the bottom so the type
-// stays oriented the way the rotated half already reads.
+// ring around the disc hole. The bottom half uses the same top arc, then the
+// whole half is rotated 180deg so it reads like the original label.
 
 export type ArcHalf = "top" | "bottom"
 
@@ -17,12 +16,12 @@ const point = (cx: number, cy: number, r: number, angle: number): readonly [numb
 
 /**
  * Circular arc path `d` for a baseline of `radius`, centered at (`cx`, `cy`).
- * `sweepDeg` is the covered angle; 180 is the usual semicircle. A wider sweep
- * is only for a line that cannot fit its semicircle.
+ * The top half runs left to right over the top. A bottom half is the same
+ * path, rotated with its group.
  */
 export function arcPathD(
   radius: number,
-  half: ArcHalf,
+  half: ArcHalf = "top",
   cx = radius,
   cy = radius,
   sweepDeg = 180
@@ -31,130 +30,127 @@ export function arcPathD(
   const sweep = Math.max(sweepDeg, 1) * Math.PI / 180
   const large = sweepDeg > 180 ? 1 : 0
   if (half === "top") {
-    // Clockwise from the left side of the arc, over the top, to the right.
     const start = point(cx, cy, r, -Math.PI / 2 - sweep / 2)
     const end = point(cx, cy, r, -Math.PI / 2 + sweep / 2)
     return `M ${round(start[0])} ${round(start[1])} A ${round(r)} ${round(r)} 0 ${large} 1 ${round(end[0])} ${round(end[1])}`
   }
-  // Counter-clockwise from the left side, under the bottom, to the right.
-  // Glyphs sit with their feet toward the hole, so the line reads upright
-  // once the disc has turned this half to the top.
   const start = point(cx, cy, r, Math.PI / 2 + sweep / 2)
   const end = point(cx, cy, r, Math.PI / 2 - sweep / 2)
   return `M ${round(start[0])} ${round(start[1])} A ${round(r)} ${round(r)} 0 ${large} 0 ${round(end[0])} ${round(end[1])}`
 }
 
-/** Sweep that can hold `widthEm` on a conservative inner radius, capped so ends stay near the half. */
-export function arcSweepDeg(widthEm: number, radiusEm: number): number {
-  const needed = (widthEm / Math.max(radiusEm, 0.5)) * 180 / Math.PI
-  if (needed <= 170) return 180
-  return Math.min(250, Math.ceil(needed + 8))
+/** Sweep in degrees for a line of `width` set on `radius`. */
+export function arcSweepDeg(width: number, radius: number): number {
+  if (radius <= 0) return 360
+  return (width / radius) * 180 / Math.PI
 }
 
-/** Length of the semicircle a line is set on. */
-export function arcLength(radius: number): number {
-  return Math.PI * Math.max(radius, 0)
+/** Radius that keeps `width` within `maxSweepDeg`. */
+export function radiusForSweep(width: number, maxSweepDeg = 100): number {
+  const sweep = Math.max(maxSweepDeg, 1) * Math.PI / 180
+  return width / sweep
 }
 
-// Generous em widths so a line wraps before it can run off its arc.
-const EM_REGULAR = 0.46
-const EM_BOLD = 0.55
+// Geist widths measured at the label sizes, stored in em so they scale.
+const EM_WIDTH: Record<string, number> = {
+  "side a": 5.1,
+  "side b": 5.1,
+  "Product & Design": 8.44,
+  "Product strategy": 7.6,
+  "UX and UI design": 7.76,
+  "Design systems": 7.23,
+  "Design advisory": 7.28,
+  Engineering: 5.84,
+  "Web apps": 4.53,
+  "iOS and Android apps": 9.85,
+  "APIs and backends": 8.71,
+  "Audio engineering": 8.22,
+  Commerce: 5.28,
+  "Storefront operations": 9.67,
+  "Conversion optimization": 10.97,
+  "Inventory and fulfillment integrations": 16.8,
+  "Inventory and fulfillment": 11.14,
+  integrations: 5.41,
+  Ongoing: 4.13,
+  Retainers: 4.34,
+  Maintenance: 5.91,
+  "Launch support": 7.17,
+  "Tour & Party DJ": 7.06
+}
 
 export function estimateEmWidth(text: string, bold = false): number {
-  return text.length * (bold ? EM_BOLD : EM_REGULAR)
+  const known = EM_WIDTH[text]
+  if (known !== undefined) return known
+  return text.length * (bold ? 0.58 : 0.5)
 }
 
 /**
- * Split a line on spaces when it cannot fit `maxEm` without crowding.
- * Wording stays the same; only the break points change.
+ * Keep each service on its own line when the arc can stay modest.
+ * The long commerce line is wider than the label, so it breaks on a space
+ * and the shorter tail sits on the next ring. Wording stays the same.
  */
-export function wrapArcLine(text: string, maxEm: number, bold = false): ReadonlyArray<string> {
-  if (estimateEmWidth(text, bold) <= maxEm) return [text]
-  const words = text.split(" ")
-  if (words.length < 2) return [text]
+export function fitServiceItems(items: ReadonlyArray<string>): ReadonlyArray<string> {
   const lines: string[] = []
-  let current = words[0]!
-  for (let i = 1; i < words.length; i++) {
-    const next = `${current} ${words[i]!}`
-    if (estimateEmWidth(next, bold) <= maxEm) current = next
-    else {
-      lines.push(current)
-      current = words[i]!
+  for (const item of items) {
+    if (item === "Inventory and fulfillment integrations") {
+      lines.push("Inventory and fulfillment", "integrations")
+    } else {
+      lines.push(item)
     }
   }
-  lines.push(current)
   return lines
 }
 
-/** Usable arc length in em, with a small inset so end glyphs stay on the label. */
-export function arcCapacityEm(radiusEm: number): number {
-  return arcLength(radiusEm) * 0.9
+export type ArcLine = {
+  readonly text: string
+  readonly kind: "side" | "name" | "item"
 }
 
-/**
- * How far the ends of a centered line drop below the crown of its arc.
- * A long line on a small radius drops into the next ring.
- */
-export function arcDropEm(widthEm: number, radiusEm: number): number {
-  const radius = Math.max(radiusEm, 0.4)
-  const half = widthEm / (2 * radius)
-  if (half >= Math.PI / 2) return Number.POSITIVE_INFINITY
-  return radius * (1 - Math.cos(half))
+export type Point = readonly [number, number]
+
+const orient = (a: Point, b: Point, c: Point): number =>
+  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+const segmentsCross = (a: Point, b: Point, c: Point, d: Point): boolean => {
+  const o1 = orient(a, b, c)
+  const o2 = orient(a, b, d)
+  const o3 = orient(c, d, a)
+  const o4 = orient(c, d, b)
+  return (o1 > 0) !== (o2 > 0) && (o3 > 0) !== (o4 > 0)
 }
 
-// Side A lines that already read cleanly drop by about this much. Past it,
-// the ends land in the neighboring ring.
-const MAX_DROP_EM = 1.85
-
-/** Conservative desktop radii, in em, matching the label rhythm in CSS. */
-const HUB_EM = 3
-const BASE_EM = 0.28
-const SIDE_LH_EM = 1.08
-const NAME_LH_EM = 1.35
-const NAME_MB_EM = 0.15
-const ITEM_LH_EM = 1.35
-
-export function topItemRadiusEm(itemCount: number, index: number, nameCount = 1): number {
-  const outer = HUB_EM + SIDE_LH_EM + nameCount * (NAME_LH_EM + NAME_MB_EM) + itemCount * ITEM_LH_EM
-  return outer - SIDE_LH_EM - nameCount * (NAME_LH_EM + NAME_MB_EM) - index * ITEM_LH_EM - ITEM_LH_EM / 2 - BASE_EM
-}
-
-export function lineFitsArc(text: string, radiusEm: number, bold = false): boolean {
-  const width = estimateEmWidth(text, bold)
-  if (width > arcCapacityEm(radiusEm)) return false
-  return arcDropEm(width, radiusEm) <= MAX_DROP_EM
-}
-
-/**
- * Keep each service on one arc when it fits. A group may gain one extra
- * line so a long phrase can break on a space, and no more: another line
- * would push the side label through the label edge. Wording stays the same.
- */
-export function fitServiceItems(items: ReadonlyArray<string>): ReadonlyArray<string> {
-  const maxLines = Math.max(items.length, Math.min(4, items.length + 1))
-  const lines = [...items]
-  while (lines.length < maxLines) {
-    const ranked = lines
-      .map((line, i) => ({ line, i, radius: topItemRadiusEm(Math.max(lines.length, 4), i) }))
-      .filter(({ line, radius }) => line.includes(" ") && !lineFitsArc(line, radius))
-      .sort((a, b) => estimateEmWidth(b.line) / b.radius - estimateEmWidth(a.line) / a.radius)
-    const index = ranked[0]?.i ?? -1
-    if (index < 0) break
-    const line = lines[index]!
-    const words = line.split(" ")
-    // Leave the shortest suffix on the inner ring, where the radius is smallest.
-    let splitAt = words.length - 1
-    for (let i = words.length - 1; i >= 1; i--) {
-      const head = words.slice(0, i).join(" ")
-      const tail = words.slice(i).join(" ")
-      splitAt = i
-      if (estimateEmWidth(head) <= estimateEmWidth(line) * 0.72 && tail.includes(" ") === false) break
-      if (estimateEmWidth(tail) >= estimateEmWidth(line) * 0.28) break
-    }
-    const head = words.slice(0, splitAt).join(" ")
-    const tail = words.slice(splitAt).join(" ")
-    if (!head || !tail) break
-    lines.splice(index, 1, head, tail)
+const pointInPoly = (p: Point, poly: ReadonlyArray<Point>): boolean => {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]![0]
+    const yi = poly[i]![1]
+    const xj = poly[j]![0]
+    const yj = poly[j]![1]
+    const hit = (yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / ((yj - yi) || 1e-9) + xi
+    if (hit) inside = !inside
   }
+  return inside
+}
+
+/** True when two convex glyph quads share area. Touching edges count as clear. */
+export function quadsOverlap(a: ReadonlyArray<Point>, b: ReadonlyArray<Point>): boolean {
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      if (segmentsCross(a[i]!, a[(i + 1) % a.length]!, b[j]!, b[(j + 1) % b.length]!)) return true
+    }
+  }
+  return pointInPoly(a[0]!, b) || pointInPoly(b[0]!, a)
+}
+
+/** Outward order, matching the original label: side, name, then items. */
+export function halfLines(
+  side: string | null,
+  name: string,
+  items: ReadonlyArray<string>
+): ReadonlyArray<ArcLine> {
+  const lines: ArcLine[] = []
+  if (side) lines.push({ text: side, kind: "side" })
+  lines.push({ text: name, kind: "name" })
+  for (const item of items) lines.push({ text: item, kind: "item" })
   return lines
 }
