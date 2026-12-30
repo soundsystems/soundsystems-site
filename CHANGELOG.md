@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### services
+
+- the **services** disc now curves **side a** and **side b** along the left and right of the label, and the group names start nearer the rim.
+
 ## 0.15.80 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
 

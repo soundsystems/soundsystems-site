@@ -1,6 +1,7 @@
 // Measure the services CD arcs in a browser. Checks rendered font size against
-// the expected main sizes, radial steps, rim and hole clearance, and whether
-// rotated ink boxes from different lines intersect.
+// the expected main sizes, radial steps, rim and hole clearance, whether
+// rotated ink boxes from different lines intersect, and whether the curved
+// side marks clear every arc, the hole, and the rim.
 //
 //   node scripts/measure-cd-arcs.mjs http://localhost:5173/
 //
@@ -97,10 +98,18 @@ async function readFace(page, faceSel) {
       const e = new DOMPoint(end.x, end.y).matrixTransform(ctm)
       let sweep = Math.abs(Math.atan2(e.y - cy, e.x - cx) - Math.atan2(s.y - cy, s.x - cx)) * 180 / Math.PI
       if (sweep > 180) sweep = 360 - sweep
+      const first = glyphs[0]?.[0]
+      const last = glyphs[glyphs.length - 1]?.[0]
       return {
         text: text.textContent,
-        half: svg.closest(".cd-rot") ? "bottom" : "top",
-        kind: svg.classList.contains("cd-arc-side") ? "side" : "item",
+        half: svg.classList.contains("cd-arc-side") ? "mark" : svg.closest(".cd-rot") ? "bottom" : "top",
+        kind: svg.classList.contains("cd-arc-name") ? "name" : svg.classList.contains("cd-arc-side") ? "side" : "item",
+        hidden: svg.getAttribute("aria-hidden") === "true",
+        clock: svg.classList.contains("cd-arc-side")
+          ? ((first?.[0] ?? cx) >= cx ? "right" : "left")
+          : null,
+        startY: first?.[1] ?? 0,
+        endY: last?.[1] ?? 0,
         font: +(parseFloat(cs.fontSize) * scale).toFixed(2),
         radius: svg.getBoundingClientRect().width / 2,
         glyphs,
@@ -120,6 +129,21 @@ async function readFace(page, faceSel) {
 
 function audit(label, face, expect) {
   const problems = []
+  const marks = face.lines.filter((line) => line.kind === "side")
+  if (marks.length !== 2) problems.push(`${label} expected 2 side marks, got ${marks.length}`)
+  if (marks.filter((line) => line.hidden).length !== 1) {
+    problems.push(`${label} expected one decorative side mark`)
+  }
+  const right = marks.find((line) => line.clock === "right")
+  const left = marks.find((line) => line.clock === "left")
+  if (!right || right.startY >= right.endY) problems.push(`${label} right side mark should read top to bottom`)
+  if (!left || left.startY <= left.endY) problems.push(`${label} left side mark should read bottom to top`)
+  const topName = face.lines.find((line) => line.kind === "name" && line.half === "top")
+  const bottomName = face.lines.find((line) => line.kind === "name" && line.half === "bottom")
+  if (!topName || !bottomName) problems.push(`${label} missing a group heading`)
+  else if (Math.abs(topName.radius - bottomName.radius) > 0.6) {
+    problems.push(`${label} heading radii ${topName.radius.toFixed(2)} vs ${bottomName.radius.toFixed(2)}`)
+  }
   for (const line of face.lines) {
     const want = line.kind === "side" ? expect.side : expect.item
     if (Math.abs(line.font - want) > 0.05) {
@@ -160,6 +184,7 @@ function audit(label, face, expect) {
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-gpu"] })
 const problems = []
+const radii = []
 for (const vp of viewports) {
   const page = await browser.newPage({
     viewport: { width: vp.width, height: vp.height },
@@ -169,10 +194,25 @@ for (const vp of viewports) {
   await page.evaluate(() => document.fonts.ready)
   await page.locator(".cd-scene").scrollIntoViewIfNeeded()
   await page.waitForTimeout(200)
-  problems.push(...audit(`${vp.name} A`, await readFace(page, ".cd-face:not(.cd-back)"), vp))
+  const faceA = await readFace(page, ".cd-face:not(.cd-back)")
+  problems.push(...audit(`${vp.name} A`, faceA, vp))
   await page.locator(".cd-scene").click()
   await page.waitForTimeout(900)
-  problems.push(...audit(`${vp.name} B`, await readFace(page, ".cd-face.cd-back"), vp))
+  const faceB = await readFace(page, ".cd-face.cd-back")
+  problems.push(...audit(`${vp.name} B`, faceB, vp))
+  for (const [side, face] of [["A", faceA], ["B", faceB]]) {
+    const topName = face.lines.find((line) => line.kind === "name" && line.half === "top")
+    const bottomName = face.lines.find((line) => line.kind === "name" && line.half === "bottom")
+    radii.push({
+      view: vp.name,
+      side,
+      top: topName ? +topName.radius.toFixed(2) : null,
+      bottom: bottomName ? +bottomName.radius.toFixed(2) : null,
+      topMaxR: topName ? +topName.maxR.toFixed(2) : null,
+      bottomMaxR: bottomName ? +bottomName.maxR.toFixed(2) : null,
+      labelR: +face.labelR.toFixed(2)
+    })
+  }
   await page.close()
 }
 await browser.close()
@@ -181,4 +221,5 @@ if (problems.length) {
   console.error(problems.join("\n"))
   process.exit(1)
 }
-console.log("PASS arcs: fonts, steps, clearance, and rotated ink boxes")
+console.log(JSON.stringify(radii, null, 2))
+console.log("PASS arcs: fonts, steps, clearance, markers, and rotated ink boxes")

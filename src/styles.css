@@ -971,15 +971,15 @@ html {
   --cd-hub: calc(6cqw + 23px);
   --cd-edge: 3px;
   --cd-items: 4;
-  /* Original hub stack, then shifted out so the side label uses the rim.
+  /* Hub stack, then shifted out so the group heading uses the rim.
      Each step is the original line box, so neighboring rings stay apart. */
   --cd-top-outer: calc(
     var(--cd-hub) + var(--cd-item-lh) / 2
     + (var(--cd-items) - 1) * var(--cd-item-lh)
     + var(--cd-item-lh) / 2 + var(--cd-name-mb) + var(--cd-name-lh) / 2
-    + var(--cd-name-lh) / 2 + var(--cd-side-lh) / 2
+    + var(--cd-name-lh) / 2
   );
-  --cd-shift: max(0px, calc(var(--cd-rim) - var(--cd-side-lh) / 2 - var(--cd-edge) - var(--cd-top-outer)));
+  --cd-shift: max(0px, calc(var(--cd-rim) - var(--cd-name-lh) / 2 - var(--cd-edge) - var(--cd-top-outer)));
   position: relative;
   z-index: 1;
   width: 74%;
@@ -1017,6 +1017,8 @@ html {
 }
 
 .cd-arc-side {
+  /* Follow the label rim at 3 and 9, concentric with the disc. */
+  --cd-arc-mid: calc(var(--cd-rim) - var(--cd-edge) - var(--cd-side-lh) / 2);
   --cd-arc-r: calc(var(--cd-arc-mid) - var(--cd-side-base));
 }
 
