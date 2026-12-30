@@ -17,25 +17,29 @@ import {
 import {
   advancePadGlow,
   beatPhase,
-  clearClipLamp,
+  bufferPeakRms,
+  clearClipLadder,
   clearVuPeaks,
-  clipLampOn,
+  clipGlowAmt,
+  clipLadderOn,
+  inTrackOverSegs,
   lightPadGlow,
   meterDelta,
   N,
-  newClipLamp,
+  newClipLadder,
   newVuMeter,
+  overloadSteps,
   padGlowAbove,
   padTrailAbove,
-  peakAbs,
   PHASE_LOCK,
   phaseDelta,
   restVuMeter,
-  stepClipLamp,
+  stepClipLadder,
   stepVuMeter,
   vuAfterglow,
   vuAriaNow,
   vuBackingSize,
+  vuCapSkipSegs,
   vuCoolWhite,
   vuFallbackSize,
   vuHeardBpm,
@@ -50,7 +54,9 @@ import {
   vuTintFollow,
   vuTintSettled,
   VU_ARIA_MS,
-  type ClipLampState,
+  VU_OVER_SEGS,
+  VU_OVER_STEPS,
+  type ClipLadderState,
   type VuMeterState,
   type VuRgb
 } from "./phosphor-levels.ts"
@@ -88,8 +94,8 @@ let padWatched: Element | null = null
 let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
 const vuMeter: Record<Deck, VuMeterState> = { a: newVuMeter(), b: newVuMeter() }
-const clipLamp: Record<Deck, ClipLampState> = { a: newClipLamp(), b: newClipLamp() }
-const clipOn: Record<Deck, boolean> = { a: false, b: false }
+const clipLadder: Record<Deck, ClipLadderState> = { a: newClipLadder(), b: newClipLadder() }
+const clipSteps: Record<Deck, number> = { a: -1, b: -1 }
 const vuTintNow: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
 const vuTintTo: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
 const vuTintSrc: Record<Deck, string> = { a: "", b: "" }
@@ -113,6 +119,9 @@ uniform float uPeakL;
 uniform float uPeakR;
 uniform float uSegs;
 uniform float uGlow;
+uniform float uOver;
+uniform float uOverSkip;
+uniform float uOverSegs;
 uniform vec3 uTint;
 vec3 mixRgb(vec3 a, vec3 b, float t) {
   return a + (b - a) * t;
@@ -131,10 +140,23 @@ vec3 channelCol(vec2 uv, float xCenter, float halfW, float level, float peak) {
   float base = 0.075;
   float body = insideX * maskSeg;
   vec3 cool = vec3(0.92, 0.96, 1.0);
+  vec3 clip = vec3(1.0, 0.36, 0.22);
   vec3 guide = mixRgb(cool, uTint, 0.5);
   vec3 litC = mixRgb(cool, uTint, 0.14);
   vec3 trailC = mixRgb(cool, uTint, 0.58);
   vec3 peakC = mixRgb(cool, uTint, 0.18);
+  float fromTop = segs - 1.0 - floor(uv.y * segs);
+  float inZone = step(uOverSkip, fromTop + 0.01) * (1.0 - step(uOverSkip + uOverSegs, fromTop + 0.01));
+  float zoneBot = uOverSkip + uOverSegs - 1.0;
+  float litFromBot = zoneBot - fromTop;
+  float redOn = inZone * step(litFromBot + 0.5, uOver);
+  float zoneGuide = inZone * (1.0 - lit);
+  guide = mixRgb(guide, clip, max(redOn, zoneGuide));
+  litC = mixRgb(litC, clip, redOn);
+  trailC = mixRgb(trailC, clip, inZone);
+  float overY = 1.0 - (uOverSkip + uOverSegs) / segs;
+  float overTop = 1.0 - uOverSkip / segs;
+  peakC = mixRgb(peakC, clip, step(overY, peak) * (1.0 - step(overTop, peak)));
   float v = body * (base + lit * 0.88 + decay);
   vec3 rgb = guide * body * base + litC * body * lit * 0.88 + trailC * body * trail;
   rgb += peakC * insideX * pk;
@@ -162,6 +184,9 @@ type VuGl = {
   uPeakR: WebGLUniformLocation | null
   uSegs: WebGLUniformLocation | null
   uGlow: WebGLUniformLocation | null
+  uOver: WebGLUniformLocation | null
+  uOverSkip: WebGLUniformLocation | null
+  uOverSegs: WebGLUniformLocation | null
   uTint: WebGLUniformLocation | null
 }
 
@@ -267,6 +292,9 @@ const ensureVuGl = () => {
     uPeakR: gl.getUniformLocation(prog, "uPeakR"),
     uSegs: gl.getUniformLocation(prog, "uSegs"),
     uGlow: gl.getUniformLocation(prog, "uGlow"),
+    uOver: gl.getUniformLocation(prog, "uOver"),
+    uOverSkip: gl.getUniformLocation(prog, "uOverSkip"),
+    uOverSegs: gl.getUniformLocation(prog, "uOverSegs"),
     uTint: gl.getUniformLocation(prog, "uTint")
   }
   bindVuGl(vuGl)
@@ -354,7 +382,9 @@ const drawVu2d = (
   meter: VuMeterState,
   segs: number,
   glow: boolean,
-  tint: VuRgb
+  tint: VuRgb,
+  over: number,
+  skip: number
 ) => {
   ctx.fillStyle = "#000"
   ctx.fillRect(0, 0, w, h)
@@ -379,7 +409,7 @@ const drawVu2d = (
       const after = glow ? vuAfterglow(mid, level) : 0
       const v = Math.min(1, 0.075 + lit * 0.88 + after)
       const bloom = v * v * v * 0.22
-      const rgb = rgb255(vuSegmentRgb(mid, tint, segs, lit, lit ? 0 : after))
+      const rgb = rgb255(vuSegmentRgb(mid, tint, segs, lit, lit ? 0 : after, over, skip))
       const a = Math.min(1, v + bloom)
       ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${a.toFixed(3)})`
       ctx.fillRect(x, cellTop, cw, ch)
@@ -387,14 +417,23 @@ const drawVu2d = (
     if (peak > 0.004) {
       const thick = Math.max(1, Math.round(h / segs / 5))
       const y = Math.max(0, Math.min(h - thick, Math.round((1 - peak) * h - thick / 2)))
-      const rgb = rgb255(vuPeakRgb(peak, tint, segs))
+      const rgb = rgb255(vuPeakRgb(peak, tint, segs, skip))
       ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.95)`
       ctx.fillRect(x, y, cw, thick)
     }
   }
 }
 
-const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean, tint: VuRgb) => {
+const drawVuGl = (
+  meter: VuMeterState,
+  w: number,
+  h: number,
+  segs: number,
+  glow: boolean,
+  tint: VuRgb,
+  over: number,
+  skip: number
+) => {
   const gpu = ensureVuGl()
   if (!gpu) return false
   const { canvas, gl } = gpu
@@ -413,6 +452,9 @@ const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow:
   gl.uniform1f(gpu.uPeakR, meter.r.peak)
   gl.uniform1f(gpu.uSegs, segs)
   gl.uniform1f(gpu.uGlow, glow ? 1 : 0)
+  gl.uniform1f(gpu.uOver, over)
+  gl.uniform1f(gpu.uOverSkip, skip)
+  gl.uniform1f(gpu.uOverSegs, VU_OVER_SEGS)
   gl.uniform3f(gpu.uTint, tint.r, tint.g, tint.b)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   return !gl.isContextLost()
@@ -462,10 +504,12 @@ const drawMeter = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
   const meter = vuMeter[deck]
   const segs = box.segs || vuSegmentCount(box.cssH)
   const tint = vuTintNow[deck]
-  if (drawVuGl(meter, box.w, box.h, segs, glow, tint) && vuGl) {
+  const over = inTrackOverSegs(clipLadder[deck].steps)
+  const skip = vuCapSkipSegs(box.cssH, segs)
+  if (drawVuGl(meter, box.w, box.h, segs, glow, tint, over, skip) && vuGl) {
     ctx.drawImage(vuGl.canvas, 0, 0, box.w, box.h)
   } else {
-    drawVu2d(ctx, box.w, box.h, meter, segs, glow, tint)
+    drawVu2d(ctx, box.w, box.h, meter, segs, glow, tint, over, skip)
   }
   syncMeterAria(c, deck, nowMs)
 }
@@ -506,19 +550,25 @@ const drawPhase = () => {
   ctx.fillRect(mid - d * span - tw / 2, 0, tw, h)
 }
 
-const syncClipUi = (deck: Deck, on: boolean) => {
-  if (clipOn[deck] === on) return
-  clipOn[deck] = on
+const syncClipUi = (deck: Deck, steps: number) => {
+  if (clipSteps[deck] === steps) return
+  clipSteps[deck] = steps
+  const on = steps > 0
+  const top = steps >= VU_OVER_STEPS
+  const glow = clipGlowAmt(steps)
   for (const el of document.querySelectorAll<HTMLElement>(`.dj-fader.is-vol[data-deck="${deck}"]`)) {
     el.classList.toggle("is-clip", on)
+    el.classList.toggle("is-clip-top", top)
+    if (on) el.style.setProperty("--clip-glow", glow.toFixed(3))
+    else el.style.removeProperty("--clip-glow")
   }
 }
 
 const restClipUi = () => {
-  clearClipLamp(clipLamp.a)
-  clearClipLamp(clipLamp.b)
-  syncClipUi("a", false)
-  syncClipUi("b", false)
+  clearClipLadder(clipLadder.a)
+  clearClipLadder(clipLadder.b)
+  syncClipUi("a", 0)
+  syncClipUi("b", 0)
 }
 
 const restMeters = () => {
@@ -557,7 +607,7 @@ const applyPad = (x: number, y: number) => {
 }
 
 const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
-  if (!an) return 0
+  if (!an) return { peak: 0, rms: 0 }
   let buf = slot === "a" ? timeA : timeB
   if (!buf || buf.length !== an.fftSize) {
     buf = new Float32Array(an.fftSize)
@@ -565,13 +615,13 @@ const readPeak = (an: AnalyserNode | undefined, slot: Deck) => {
     else timeB = buf
   }
   an.getFloatTimeDomainData(buf)
-  return peakAbs(buf)
+  return bufferPeakRms(buf)
 }
 
 /** Existing channel tap is one AnalyserNode. Time-domain reads are mono. */
 const readVuPeaks = (an: AnalyserNode | undefined, slot: Deck) => {
-  const peak = readPeak(an, slot)
-  return { peak, ...vuStereoLevels(peak) }
+  const { peak, rms } = readPeak(an, slot)
+  return { peak, rms, ...vuStereoLevels(peak) }
 }
 
 const padBusy = () => dragging || latched || Math.abs(padX) > DEAD || Math.abs(snapX) > 0.001
@@ -604,11 +654,11 @@ const tick = (nowMs: number, snap: boolean) => {
   const muted = !isSoundOn()
   let live = false
   for (const d of ["a", "b"] as const) {
-    const sample = muted ? { peak: 0, l: 0, r: 0 } : readVuPeaks(engine?.channelAnalyser(d), d)
+    const sample = muted ? { peak: 0, rms: 0, l: 0, r: 0 } : readVuPeaks(engine?.channelAnalyser(d), d)
     stepVuMeter(vuMeter[d], sample.l, sample.r, dt, now, snap, deckHoldS(d))
-    stepClipLamp(clipLamp[d], sample.peak, now, deckHoldS(d))
-    const clipping = clipLampOn(clipLamp[d], now)
-    syncClipUi(d, clipping)
+    stepClipLadder(clipLadder[d], overloadSteps(sample.peak, sample.rms), now, deckHoldS(d), snap)
+    const clipping = clipLadderOn(clipLadder[d])
+    syncClipUi(d, clipLadder[d].steps)
     stepDeckTint(d, dt, snap)
     if (vuMeterLive(vuMeter[d], sample.peak, SILENT) || clipping) live = true
   }
