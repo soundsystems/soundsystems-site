@@ -11,6 +11,7 @@ import { AppRoute } from "./routes.ts"
 import { PITCH_RANGE_DEFAULT, PITCH_RANGES, pitchPadLabel, pitchPadSemitone } from "./pitch-play.ts"
 import { KEY_SHIFT_MAX, KEY_SHIFT_MIN, keyShiftAngle } from "./key-shift.ts"
 import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
+import { arcPathD, fitServiceItems, halfLines } from "./cd-arc.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -149,27 +150,90 @@ const DiscGlint = AppDef.fragment((h) =>
   h.span.class("disc-glint").attr("aria-hidden", "true").children(h.span.class("disc-glint-tex"))
 )
 
+const arcSlug = (text: string): string =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+
+type ArcKind = "side" | "name" | "item"
+
 const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) => {
   const groups = sides.filter((group) => group.side === side)
-  const top = groups.slice(0, 1)
-  const bottom = groups.slice(1)
-  const group = (g: (typeof sides)[number]) =>
-    h.div.key(g.name).class("cd-group").children(
-      h.h3.class("cd-group-name").children(g.name),
-      h.ul.children(g.items.map((item) => h.li.key(item).children(item)))
-    )
+  const topGroup = groups[0]!
+  const bottomGroup = groups[1]!
+  const topItems = fitServiceItems(topGroup.items)
+  const bottomItems = fitServiceItems(bottomGroup.items)
+  const topLines = halfLines(`side ${side.toLowerCase()}`, topGroup.name, topItems)
+  const bottomLines = halfLines(null, bottomGroup.name, bottomItems)
+  const prefix = `cd-arc-${side.toLowerCase()}`
+  const shift = "var(--cd-shift)"
+
+  const arc = (id: string, text: string, mid: string, kind: ArcKind) =>
+    h.svg
+      .key(id)
+      .class(
+        "cd-arc",
+        kind === "side" && "cd-arc-side",
+        kind === "name" && "cd-arc-name",
+        kind === "item" && "cd-arc-item"
+      )
+      .attrs({
+        viewBox: "0 0 100 100",
+        style: `--cd-arc-mid:${mid}`
+      })
+      .children(
+        h.defs.children(
+          h.path.attrs({ id, d: arcPathD(50, "top", 50, 50) })
+        ),
+        h.svgText
+          .class(
+            kind === "side" && "cd-side font-mono section-heading",
+            kind === "name" && "cd-group-name",
+            kind === "item" && "cd-arc-copy"
+          )
+          .attrs({ "text-anchor": "middle" })
+          .children(
+            h.textPath.attrs({ href: `#${id}`, startOffset: "50%" }).children(text)
+          )
+      )
+
+  // Same rhythm as the straight label, bent onto rings. The stack starts at
+  // the hub and shifts out toward the rim so inner lines get a larger radius.
+  // Neighboring centers stay one line-height apart.
+  const topMid = (index: number, lines: typeof topLines): string => {
+    const line = lines[index]!
+    const itemsAfter = lines.slice(index + 1).filter((entry) => entry.kind === "item").length
+    const inner = `calc(var(--cd-hub) + var(--cd-item-lh) / 2 + ${shift})`
+    if (line.kind === "item") {
+      return `calc(${inner} + ${itemsAfter} * var(--cd-item-lh))`
+    }
+    const itemCount = lines.filter((entry) => entry.kind === "item").length
+    const name = `calc(${inner} + ${Math.max(itemCount - 1, 0)} * var(--cd-item-lh) + var(--cd-item-lh) / 2 + var(--cd-name-mb) + var(--cd-name-lh) / 2)`
+    if (line.kind === "name") return name
+    return `calc(${name} + var(--cd-name-lh) / 2 + var(--cd-side-lh) / 2)`
+  }
+
+  const topSide = topMid(0, topLines)
+  const topOuter = `calc(${topSide} + var(--cd-side-lh) / 2)`
+  const bottomMid = (index: number): string => {
+    const line = bottomLines[index]!
+    const name = `calc(${topOuter} - var(--cd-name-lh) / 2)`
+    if (line.kind === "name") return name
+    const itemIndex = index - 1
+    return `calc(${name} - var(--cd-name-lh) / 2 - var(--cd-name-mb) - var(--cd-item-lh) / 2 - ${itemIndex} * var(--cd-item-lh))`
+  }
+
+  const topItemCount = topLines.filter((line) => line.kind === "item").length
+
   return h.div.class("cd-face", back && "cd-back").attr("aria-hidden", hidden ? "true" : "false").children(
     h.div.class("cd-grooves"),
     DiscGlint(h),
-    h.div.class("cd-label").children(
-      h.div.class("cd-half cd-half-top").children(
-        h.p.class("cd-side font-mono section-heading").children(`side ${side.toLowerCase()}`),
-        top.map(group)
+    h.div.class("cd-label").attrs({ style: `--cd-items:${topItemCount}` }).children(
+      ...topLines.map((line, index) =>
+        arc(`${prefix}-top-${index}-${arcSlug(line.text)}`, line.text, topMid(index, topLines), line.kind)
       ),
       h.span.class("cd-hole").attr("aria-hidden", "true"),
       h.div.class("cd-rot").children(
-        h.div.class("cd-half cd-half-bottom").children(
-          bottom.map(group)
+        ...bottomLines.map((line, index) =>
+          arc(`${prefix}-bottom-${index}-${arcSlug(line.text)}`, line.text, bottomMid(index), line.kind)
         )
       )
     )
