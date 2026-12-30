@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.15.81 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:20:00+00:00" -->
+
 ### wordmark
 
 - the **sound systems** titlemark now keeps the purple 300-mode colors at rest, and while it opens and cycles.
