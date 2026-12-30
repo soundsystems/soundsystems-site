@@ -6,6 +6,7 @@
 
 import type { Deck } from "./cd-drag.ts"
 import { getEngine, loadEngine } from "./sound.ts"
+import { isColorModel, writeColorModel } from "./color-model.ts"
 import { heardCamelot, KEY_SHIFT_MAX, KEY_SHIFT_MIN } from "./key-shift.ts"
 import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
 import {
@@ -604,25 +605,38 @@ const tools: Tool[] = [
   },
   {
     name: "get_master_color",
-    description: "Whether the master color stage is on. Default is on. The mixer UI has no control for this.",
+    description: "Whether the master color stage is on, and which hidden model is selected. Default is on and lem.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     async execute() {
       const engine = getEngine() ?? (await loadEngine())
       if (!engine) return { error: "sound is not running" }
-      return { on: engine.masterColor() }
+      return { on: engine.masterColor(), model: engine.masterColorModel() }
     }
   },
   {
     name: "set_master_color",
-    description: "Turn the master color stage on or off for A/B. Default is on. Does not change the visible mixer.",
-    inputSchema: { type: "object", properties: { on: { type: "boolean" } }, required: ["on"], additionalProperties: false },
+    description: "Turn the master color stage on or off, and optionally set the hidden model to lem, urei or boz. Default is on and lem.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        on: { type: "boolean" },
+        model: { type: "string", enum: ["lem", "urei", "boz"] }
+      },
+      additionalProperties: false
+    },
     async execute(a) {
-      if (typeof a.on !== "boolean") throw new Bad("on must be true or false")
+      if (a.on !== undefined && typeof a.on !== "boolean") throw new Bad("on must be true or false")
+      if (a.model !== undefined && !isColorModel(a.model)) throw new Bad("model must be lem, urei or boz")
+      if (a.on === undefined && a.model === undefined) throw new Bad("pass on or model")
       const engine = getEngine() ?? (await loadEngine())
       if (!engine) return { error: "sound is not running" }
-      engine.setMasterColor(a.on)
-      return { on: engine.masterColor() }
+      if (typeof a.on === "boolean") engine.setMasterColor(a.on)
+      if (isColorModel(a.model)) {
+        writeColorModel(a.model)
+        engine.setMasterColorModel(a.model)
+      }
+      return { on: engine.masterColor(), model: engine.masterColorModel() }
     }
   }
 ]
