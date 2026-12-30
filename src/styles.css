@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+:root {
+  --sndsys-purple: #DDA8FF;
+  --sndsys-pink: #F8C4EA;
+  --sndsys-peach: #FFD3C4;
+  --sndsys-pearl: #FFF3EC;
+  --sndsys-pearl-cool: #EFFBF3;
+  --sndsys-mint: #C6F5D8;
+  --sndsys-cyan: #A6E6FF;
+  --sndsys-peri: #C9C6FF;
+  --sndsys-ink: #14110F;
+  --sndsys-disc: #0D0B0A;
+  --sndsys-spindle: #000;
+  --sndsys-fg: #ededed;
+  --sndsys-line: rgb(255 243 236 / 0.48);
+}
+
 @layer base {
 /* Art that is set but not decoded yet (slow network past the crossfade wait)
    keeps its 20px slot, invisible, so the title doesn't jump sideways when the

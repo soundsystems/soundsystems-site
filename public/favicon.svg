@@ -1,38 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="3" y="2" width="58" height="60" rx="3" fill="#ffffff" fill-opacity="0.06" stroke="#ededed" stroke-width="2"/>
-  <rect x="7" y="6" width="50" height="52" rx="1.5" fill="none" stroke="#ededed" stroke-width="1" stroke-opacity="0.35"/>
-  <g stroke="#ededed" stroke-width="1.4" fill="none" opacity="0.8">
-    <path d="M9 12v4M9 12h4"/>
-    <path d="M55 12v4M55 12h-4"/>
-    <path d="M9 52v-4M9 52h4"/>
-    <path d="M55 52v-4M55 52h-4"/>
-  </g>
-  <circle cx="32" cy="32" r="21" fill="#111" stroke="#ededed" stroke-width="1.6"/>
-  <circle cx="32" cy="32" r="20" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
-  <path d="M32 11A21 21 0 0 1 37.44 11.72" stroke="#E2ABFC" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M37.44 11.72A21 21 0 0 1 42.5 13.81" stroke="#EBB2F5" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M42.5 13.81A21 21 0 0 1 46.85 17.15" stroke="#F2B9F0" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M46.85 17.15A21 21 0 0 1 50.19 21.5" stroke="#F7C1EB" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M50.19 21.5A21 21 0 0 1 52.28 26.56" stroke="#FEC5E0" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M52.28 26.56A21 21 0 0 1 53 32" stroke="#FFC9D2" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M53 32A21 21 0 0 1 52.28 37.44" stroke="#FFCFC8" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M52.28 37.44A21 21 0 0 1 50.19 42.5" stroke="#FFD7C8" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M50.19 42.5A21 21 0 0 1 46.85 46.85" stroke="#FFE3D6" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M46.85 46.85A21 21 0 0 1 42.5 50.19" stroke="#FFEFE6" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M42.5 50.19A21 21 0 0 1 37.44 52.28" stroke="#F9F7EB" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M37.44 52.28A21 21 0 0 1 32 53" stroke="#EAFAF0" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M32 53A21 21 0 0 1 26.56 52.28" stroke="#D5F7E2" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M26.56 52.28A21 21 0 0 1 21.5 50.19" stroke="#C2F5DB" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M21.5 50.19A21 21 0 0 1 17.15 46.85" stroke="#B4F3E4" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M17.15 46.85A21 21 0 0 1 13.81 42.5" stroke="#ABEFEF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M13.81 42.5A21 21 0 0 1 11.72 37.44" stroke="#A6EBF8" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M11.72 37.44A21 21 0 0 1 11 32" stroke="#A7E4FF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M11 32A21 21 0 0 1 11.72 26.56" stroke="#ADDDFF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M11.72 26.56A21 21 0 0 1 13.81 21.5" stroke="#B6D4FF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M13.81 21.5A21 21 0 0 1 17.15 17.15" stroke="#C2CBFF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M17.15 17.15A21 21 0 0 1 21.5 13.81" stroke="#CAC3FF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M21.5 13.81A21 21 0 0 1 26.56 11.72" stroke="#D0B9FF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <path d="M26.56 11.72A21 21 0 0 1 32 11" stroke="#D8AEFF" stroke-width="2" stroke-opacity="0.55" fill="none" stroke-linecap="butt"/>
-  <circle cx="32" cy="32" r="9" fill="none" stroke="#ededed" stroke-width="1.2" stroke-opacity="0.8"/>
-  <circle cx="32" cy="32" r="4.2" fill="#000" stroke="#ededed" stroke-width="1.2"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="#14110F" stroke="#FFF3EC" stroke-width="1.5" stroke-opacity="0.48"/>
+  <circle cx="32" cy="32" r="20.32" fill="#0D0B0A"/>
+  <path d="M31.19 11.70A20.32 20.32 0 0 1 38.04 13.00" stroke="#E2ABFC" stroke-width="6.66" fill="none"/>
+  <path d="M36.47 11.99A20.32 20.32 0 0 1 42.86 14.82" stroke="#EBB2F5" stroke-width="6.66" fill="none"/>
+  <path d="M41.45 14.01A20.32 20.32 0 0 1 46.93 18.22" stroke="#F2B9F0" stroke-width="6.66" fill="none"/>
+  <path d="M45.78 17.07A20.32 20.32 0 0 1 49.99 22.55" stroke="#F7C1EB" stroke-width="6.66" fill="none"/>
+  <path d="M49.18 21.14A20.32 20.32 0 0 1 51.82 27.53" stroke="#FEC5E0" stroke-width="6.66" fill="none"/>
+  <path d="M51.40 25.96A20.32 20.32 0 0 1 52.30 32.81" stroke="#FFC9D2" stroke-width="6.66" fill="none"/>
+  <path d="M52.30 31.19A20.32 20.32 0 0 1 51.40 38.04" stroke="#FFCFC8" stroke-width="6.66" fill="none"/>
+  <path d="M51.82 36.47A20.32 20.32 0 0 1 49.18 42.86" stroke="#FFD7C8" stroke-width="6.66" fill="none"/>
+  <path d="M49.99 41.45A20.32 20.32 0 0 1 45.78 46.93" stroke="#FFE3D6" stroke-width="6.66" fill="none"/>
+  <path d="M46.93 45.78A20.32 20.32 0 0 1 41.45 49.99" stroke="#FFEFE6" stroke-width="6.66" fill="none"/>
+  <path d="M42.86 49.18A20.32 20.32 0 0 1 36.47 51.82" stroke="#F9F7EB" stroke-width="6.66" fill="none"/>
+  <path d="M38.04 51.40A20.32 20.32 0 0 1 31.19 52.30" stroke="#EAFAF0" stroke-width="6.66" fill="none"/>
+  <path d="M32.81 52.30A20.32 20.32 0 0 1 25.96 51.40" stroke="#D5F7E2" stroke-width="6.66" fill="none"/>
+  <path d="M27.53 51.82A20.32 20.32 0 0 1 21.14 49.18" stroke="#C2F5DB" stroke-width="6.66" fill="none"/>
+  <path d="M22.55 49.99A20.32 20.32 0 0 1 17.07 45.78" stroke="#B4F3E4" stroke-width="6.66" fill="none"/>
+  <path d="M18.22 46.93A20.32 20.32 0 0 1 14.01 41.45" stroke="#ABEFEF" stroke-width="6.66" fill="none"/>
+  <path d="M14.82 42.86A20.32 20.32 0 0 1 11.99 36.47" stroke="#A6EBF8" stroke-width="6.66" fill="none"/>
+  <path d="M13.00 38.04A20.32 20.32 0 0 1 11.70 31.19" stroke="#A7E4FF" stroke-width="6.66" fill="none"/>
+  <path d="M11.70 32.81A20.32 20.32 0 0 1 13.00 25.96" stroke="#ADDDFF" stroke-width="6.66" fill="none"/>
+  <path d="M11.99 27.53A20.32 20.32 0 0 1 14.82 21.14" stroke="#B6D4FF" stroke-width="6.66" fill="none"/>
+  <path d="M14.01 22.55A20.32 20.32 0 0 1 18.22 17.07" stroke="#C2CBFF" stroke-width="6.66" fill="none"/>
+  <path d="M17.07 18.22A20.32 20.32 0 0 1 22.55 14.01" stroke="#CAC3FF" stroke-width="6.66" fill="none"/>
+  <path d="M21.14 14.82A20.32 20.32 0 0 1 27.53 11.99" stroke="#D0B9FF" stroke-width="6.66" fill="none"/>
+  <path d="M25.96 13.00A20.32 20.32 0 0 1 32.81 11.70" stroke="#D8AEFF" stroke-width="6.66" fill="none"/>
+  <circle cx="32" cy="32" r="6.66" fill="#FFF3EC"/>
+  <circle cx="32" cy="32" r="3.3" fill="#0D0B0A"/>
 </svg>
