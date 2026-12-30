@@ -1,6 +1,9 @@
 # Developer Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="unreported" -->
+
+- The home titlemark is plain at rest again: `frameWord` uses the motor envelope, so a fresh load, pause and stop paint the h1 gray. While a layer is lit, the default look and `?tm=a` paint the `dblcup` ramp and keep the current play stretch and zoom. `?tm=b` adds dash-row dots at 66% of the square height and holds stretch at 1. `?tm=c` keeps those dash rows and the play stretch, matching the 300-mode frame without calling `setMode300` or changing pitch. Rest `h1` boxes stay at the pre-play size.
 
 ## 0.15.83 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:45:00+00:00" -->
