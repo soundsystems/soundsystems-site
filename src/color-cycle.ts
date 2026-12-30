@@ -1,7 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
+import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleColorsLift, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
 import { isHeld, isSpinningUp, isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
@@ -416,6 +416,10 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
   const placed = scalePlayBox(painted, originX, originY, fitted, shiftX, 0)
   if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
   const headerBottom = header?.bottom ?? 0
+  if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
+  // Play zoom grows the painted mark down toward the colors select. Lift it
+  // with the same open progress so the extra gap eases in and back out.
+  shiftY -= playScaleColorsLift(fitted, maxFitted)
   if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
   const transform = `translate(${shiftX}px, ${shiftY}px) scale(${fitted})`
   if (text.style.transform !== transform) {
