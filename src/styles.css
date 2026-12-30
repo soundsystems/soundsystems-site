@@ -188,7 +188,7 @@
   }
 }
 .cc-palette:focus-visible {
-  outline: 2px solid #9fe8ff;
+  outline: 2px solid #A6E6FF;
   outline-offset: 2px;
 }
 
@@ -645,16 +645,16 @@ html {
     /* Flat black veil at 66.66% so the pastel ring sits closer to the vinyl. */
     linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
     conic-gradient(
-      from 200deg,
-      #d9d9d9 0deg,
-      #9fe8ff 45deg,
-      #c9d6ff 90deg,
-      #e0a8ff 135deg,
-      #ffc9e3 180deg,
-      #ffe39a 225deg,
-      #c8ffd8 270deg,
-      #a8f0ff 315deg,
-      #d9d9d9 360deg
+      from 200deg in oklch,
+      #DDA8FF 0%,
+      #F8C4EA 16%,
+      #FFD3C4 30%,
+      #FFF3EC 41%,
+      #EFFBF3 47%,
+      #C6F5D8 55%,
+      #A6E6FF 72%,
+      #C9C6FF 88%,
+      #DDA8FF 100%
     );
 }
 
@@ -668,16 +668,16 @@ html {
       /* Same 66.66% veil as the fallback ring, stacked under the hole mask. */
       linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
       conic-gradient(
-        from 200deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 0deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.18), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.74), #9fe8ff)) 45deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.25), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.88), #c9d6ff)) 90deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.44), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.71), #e0a8ff)) 135deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.62), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.44), #ffc9e3)) 180deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.59), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.20), #ffe39a)) 225deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.45), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.17), #c8ffd8)) 270deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.27), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.33), #a8f0ff)) 315deg,
-        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 360deg
+        from 200deg in oklch,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #DDA8FF)) 0%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.18), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.74), #F8C4EA)) 16%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.25), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.44), #FFD3C4)) 30%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.44), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.22), #FFF3EC)) 41%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.33), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.22), #EFFBF3)) 47%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.45), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.17), #C6F5D8)) 55%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.27), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.33), #A6E6FF)) 72%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.25), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.48), #C9C6FF)) 88%,
+        color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #DDA8FF)) 100%
       );
   }
 }

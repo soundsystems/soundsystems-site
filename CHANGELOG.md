@@ -7,6 +7,10 @@
 - the **services** disc now curves **side a** and **side b** along the left and right of the label, and the group names start nearer the rim.
 - the pastel ring on the **services** disc is darker, so it sits closer to the black vinyl.
 
+### brand
+
+- the disc ring, jewel-case logo and favicon now use the warm pearl palette.
+
 ## 0.15.80 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
 
