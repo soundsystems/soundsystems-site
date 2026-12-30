@@ -64,7 +64,7 @@ test("desktop keeps the key dial under the knobs and hides the phone sync copy",
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-side \{\s*display:\s*contents;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-sync-mobile \{\s*display:\s*none;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-outer-tools \{\s*display:\s*flex;/)
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-sync \{\s*display:\s*flex;/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-spacer\.is-pitch \{\s*display:\s*block;/)
   assert.match(
     css,
     /\.mixer-chan\[data-deck="a"\] \.mixer-knobs,[\s\S]*?\.mixer-chan\[data-deck="a"\] \.mixer-key \{\s*padding-left:\s*calc\(44px \+ 0\.25rem\);/
@@ -82,13 +82,12 @@ test("phone chip and pitch sync share one row, with 6.66px extra below", () => {
   assert.match(phone, /\.mixer-side \{[\s\S]*margin-bottom:\s*6\.66px;/)
 })
 
-test("desktop pitch sync sits on the chip row with 6.66px extra below", () => {
-  assert.match(css, /\.mixer-head-sync \{\s*display:\s*none;/)
-  assert.match(
-    css,
-    /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-sync \{\s*display:\s*flex;\s*\/\* 44px sync vs 30px chip: drop the sync so both centres share one line\. \*\/\s*margin-bottom:\s*calc\(\(30px - 44px\) \/ 2\);/
-  )
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-chan-head \{\s*margin-bottom:\s*6\.66px;/)
+test("desktop keeps pitch sync under 33/66 and does not add the phone 6.66px gap", () => {
+  assert.match(css, /\.mixer-head-spacer \{\s*display:\s*none;/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-spacer\.is-pitch \{\s*display:\s*block;/)
+  assert.doesNotMatch(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-chan-head \{\s*margin-bottom:\s*6\.66px;/)
+  const phone = phoneMixer()
+  assert.match(phone, /margin-bottom:\s*6\.66px/)
 })
 
 test("phone mixer channels keep the faders, knobs, stems and pills spanning the strip", () => {
