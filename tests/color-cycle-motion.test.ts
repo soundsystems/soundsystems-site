@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
 import { newAudibleHold, stepAudibleHold, titleLightColor } from "../src/color-cycle-volume.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
@@ -81,15 +81,16 @@ test("play zoom uses phone, tablet and wide desktop tiers", () => {
   assert.equal(maxPlayScaleForLayout(false, 1920), 3.33)
 })
 
-test("play zoom padding clears the header above and the copy below", () => {
+test("play zoom stays inside the resting header and selected-works gap", () => {
   assert.equal(WORDMARK_PLAY_CLEARANCE, 11)
-  const rest = { left: 352.5, top: 110.73, right: 758.38, bottom: 230.39 }
-  const visual = scalePlayBox(rest, 555.44, 170.56, 3.33)
-  const pads = playScaleClearancePads(visual, 88, 252)
-  assert.ok(pads.top > 0)
-  assert.ok(pads.bottom > 0)
-  assert.ok(visual.top + pads.top >= 88 + 11 - 1e-6)
-  assert.ok(visual.bottom + pads.top + 11 <= 252 + pads.top + pads.bottom + 1e-6)
+  const originY = 170.56
+  const fitted = clampPlayScaleY(3.33, originY, 110.73, 230.39, 88 + 11, 252 - 11)
+  assert.ok(fitted < 3.33)
+  assert.ok(fitted > 1)
+  const visual = scalePlayBox({ left: 352.5, top: 110.73, right: 758.38, bottom: 230.39 }, 555.44, originY, fitted)
+  assert.ok(visual.top >= 88 + 11 - 1e-6)
+  assert.ok(visual.bottom <= 252 - 11 + 1e-6)
+  assert.equal(clampPlayScaleY(1.66, 248, 170, 334, 99, 404), 1.66)
 })
 
 test("play zoom clamps to the padded viewport and shifts back on screen", () => {
