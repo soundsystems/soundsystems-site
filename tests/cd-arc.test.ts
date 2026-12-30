@@ -7,12 +7,24 @@ import {
   fitServiceItems,
   halfLines,
   quadsOverlap,
-  radiusForSweep
+  radiusForSweep,
+  sideArcPathD
 } from "../src/cd-arc.ts"
 
 test("top arc runs left to right over the top of the circle", () => {
   assert.equal(arcPathD(40, "top", 40, 40), "M 0 40 A 40 40 0 0 1 80 40")
   assert.equal(arcPathD(50, "top"), "M 0 50 A 50 50 0 0 1 100 50")
+})
+
+test("side marks curve through 3 and 9 and read upright-ish", () => {
+  const right = sideArcPathD(50, "right", 50, 50, 48)
+  const left = sideArcPathD(50, "left", 50, 50, 48)
+  assert.match(right, /^M /)
+  assert.match(left, /^M /)
+  const rightStartY = Number(right.split(" ")[2])
+  const leftStartY = Number(left.split(" ")[2])
+  assert.ok(rightStartY < 50)
+  assert.ok(leftStartY > 50)
 })
 
 test("a wider top arc still starts on the left and ends on the right", () => {

@@ -11,7 +11,7 @@ import { AppRoute } from "./routes.ts"
 import { PITCH_RANGE_DEFAULT, PITCH_RANGES, pitchPadLabel, pitchPadSemitone } from "./pitch-play.ts"
 import { KEY_SHIFT_MAX, KEY_SHIFT_MIN, keyShiftAngle } from "./key-shift.ts"
 import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
-import { arcPathD, fitServiceItems, halfLines } from "./cd-arc.ts"
+import { arcPathD, fitServiceItems, halfLines, sideArcPathD } from "./cd-arc.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -161,10 +161,11 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
   const bottomGroup = groups[1]!
   const topItems = fitServiceItems(topGroup.items)
   const bottomItems = fitServiceItems(bottomGroup.items)
-  const topLines = halfLines(`side ${side.toLowerCase()}`, topGroup.name, topItems)
+  const topLines = halfLines(null, topGroup.name, topItems)
   const bottomLines = halfLines(null, bottomGroup.name, bottomItems)
   const prefix = `cd-arc-${side.toLowerCase()}`
   const shift = "var(--cd-shift)"
+  const sideCopy = `side ${side.toLowerCase()}`
 
   const arc = (id: string, text: string, mid: string, kind: ArcKind) =>
     h.svg
@@ -206,19 +207,38 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
       return `calc(${inner} + ${itemsAfter} * var(--cd-item-lh))`
     }
     const itemCount = lines.filter((entry) => entry.kind === "item").length
-    const name = `calc(${inner} + ${Math.max(itemCount - 1, 0)} * var(--cd-item-lh) + var(--cd-item-lh) / 2 + var(--cd-name-mb) + var(--cd-name-lh) / 2)`
-    if (line.kind === "name") return name
-    return `calc(${name} + var(--cd-name-lh) / 2 + var(--cd-side-lh) / 2)`
+    return `calc(${inner} + ${Math.max(itemCount - 1, 0)} * var(--cd-item-lh) + var(--cd-item-lh) / 2 + var(--cd-name-mb) + var(--cd-name-lh) / 2)`
   }
 
-  const topSide = topMid(0, topLines)
-  const topOuter = `calc(${topSide} + var(--cd-side-lh) / 2)`
+  // Top and bottom headings share the outer ring, so both stacks start at the rim.
+  const topName = topMid(0, topLines)
   const bottomMid = (index: number): string => {
     const line = bottomLines[index]!
-    const name = `calc(${topOuter} - var(--cd-name-lh) / 2)`
-    if (line.kind === "name") return name
+    if (line.kind === "name") return topName
     const itemIndex = index - 1
-    return `calc(${name} - var(--cd-name-lh) / 2 - var(--cd-name-mb) - var(--cd-item-lh) / 2 - ${itemIndex} * var(--cd-item-lh))`
+    return `calc(${topName} - var(--cd-name-lh) / 2 - var(--cd-name-mb) - var(--cd-item-lh) / 2 - ${itemIndex} * var(--cd-item-lh))`
+  }
+
+  const sideMark = (clock: "left" | "right", duplicate: boolean) => {
+    const id = `${prefix}-side-${clock}`
+    return h.svg
+      .key(id)
+      .class("cd-arc", "cd-arc-side")
+      .attrs({
+        viewBox: "0 0 100 100",
+        ...(duplicate ? { "aria-hidden": "true" } : {})
+      })
+      .children(
+        h.defs.children(
+          h.path.attrs({ id, d: sideArcPathD(50, clock, 50, 50) })
+        ),
+        h.svgText
+          .class("cd-side font-mono section-heading")
+          .attrs({ "text-anchor": "middle" })
+          .children(
+            h.textPath.attrs({ href: `#${id}`, startOffset: "50%" }).children(sideCopy)
+          )
+      )
   }
 
   const topItemCount = topLines.filter((line) => line.kind === "item").length
@@ -230,6 +250,8 @@ const CdFace = AppDef.fragment((h, side: Side, back: boolean, hidden: boolean) =
       ...topLines.map((line, index) =>
         arc(`${prefix}-top-${index}-${arcSlug(line.text)}`, line.text, topMid(index, topLines), line.kind)
       ),
+      sideMark("right", false),
+      sideMark("left", true),
       h.span.class("cd-hole").attr("aria-hidden", "true"),
       h.div.class("cd-rot").children(
         ...bottomLines.map((line, index) =>

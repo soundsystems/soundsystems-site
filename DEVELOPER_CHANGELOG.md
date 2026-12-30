@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Services disc side marks leave the top arc and curve along the label rim at the left and right. The right mark reads top to bottom; the left mark reads bottom to top. The right mark is the accessible copy; the left mark is `aria-hidden` so the side is announced once. Top and bottom group headings share the outer ring, shifted so that ring sits at the rim. `scripts/measure-cd-arcs.mjs` now measures the curved side marks with the arcs.
+
 ## 0.15.80 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
 

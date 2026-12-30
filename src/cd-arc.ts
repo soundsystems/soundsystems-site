@@ -39,6 +39,31 @@ export function arcPathD(
   return `M ${round(start[0])} ${round(start[1])} A ${round(r)} ${round(r)} 0 ${large} 0 ${round(end[0])} ${round(end[1])}`
 }
 
+export type SideClock = "left" | "right"
+
+/**
+ * Side-mark arc on the label rim. Right reads top to bottom through 3 o'clock.
+ * Left reads bottom to top through 9 o'clock, so both stay upright-ish.
+ */
+export function sideArcPathD(
+  radius: number,
+  clock: SideClock,
+  cx = radius,
+  cy = radius,
+  sweepDeg = 48
+): string {
+  const r = Math.max(radius, 0)
+  const half = Math.max(sweepDeg, 1) * Math.PI / 360
+  if (clock === "right") {
+    const start = point(cx, cy, r, -half)
+    const end = point(cx, cy, r, half)
+    return `M ${round(start[0])} ${round(start[1])} A ${round(r)} ${round(r)} 0 0 1 ${round(end[0])} ${round(end[1])}`
+  }
+  const start = point(cx, cy, r, Math.PI - half)
+  const end = point(cx, cy, r, Math.PI + half)
+  return `M ${round(start[0])} ${round(start[1])} A ${round(r)} ${round(r)} 0 0 1 ${round(end[0])} ${round(end[1])}`
+}
+
 /** Sweep in degrees for a line of `width` set on `radius`. */
 export function arcSweepDeg(width: number, radius: number): number {
   if (radius <= 0) return 360
