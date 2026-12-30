@@ -19,20 +19,16 @@ export { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { clampKeyShift } from "./key-shift.ts"
 import {
-  COLOR_DC_HZ,
-  COLOR_DC_Q,
-  COLOR_HIGH_DB,
-  COLOR_HIGH_HZ,
-  COLOR_HIGH_Q,
-  COLOR_LOW_DB,
-  COLOR_LOW_HZ,
-  COLOR_LOW_Q,
-  COLOR_MAKEUP,
-  COLOR_PREGAIN,
+  COLOR_VOICES,
   LIM_PREGAIN,
-  colorSatCurve,
+  colorSatCurveFor,
   softClipCurve
 } from "./master-color.ts"
+import {
+  COLOR_XFADE_S,
+  readColorModel,
+  type ColorModel
+} from "./color-model.ts"
 import {
   applyGlidedGain,
   CHAN_TRIM_GLIDE_S,
@@ -1252,6 +1248,9 @@ export type Engine = {
   /** Color stage between the master XY filter and the limiter. Default on. */
   setMasterColor(on: boolean): void
   masterColor(): boolean
+  /** Hidden color model. Default lem. Crossfades without a click. */
+  setMasterColorModel(model: ColorModel): void
+  masterColorModel(): ColorModel
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
@@ -1557,39 +1556,108 @@ export const createEngine = async (
   // Color stage, voiced after a late-1980s Italian club mixer: a little
   // low-end weight, a soft air rolloff, then asymmetric saturation with
   // DC blocking. Always on; WebMCP can bypass it for A/B.
-  const colorLow = ctx.createBiquadFilter()
-  colorLow.type = "lowshelf"
-  colorLow.frequency.value = COLOR_LOW_HZ
-  colorLow.gain.value = COLOR_LOW_DB
-  colorLow.Q.value = COLOR_LOW_Q
-  const colorHigh = ctx.createBiquadFilter()
-  colorHigh.type = "highshelf"
-  colorHigh.frequency.value = COLOR_HIGH_HZ
-  colorHigh.gain.value = COLOR_HIGH_DB
-  colorHigh.Q.value = COLOR_HIGH_Q
-  const colorIn = ctx.createGain()
-  colorIn.gain.value = COLOR_PREGAIN
-  const colorShaper = ctx.createWaveShaper()
-  colorShaper.curve = colorSatCurve()
-  colorShaper.oversample = "4x"
-  const colorDc = ctx.createBiquadFilter()
-  colorDc.type = "highpass"
-  colorDc.frequency.value = COLOR_DC_HZ
-  colorDc.Q.value = COLOR_DC_Q
-  const colorMakeup = ctx.createGain()
-  colorMakeup.gain.value = COLOR_MAKEUP
-  colorLow.connect(colorHigh).connect(colorIn).connect(colorShaper).connect(colorDc).connect(colorMakeup).connect(limIn)
+  // A second identical chain is used only while the hidden model crossfades.
+  type ColorChain = {
+    low: BiquadFilterNode
+    high: BiquadFilterNode
+    inn: GainNode
+    shaper: WaveShaperNode
+    dc: BiquadFilterNode
+    makeup: GainNode
+    out: GainNode
+  }
+  const makeColorChain = (): ColorChain => {
+    const low = ctx.createBiquadFilter()
+    low.type = "lowshelf"
+    const high = ctx.createBiquadFilter()
+    high.type = "highshelf"
+    const inn = ctx.createGain()
+    const shaper = ctx.createWaveShaper()
+    shaper.oversample = "4x"
+    const dc = ctx.createBiquadFilter()
+    dc.type = "highpass"
+    const makeup = ctx.createGain()
+    const out = ctx.createGain()
+    low.connect(high).connect(inn).connect(shaper).connect(dc).connect(makeup).connect(out).connect(limIn)
+    return { low, high, inn, shaper, dc, makeup, out }
+  }
+  const paintChain = (chain: ColorChain, model: ColorModel) => {
+    const voice = COLOR_VOICES[model]
+    chain.low.frequency.value = voice.lowHz
+    chain.low.gain.value = voice.lowDb
+    chain.low.Q.value = voice.lowQ
+    chain.high.frequency.value = voice.highHz
+    chain.high.gain.value = voice.highDb
+    chain.high.Q.value = voice.highQ
+    chain.inn.gain.value = voice.pregain
+    chain.shaper.curve = colorSatCurveFor(model)
+    chain.dc.frequency.value = voice.dcHz
+    chain.dc.Q.value = voice.dcQ
+    chain.makeup.gain.value = voice.makeup
+  }
+  const colorA = makeColorChain()
+  const colorB = makeColorChain()
+  let colorModel: ColorModel = readColorModel()
+  let colorLive: 0 | 1 = 0
+  paintChain(colorA, colorModel)
+  paintChain(colorB, colorModel)
+  colorA.out.gain.value = 1
+  colorB.out.gain.value = 0
   let colorOn = true
+  let colorFadeTimer = 0
+  const liveChain = () => (colorLive === 0 ? colorA : colorB)
+  const idleChain = () => (colorLive === 0 ? colorB : colorA)
   const routeColor = (on: boolean) => {
     colorOn = on
     try {
-      mLp.disconnect(colorLow)
+      mLp.disconnect(colorA.low)
+    } catch {}
+    try {
+      mLp.disconnect(colorB.low)
     } catch {}
     try {
       mLp.disconnect(limIn)
     } catch {}
-    if (on) mLp.connect(colorLow)
+    if (on) mLp.connect(liveChain().low)
     else mLp.connect(limIn)
+  }
+  const fadeCurve = (up: boolean) => {
+    const n = 33
+    const c = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      const x = i / (n - 1)
+      c[i] = up ? Math.sin(x * Math.PI * 0.5) : Math.cos(x * Math.PI * 0.5)
+    }
+    return c
+  }
+  const setColorModel = (model: ColorModel) => {
+    if (model === colorModel) return
+    colorModel = model
+    if (!colorOn) {
+      paintChain(liveChain(), model)
+      return
+    }
+    const from = liveChain()
+    const to = idleChain()
+    paintChain(to, model)
+    try {
+      mLp.connect(to.low)
+    } catch {}
+    const t = ctx.currentTime
+    from.out.gain.cancelScheduledValues(t)
+    to.out.gain.cancelScheduledValues(t)
+    from.out.gain.setValueCurveAtTime(fadeCurve(false), t, COLOR_XFADE_S)
+    to.out.gain.setValueCurveAtTime(fadeCurve(true), t, COLOR_XFADE_S)
+    colorLive = colorLive === 0 ? 1 : 0
+    if (colorFadeTimer) clearTimeout(colorFadeTimer)
+    colorFadeTimer = setTimeout(() => {
+      colorFadeTimer = 0
+      try {
+        mLp.disconnect(from.low)
+      } catch {}
+      from.out.gain.value = 0
+      to.out.gain.value = 1
+    }, Math.ceil(COLOR_XFADE_S * 1000) + 8) as unknown as number
   }
   comp.connect(master).connect(mHp).connect(mLp)
   routeColor(true)
@@ -1907,6 +1975,10 @@ export const createEngine = async (
       routeColor(!!on)
     },
     masterColor: () => colorOn,
+    setMasterColorModel(model) {
+      setColorModel(model)
+    },
+    masterColorModel: () => colorModel,
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       if (muted[deck]) return
@@ -2084,12 +2156,20 @@ export const createEngine = async (
       master.disconnect()
       mHp.disconnect()
       mLp.disconnect()
-      colorLow.disconnect()
-      colorHigh.disconnect()
-      colorIn.disconnect()
-      colorShaper.disconnect()
-      colorDc.disconnect()
-      colorMakeup.disconnect()
+      colorA.low.disconnect()
+      colorA.high.disconnect()
+      colorA.inn.disconnect()
+      colorA.shaper.disconnect()
+      colorA.dc.disconnect()
+      colorA.makeup.disconnect()
+      colorA.out.disconnect()
+      colorB.low.disconnect()
+      colorB.high.disconnect()
+      colorB.inn.disconnect()
+      colorB.shaper.disconnect()
+      colorB.dc.disconnect()
+      colorB.makeup.disconnect()
+      colorB.out.disconnect()
       limIn.disconnect()
       limiter.disconnect()
       tapDest = null

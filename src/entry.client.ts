@@ -11,6 +11,7 @@ import { installInputModality } from "./input-modality.ts"
 import { installUiSounds } from "./ui-sound.ts"
 import { installCopySnippet } from "./copy-snippet.ts"
 import { installLogoEggs } from "./logo-eggs.ts"
+import { installMixerModelEgg } from "./mixer-model-egg.ts"
 import { installColorCycle } from "./color-cycle.ts"
 import { inject } from "@vercel/analytics"
 import { injectSpeedInsights } from "@vercel/speed-insights"
@@ -34,6 +35,7 @@ installTap()
 installUiSounds()
 installCopySnippet()
 installLogoEggs()
+installMixerModelEgg()
 installColorCycle()
 
 // Vercel Web Analytics and Speed Insights (scripts served by Vercel at

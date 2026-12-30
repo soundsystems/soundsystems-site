@@ -3571,6 +3571,39 @@ button:focus:not(:focus-visible),
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  position: relative;
+}
+
+.dj-color-flash {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 0.15rem);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c8c8c8;
+  font: 500 0.62rem/1 "Geist Mono", ui-monospace, monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.dj-color-flash.is-on {
+  opacity: 1;
+}
+
+.dj-color-flash.is-still {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dj-color-flash {
+    transition: none;
+  }
 }
 
 .dj-xy-pad {
