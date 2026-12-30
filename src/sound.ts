@@ -2,7 +2,7 @@
 // the AudioContext is created synchronously inside the tap (so iOS unlocks
 // audio), and everything else (the engine, the worklet) is imported lazily.
 
-import { setSpinListener } from "./cd-drag.ts"
+import { setSpinBatch, setSpinListener } from "./cd-drag.ts"
 import type { Engine } from "./sound-engine.ts"
 
 const KEY = "ss-sound"
@@ -125,6 +125,10 @@ export const loadEngine = (): Promise<Engine | null> => {
       engine = e
       e.setEnabled(wanted)
       setSpinListener(onFrame)
+      setSpinBatch({
+        begin: () => engine?.beginRateBatch(),
+        end: () => engine?.endRateBatch()
+      })
       emit()
       return e
     })

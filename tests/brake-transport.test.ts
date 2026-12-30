@@ -88,7 +88,8 @@ test("play and pause fire on pointerdown, with keyboard still on click", () => {
   assert.match(djSrc, /addEventListener\("pointerdown"[\s\S]*\.dj-play/)
   assert.match(djSrc, /if \(e\.detail === 0\) playDeck\(getActive\(\)\)/)
   assert.match(playerSrc, /vinyl = live && st\.mode === "playing" && isSpinningUp\(d\)/)
-  assert.match(dragSrc, /if \(changed\) kickTransport\(deck\)/)
+  assert.match(dragSrc, /if \(assignTransport\(deck, t\)\) kickTransport\(deck\)/)
+  assert.match(dragSrc, /export const setPairedTransport/)
 })
 
 test("miniplayer play fires on pointerup, queues decode, and keyboard stays on click", () => {

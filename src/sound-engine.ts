@@ -75,8 +75,13 @@ class Deck extends AudioWorkletProcessor {
     this.blocks = 0
     this.kL = 0
     this.kR = 0
+    this.pairRates = null
     this.port.onmessage = (e) => {
       const d = e.data
+      if (d.deckRates !== undefined) {
+        this.pairRates = d.deckRates
+        return
+      }
       const one = this.v[d.voice || 0]
       if (d.load) {
         if (!one) return
@@ -921,7 +926,8 @@ class Deck extends AudioWorkletProcessor {
         continue
       }
       any = true
-      const paramRate = vi === 0 ? params.rate[0] : params.rateB[0]
+      const pair = this.pairRates
+      const paramRate = pair ? (vi === 0 ? pair.a : pair.b) : vi === 0 ? params.rate[0] : params.rateB[0]
       const target = v.censor ? -Math.abs(v.cruise) : v.censorResume && paramRate < 0 ? Math.abs(v.cruise) : paramRate
       this.render(v, vi, target, L, R, paramRate)
     }
@@ -1123,6 +1129,10 @@ export type Engine = {
   setEnabled(on: boolean): void
   /** Feed one platter frame. omega in deg/s. */
   frame(f: { omega: number; held: boolean; driven: boolean; dt: number }, deck?: DeckId): void
+  /** Hold rate publishes so both decks can land on one AudioContext time. */
+  beginRateBatch(): void
+  /** Publish both deck rates together at the current AudioContext time. */
+  endRateBatch(): void
   blip(): void
   /** A track is loaded on this deck (either deck when omitted). */
   hasTrack(deck?: DeckId): boolean
@@ -1591,12 +1601,24 @@ export const createEngine = async (
 
   // Smoothed values (per-frame, in JS) feeding the audio params.
   const rS = { a: 0, b: 0 }
+  let rateBatch = false
   const heldSent = { a: false, b: false }
   const speedOf = { a: 0, b: 0 }
   const active = { a: false, b: false }
   let lpS = 2500
   let sGain = 0
   let nGain = 0
+
+  const publishDeckRates = () => {
+    const t = ctx.currentTime
+    const a = loaded.a ? rS.a : 0
+    const b = loaded.b ? rS.b : 0
+    rateA.cancelScheduledValues(t)
+    rateB.cancelScheduledValues(t)
+    rateA.setValueAtTime(a, t)
+    rateB.setValueAtTime(b, t)
+    track.port.postMessage({ deckRates: { a, b } })
+  }
 
   const engine: Engine = {
     ctx,
@@ -1640,6 +1662,7 @@ export const createEngine = async (
           prm.value = v
           rS[k] = v
         }
+        track.port.postMessage({ deckRates: { a: rS.a, b: rS.b } })
       }
       if (held !== heldSent[deck]) {
         heldSent[deck] = held
@@ -1656,19 +1679,15 @@ export const createEngine = async (
       speedOf[deck] = Math.abs(r)
       active[deck] = held || driven
       const blipping = ctx.currentTime < blipUntil
+      if (!rateBatch) publishDeckRates()
       if (deck === "b") {
         // Deck B only plays tracks (its platter is hidden until there is a playlist).
-        rateB.value = loaded.b ? r : 0
         return
       }
       const speed = speedOf.a
       if (loaded.a) {
-        rateA.value = r
         if (!blipping) scratchRate.value = 0
-      } else {
-        if (!blipping) scratchRate.value = r
-        rateA.value = 0
-      }
+      } else if (!blipping) scratchRate.value = r
       const k = 1 - Math.exp(-dt / 0.035)
       // Idle spin is silent; only a hand or a coasting fling makes noise.
       const synthTarget = !loaded.a && (held || driven) ? Math.min(1, speed / 0.6) ** 0.7 : 0
@@ -1958,9 +1977,17 @@ export const createEngine = async (
     onCensorDone(cb) {
       censorCb = cb
     },
+    beginRateBatch() {
+      rateBatch = true
+    },
+    endRateBatch() {
+      rateBatch = false
+      publishDeckRates()
+    },
     driveRates(a, b, tau) {
       bgDriven = true
       const t = ctx.currentTime
+      track.port.postMessage({ deckRates: null })
       for (const [prm, v] of [[rateA, loaded.a ? a : 0], [rateB, loaded.b ? b : 0]] as const) {
         const cur = prm.value
         prm.cancelScheduledValues(t)
