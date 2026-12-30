@@ -93,7 +93,7 @@ test("glide writes eased frames and cancel keeps the last value", () => {
   assert.equal(frames.at(-1), held)
 })
 
-test("mixer tools put play beside rec, and desktop channels stack sync under 33/66", () => {
+test("mixer tools put play beside rec, and desktop channels park sync on the chip row", () => {
   const app = readFileSync(new URL("../src/App.ts", import.meta.url), "utf8")
   const rec = app.indexOf('class: "dj-tool dj-rec"')
   const play = app.indexOf('class: "dj-tool dj-play"')
@@ -101,6 +101,7 @@ test("mixer tools put play beside rec, and desktop channels stack sync under 33/
   assert.ok(rec >= 0 && play > rec && prev > play)
   assert.equal(app.includes('class: "dj-tool dj-link"'), false)
   assert.match(app, /mixer-outer-tools/)
+  assert.match(app, /mixer-head-sync/)
   assert.match(app, /dj-sync-deck/)
   assert.match(app, /mixer-chan-head/)
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8")
