@@ -252,6 +252,55 @@ const reflStep = (deck: Deck, speed: number, dt: number) => {
   writeRefl(deck)
 }
 
+// Scratch veil on the services disc. While the platter is dragged, the veil
+// eases from 66.66% toward 33% with hand speed. A spring keeps that smooth.
+// After release it returns over about 0.48s. Only --cd-smoke is written, and
+// CSS uses it as opacity. Reduced motion leaves the rest value.
+const SMOKE_REST = 0.6666
+const SMOKE_LIT = 0.33
+const SMOKE_FULL = 220 // deg/s of hand speed that reaches the lit veil
+const SMOKE_SPRING = 220
+const SMOKE_DAMP = 33
+const SMOKE_RELEASE = 240
+const SMOKE_RELEASE_DAMP = 33
+let smokeLit = 0
+let smokeVel = 0
+let smokeShown = ""
+const writeSmoke = (value: number) => {
+  const smoke = value.toFixed(4)
+  if (smoke === smokeShown || !onScreen.a) return
+  smokeShown = smoke
+  sceneFor("a")?.style.setProperty("--cd-smoke", smoke)
+}
+const resetSmoke = () => {
+  smokeLit = 0
+  smokeVel = 0
+  smokeShown = ""
+  sceneFor("a")?.style.setProperty("--cd-smoke", SMOKE_REST.toFixed(4))
+}
+const smokeStep = (speed: number, dragging: boolean, dt: number) => {
+  if (reducedMotion() || dt <= 0) return
+  const target = dragging ? Math.min(1, speed / SMOKE_FULL) : 0
+  const spring = dragging ? SMOKE_SPRING : SMOKE_RELEASE
+  const damp = dragging ? SMOKE_DAMP : SMOKE_RELEASE_DAMP
+  const acc = (target - smokeLit) * spring - smokeVel * damp
+  smokeVel += acc * dt
+  let next = smokeLit + smokeVel * dt
+  if (next < 0) {
+    next = 0
+    smokeVel = 0
+  } else if (next > 1) {
+    next = 1
+    smokeVel = 0
+  }
+  if (Math.abs(next - target) < 0.02 && Math.abs(smokeVel) < 0.4) {
+    next = target
+    smokeVel = 0
+  }
+  smokeLit = next
+  writeSmoke(SMOKE_REST + (SMOKE_LIT - SMOKE_REST) * next)
+}
+
 const pointerAngleAt = (clientX: number, clientY: number, el: HTMLElement) => {
   const r = el.getBoundingClientRect()
   return (Math.atan2(clientY - (r.top + r.height / 2), clientX - (r.left + r.width / 2)) * 180) / Math.PI
@@ -503,6 +552,7 @@ const step = (deck: Deck, now: number, dt: number) => {
   if (dt > 0) omegas[deck] = omega
   glintStep(deck, dt > 0 ? (p.angle - prev) / dt : 0, dt)
   if (dt > 0) reflStep(deck, Math.abs(p.angle - prev) / dt, dt)
+  if (deck === "a" && dt > 0) smokeStep(p.dragging ? Math.abs(omega) : 0, p.dragging, dt)
   if (spinListener && dt > 0) spinListener({ omega, held: p.dragging, driven, dt, now }, deck)
   if (release && !release.sampled && dt > 0) release.sampled = true
 }
@@ -778,6 +828,7 @@ export const installCdDrag = () => {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
       if (!reducedMotion()) return
       for (const d of DECKS) if (!platters[d].transport) platters[d].velocity = 0
+      resetSmoke()
     })
   }
   for (const d of DECKS) platters[d].velocity = idleVelocity(platters[d])

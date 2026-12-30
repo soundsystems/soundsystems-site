@@ -642,8 +642,6 @@ html {
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
-    /* Flat black veil at 66.66% so the pastel ring sits closer to the vinyl. */
-    linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
     conic-gradient(
       from 200deg in oklch,
       #DDA8FF 0%,
@@ -665,8 +663,6 @@ html {
     filter: saturate(calc(1 - var(--platter-achromatic, 0)));
     background:
       radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
-      /* Same 66.66% veil as the fallback ring, stacked under the hole mask. */
-      linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
       conic-gradient(
         from 200deg in oklch,
         color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #DDA8FF)) 0%,
@@ -963,6 +959,25 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .disc-glint {
     display: none;
+  }
+}
+
+/* Scratch veil: its own layer so only opacity changes. Rest is 66.66%.
+   The hole stays clear, and grooves, glint and the label paint above it. */
+.cd-smoke {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: #000;
+  opacity: var(--cd-smoke, 0.6666);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 24%, #000 24.5%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0 24%, #000 24.5%);
+  will-change: opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-smoke {
+    opacity: 0.6666;
   }
 }
 
