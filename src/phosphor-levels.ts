@@ -132,6 +132,18 @@ export const dbLevel = (peak: number) => {
   return (db - METER_FLOOR_DB) / -METER_FLOOR_DB
 }
 
+/** Channel VU ceiling: the column fills at CLIP (-1 dBFS). Clip lives on the LEDs above. */
+export const VU_CEIL_DB = -1
+
+/** Peak to 0..1 on a -36 dB .. CLIP meter. */
+export const vuDbLevel = (peak: number) => {
+  if (!(peak > 0)) return 0
+  const db = 20 * Math.log10(peak)
+  if (db <= METER_FLOOR_DB) return 0
+  if (db >= VU_CEIL_DB) return 1
+  return (db - METER_FLOOR_DB) / (VU_CEIL_DB - METER_FLOOR_DB)
+}
+
 /** Fast peak-meter attack: transients still read, single-sample flicker does not. */
 export const METER_ATTACK_TAU = 0.018
 /** Exponential release after a pause, brake, or quieter passage. */
@@ -283,7 +295,7 @@ export const VU_COOL_B = 1
 export const VU_CLIP_R = 1
 export const VU_CLIP_G = 0.36
 export const VU_CLIP_B = 0.22
-/** How many top segments sit at 0 dB and over. */
+/** Stereo clip LEDs above the fader travel: one segment per column. */
 export const VU_CLIP_SEGS = 2
 /** Crossfade time for a new cover tint, matching the pill wash. */
 export const VU_TINT_FADE_TAU = 0.28
@@ -374,8 +386,8 @@ export const vuBackingSize = (cssW: number, cssH: number, dpr: number) => {
  * second channel buffer is already available.
  */
 export const vuStereoLevels = (leftPeak: number, rightPeak?: number) => {
-  const l = dbLevel(leftPeak)
-  const r = rightPeak === undefined ? l : dbLevel(rightPeak)
+  const l = vuDbLevel(leftPeak)
+  const r = rightPeak === undefined ? l : vuDbLevel(rightPeak)
   return { l, r }
 }
 
@@ -525,13 +537,38 @@ export const vuPeakHoldS = (bpm: number | null | undefined) => {
 /** True when a sample is at or above 0 dBFS. */
 export const vuClipHot = (peak: number) => peak >= 1
 
-/** Y where the 0 dB clip LEDs begin, counted from the floor. */
-export const vuClipY = (segs: number) => {
-  const n = segs > 0 ? segs : VU_SEGS_TARGET
-  return 1 - VU_CLIP_SEGS / n
+/**
+ * In-track clip Y. The column no longer paints clip segments; the LEDs above
+ * the cap travel own clip. A Y past the top keeps every in-track cell clear.
+ */
+export const vuClipY = (_segs: number) => 2
+
+export const vuClipMix = (_y: number, _segs = VU_SEGS_TARGET) => 0
+
+export type ClipLampState = {
+  holdUntil: number
 }
 
-export const vuClipMix = (y: number, segs = VU_SEGS_TARGET) => (y >= vuClipY(segs) ? 1 : 0)
+export const newClipLamp = (): ClipLampState => ({ holdUntil: 0 })
+
+/** Refresh the hold window while peak is above CLIP. */
+export const stepClipLamp = (
+  lamp: ClipLampState,
+  peak: number,
+  now: number,
+  holdS = VU_PEAK_HOLD_FALLBACK_S
+): ClipLampState => {
+  const hold = holdS > 0 && Number.isFinite(holdS) ? holdS : VU_PEAK_HOLD_FALLBACK_S
+  if (clipHot(peak) && Number.isFinite(now)) lamp.holdUntil = now + hold
+  return lamp
+}
+
+/** Lit while the hold window is open. Fade after that is a CSS opacity change. */
+export const clipLampOn = (lamp: ClipLampState, now: number) => now < lamp.holdUntil
+
+export const clearClipLamp = (lamp: ClipLampState) => {
+  lamp.holdUntil = 0
+}
 
 /**
  * Keep a cover tint from reading as clip. Reddish and orange hues rotate
@@ -572,20 +609,17 @@ export const vuTintFollow = (cur: VuRgb, target: VuRgb, dt: number, snap = false
  * Clip LEDs ignore the album tint. Lit cells stay mostly white-hot.
  */
 export const vuSegmentRgb = (
-  y: number,
+  _y: number,
   tint: VuRgb,
-  segs: number,
+  _segs: number,
   lit: number,
   after: number
 ): VuRgb => {
-  if (vuClipMix(y, segs)) return vuClipRgb()
   const cool = vuCoolWhite()
   if (lit > 0) return vuMixRgb(cool, tint, VU_LIT_TINT)
   if (after > 0.02) return vuMixRgb(cool, tint, VU_TRAIL_TINT)
   return vuMixRgb(cool, tint, VU_GUIDE_TINT)
 }
 
-export const vuPeakRgb = (peak: number, tint: VuRgb, segs: number): VuRgb => {
-  if (vuClipMix(peak, segs)) return vuClipRgb()
-  return vuMixRgb(vuCoolWhite(), tint, VU_PEAK_TINT)
-}
+export const vuPeakRgb = (_peak: number, tint: VuRgb, _segs: number): VuRgb =>
+  vuMixRgb(vuCoolWhite(), tint, VU_PEAK_TINT)
