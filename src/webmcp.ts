@@ -7,6 +7,7 @@
 import type { Deck } from "./cd-drag.ts"
 import { getEngine } from "./sound.ts"
 import { heardCamelot, KEY_SHIFT_MAX, KEY_SHIFT_MIN } from "./key-shift.ts"
+import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
 import {
   deckGainDb,
   allTracks,
@@ -172,6 +173,7 @@ const deckView = (d: Deck, mix: Mix) => {
     beat,
     volume: mix.volume[d],
     filter: mix.filter[d],
+    trimDb: mix.trim[d],
     gainDb: deckGainDb(d),
     stems: stemsOut(d),
     echo: { ...echo[d] },
@@ -213,7 +215,7 @@ const tools: Tool[] = [
   {
     name: "get_state",
     description:
-      "Both decks (track, BPM, tempo after pitch, pitch %, key, key shift in semitones, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, stems, sections: the current bar, the section it is in and the next section with bars until it), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
+      "Both decks (track, BPM, tempo after pitch, pitch %, key, key shift in semitones, key lock and the key heard now, transport, playhead and length in seconds, beat grid position, volume, filter, trim in dB, stems, sections: the current bar, the section it is in and the next section with bars until it), the crossfader (0 = deck a, 1 = deck b), and lastCrossfade (the beatOffset of the most recent crossfade).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: state
@@ -371,6 +373,21 @@ const tools: Tool[] = [
       const ms = await glideMs(d, a)
       await waitBar(d, every)
       glide("vol-" + d, m.mixState().volume[d], to, ms, (v) => m.setVolumeLevel(d, v))
+      return { ok: true, seconds: round(ms / 1000) }
+    }
+  },
+  {
+    name: "set_trim",
+    description: "Set a deck's channel trim in dB, from -13 to 6, with 0 at the centre. This sits on top of auto gain and before the fader.",
+    inputSchema: { type: "object", properties: { deck: DECK, db: { type: "number", minimum: TRIM_DB_MIN, maximum: TRIM_DB_MAX }, beats: BEATS, onBar: ON_BAR }, required: ["deck", "db"], additionalProperties: false },
+    async execute(a) {
+      const d = deckArg(a)
+      const to = num(a, "db", TRIM_DB_MIN, TRIM_DB_MAX)!
+      const every = onBarArg(a)
+      const m = await dj()
+      const ms = await glideMs(d, a)
+      await waitBar(d, every)
+      glide("trm-" + d, m.mixState().trim[d], to, ms, (v) => m.setTrimLevel(d, v))
       return { ok: true, seconds: round(ms / 1000) }
     }
   },

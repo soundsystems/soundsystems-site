@@ -64,7 +64,7 @@ test("desktop keeps the key dial under the knobs and hides the phone sync copy",
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-side \{\s*display:\s*contents;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-sync-mobile \{\s*display:\s*none;/)
   assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-outer-tools \{\s*display:\s*flex;/)
-  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-spacer\.is-outer,[\s\S]*\.mixer-head-spacer\.is-pitch \{\s*display:\s*block;/)
+  assert.match(css, /@media \(min-width: 64rem\) \{[\s\S]*\.mixer-head-spacer\.is-pitch \{\s*display:\s*block;/)
   assert.match(
     css,
     /\.mixer-chan\[data-deck="a"\] \.mixer-knobs,[\s\S]*?\.mixer-chan\[data-deck="a"\] \.mixer-key \{\s*padding-left:\s*calc\(44px \+ 0\.25rem\);/

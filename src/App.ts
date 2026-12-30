@@ -639,6 +639,25 @@ const filterKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `filter-${deck}`, `Deck ${deck.toUpperCase()} filter`, "off")
 const brakeKnob = (h: H, deck: "a" | "b") =>
   Knob(h, `brake-${deck}`, `Deck ${deck.toUpperCase()} brake: how fast play and pause wind down and up`, "1.0s")
+const trimKnob = (h: H, deck: "a" | "b") =>
+  h.div.attrs({ class: `dj-knob-wrap mixer-trim knob-trim-${deck}` }).children(
+    h.div
+      .attrs({
+        class: "dj-knob",
+        "data-knob": `trim-${deck}`,
+        role: "slider",
+        tabindex: "0",
+        "aria-label": `Deck ${deck.toUpperCase()} trim`,
+        "aria-valuemin": "-13",
+        "aria-valuemax": "6",
+        "aria-valuenow": "0",
+        "aria-valuetext": "0 dB",
+        "aria-orientation": "vertical",
+        title: `trim ${deck}`
+      })
+      .children(h.span.class("dj-knob-dot").attr("aria-hidden", "true")),
+    h.span.class("dj-knob-val font-mono").attr("aria-hidden", "true").children("0")
+  )
 
 // Notched key shift: one detent per semitone, a full octave, centre at 0.
 const KEY_SHIFT_TICKS = Array.from(
@@ -730,18 +749,24 @@ const DeckChip = (h: H, deck: "a" | "b") =>
 
 // Invisible columns that keep the A/B chip on the volume fader centre.
 // Outer tools only occupy space on wide screens; phones hide that spacer.
-const HeadSpacer = (h: H, kind: "outer" | "pitch") =>
-  h.span.attrs({ class: `mixer-head-spacer is-${kind}`, "aria-hidden": "true" })
+const HeadSpacer = (h: H) =>
+  h.span.attrs({ class: "mixer-head-spacer is-pitch", "aria-hidden": "true" })
 
 const MixerChannel = (h: H, deck: "a" | "b") =>
   h.div.attrs({ class: "mixer-chan", role: "group", "data-deck": deck, "aria-label": `Channel ${deck.toUpperCase()}` }).children(
     // Chip sits in the old head-meter slot, centred on this deck's volume fader.
     // Head height stays the chip + slot stack so the faders below do not move.
-    h.div.class("mixer-chan-head").children(
-      ...(deck === "a"
-        ? [HeadSpacer(h, "outer"), HeadSpacer(h, "pitch"), h.div.class("mixer-head-vol").children(DeckChip(h, deck))]
-        : [h.div.class("mixer-head-vol").children(DeckChip(h, deck)), HeadSpacer(h, "pitch"), HeadSpacer(h, "outer")])
-    ),
+    deck === "a"
+      ? h.div.class("mixer-chan-head").children(
+          trimKnob(h, deck),
+          HeadSpacer(h),
+          h.div.class("mixer-head-vol").children(DeckChip(h, deck))
+        )
+      : h.div.class("mixer-chan-head").children(
+          h.div.class("mixer-head-vol").children(DeckChip(h, deck)),
+          HeadSpacer(h),
+          trimKnob(h, deck)
+        ),
     // Deck A mirrors deck B: the pitch fader (and its brake knob below) sits
     // on the outer edge, the volume up-fader (and its filter knob) inside.
     // On desktop 33/66 and pitch sync sit further out, left of A and right of B.

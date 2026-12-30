@@ -72,6 +72,17 @@ import {
   keyShiftAngle
 } from "./key-shift.ts"
 import {
+  formatTrimDb,
+  snapTrimPos,
+  TRIM_DB_MAX,
+  TRIM_DB_MIN,
+  TRIM_POS_DEFAULT,
+  TRIM_POS_MAX,
+  TRIM_POS_MIN,
+  trimMidiToPos,
+  trimPosToDb
+} from "./trim.ts"
+import {
   clearPitchAnchor,
   emptyHotCues,
   isPitchRange,
@@ -167,6 +178,7 @@ const PAD_BPM = 110
 const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
 const muted: Record<Deck, boolean> = { a: false, b: false } // chip mute, independent of vol
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
+const chanTrim: Record<Deck, number> = { a: TRIM_POS_DEFAULT, b: TRIM_POS_DEFAULT } // knob travel, 0 = 0 dB
 let linked = false // pitch link: moving one pitch fader moves the other
 let syncLead: Deck | null = null // deck the follower matched when pitch sync locked
 let xf = 0.5
@@ -536,6 +548,7 @@ const applyMixer = () => {
     e.setVolume(d, vol[d])
     e.setMute(d, muted[d], muted[d] ? CHIP_MUTE_FADE_S : 0)
     e.setChannelFilter(d, chanFilter[d] / 100)
+    e.setChannelTrim(d, trimPosToDb(chanTrim[d]))
   }
   applyFx()
 }
@@ -655,6 +668,20 @@ for (const d of ["a", "b"] as const) {
       return t === 0 ? "instant stop" : `${t.toFixed(1)} second stop and half that to start`
     }
   }
+  KNOBS[`trim-${d}`] = {
+    min: TRIM_POS_MIN, max: TRIM_POS_MAX, def: TRIM_POS_DEFAULT, perPx: 200 / 150, step: 1, big: 10, dead: true,
+    get: () => chanTrim[d],
+    set: (v) => {
+      chanTrim[d] = snapTrimPos(v)
+      getEngine()?.setChannelTrim(d, trimPosToDb(chanTrim[d]))
+      mixChanged()
+    },
+    show: () => formatTrimDb(trimPosToDb(chanTrim[d])),
+    say: () => {
+      const db = trimPosToDb(chanTrim[d])
+      return db === 0 ? "0 dB" : `${formatTrimDb(db)} dB`
+    }
+  }
 }
 const knobOf = (el: Element | null) => {
   const id = (el as HTMLElement | null)?.dataset?.knob
@@ -698,9 +725,17 @@ const setKnobEl = (el: HTMLElement, k: Knob) => {
   const v = k.get()
   const frac = (v - k.min) / (k.max - k.min)
   el.style.setProperty("--knob", `${-135 + 270 * frac}deg`)
-  el.setAttribute("aria-valuemin", String(k.min))
-  el.setAttribute("aria-valuemax", String(k.max))
-  el.setAttribute("aria-valuenow", String(v))
+  const trim = el.dataset.knob?.startsWith("trim-")
+  if (trim) {
+    const db = trimPosToDb(v)
+    el.setAttribute("aria-valuemin", String(TRIM_DB_MIN))
+    el.setAttribute("aria-valuemax", String(TRIM_DB_MAX))
+    el.setAttribute("aria-valuenow", String(db))
+  } else {
+    el.setAttribute("aria-valuemin", String(k.min))
+    el.setAttribute("aria-valuemax", String(k.max))
+    el.setAttribute("aria-valuenow", String(v))
+  }
   el.setAttribute("aria-valuetext", k.say())
   const val = el.parentElement?.querySelector(".dj-knob-val")
   const shown = k.show()
@@ -1749,9 +1784,16 @@ export const installDj = () => {
       return
     }
     if (el?.classList.contains("dj-knob")) {
-      const k = knobOf(el)?.k
+      const found = knobOf(el)
+      const k = found?.k
       if (!k) return
       const key = e.key
+      if (key === "Escape" && found.id.startsWith("trim-")) {
+        knobSet(el, k.def)
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return
+      }
       const v = k.get()
       const dir = key === "ArrowUp" || key === "ArrowRight" || key === "PageUp" ? 1 : key === "ArrowDown" || key === "ArrowLeft" || key === "PageDown" ? -1 : 0
       if (key === "Home") knobSet(el, k.min)
@@ -2191,9 +2233,25 @@ export const installDj = () => {
 
   const sheetOpen = () => !!dlg?.open && !wideMixer.matches && document.documentElement.classList.contains("mixer-open")
 
+  const trimEscapeTarget = () => {
+    if (drag?.el.dataset.knob?.startsWith("trim-")) return drag.el
+    const el = document.activeElement
+    if (el instanceof HTMLElement && el.dataset.knob?.startsWith("trim-")) return el
+    return null
+  }
+
   // Esc closes the sheet (a non-modal dialog doesn't do it by itself).
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && sheetOpen()) closeMixer()
+    if (e.key !== "Escape") return
+    const trimEl = trimEscapeTarget()
+    if (trimEl) {
+      const k = knobOf(trimEl)?.k
+      if (k) knobSet(trimEl, k.def)
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    if (sheetOpen()) closeMixer()
   })
   // A tap anywhere outside the sheet closes it. While the sheet is open the
   // dimmed backdrop catches the tap (so it doesn't also flip a disc or press a
@@ -2311,6 +2369,7 @@ export const mixState = () => ({
   crossfader: xf,
   volume: { ...vol },
   filter: { a: chanFilter.a / 100, b: chanFilter.b / 100 },
+  trim: { a: trimPosToDb(chanTrim.a), b: trimPosToDb(chanTrim.b) },
   pitchRange: { a: range("a"), b: range("b") },
   linked,
   syncLead,
@@ -2349,6 +2408,17 @@ export const setVolumeLevel = (d: Deck, v: number) => {
 
 export const setFilterLevel = (d: Deck, k: number) => {
   KNOBS[`filter-${d}`].set(Math.max(-1, Math.min(1, k)) * 100)
+  sync()
+}
+
+export const setTrimLevel = (d: Deck, db: number) => {
+  const pos = db < 0 ? (db / TRIM_DB_MIN) * TRIM_POS_MIN : db > 0 ? (db / TRIM_DB_MAX) * TRIM_POS_MAX : 0
+  KNOBS[`trim-${d}`].set(pos)
+  sync()
+}
+
+export const setTrimMidi = (d: Deck, v: number) => {
+  KNOBS[`trim-${d}`].set(trimMidiToPos(v))
   sync()
 }
 
@@ -2681,7 +2751,7 @@ const midiHost = (): MidiHost => ({
     setKeyShift(d, clampKeyShift(semis))
     sync()
   },
-  setTrim: (d, v) => setVolumeLevel(d, v),
+  setTrim: (d, v) => setTrimMidi(d, v),
   jogTouch: (d, down) => {
     if (down) beginWaveformDrag(d)
     else {
