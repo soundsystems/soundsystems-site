@@ -14,6 +14,7 @@
 ### brand
 
 - the disc ring, jewel-case logo and favicon now use the warm pearl palette.
+- the **syst** titlemark colors use a warm pearl highlight in place of yellow.
 
 ## 0.15.80 - 2026-12-26
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-26T05:26:00+00:00" -->
