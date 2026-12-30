@@ -17,10 +17,13 @@ import {
 import {
   advancePadGlow,
   beatPhase,
+  clearClipLamp,
   clearVuPeaks,
+  clipLampOn,
   lightPadGlow,
   meterDelta,
   N,
+  newClipLamp,
   newVuMeter,
   padGlowAbove,
   padTrailAbove,
@@ -28,11 +31,11 @@ import {
   PHASE_LOCK,
   phaseDelta,
   restVuMeter,
+  stepClipLamp,
   stepVuMeter,
   vuAfterglow,
   vuAriaNow,
   vuBackingSize,
-  vuClipY,
   vuCoolWhite,
   vuFallbackSize,
   vuHeardBpm,
@@ -47,6 +50,7 @@ import {
   vuTintFollow,
   vuTintSettled,
   VU_ARIA_MS,
+  type ClipLampState,
   type VuMeterState,
   type VuRgb
 } from "./phosphor-levels.ts"
@@ -84,6 +88,8 @@ let padWatched: Element | null = null
 let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
 const vuMeter: Record<Deck, VuMeterState> = { a: newVuMeter(), b: newVuMeter() }
+const clipLamp: Record<Deck, ClipLampState> = { a: newClipLamp(), b: newClipLamp() }
+const clipOn: Record<Deck, boolean> = { a: false, b: false }
 const vuTintNow: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
 const vuTintTo: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
 const vuTintSrc: Record<Deck, string> = { a: "", b: "" }
@@ -107,7 +113,6 @@ uniform float uPeakL;
 uniform float uPeakR;
 uniform float uSegs;
 uniform float uGlow;
-uniform float uClipY;
 uniform vec3 uTint;
 vec3 mixRgb(vec3 a, vec3 b, float t) {
   return a + (b - a) * t;
@@ -126,16 +131,10 @@ vec3 channelCol(vec2 uv, float xCenter, float halfW, float level, float peak) {
   float base = 0.075;
   float body = insideX * maskSeg;
   vec3 cool = vec3(0.92, 0.96, 1.0);
-  vec3 clip = vec3(1.0, 0.36, 0.22);
-  float clipSeg = step(uClipY, uv.y);
   vec3 guide = mixRgb(cool, uTint, 0.5);
   vec3 litC = mixRgb(cool, uTint, 0.14);
   vec3 trailC = mixRgb(cool, uTint, 0.58);
   vec3 peakC = mixRgb(cool, uTint, 0.18);
-  guide = mixRgb(guide, clip, clipSeg);
-  litC = mixRgb(litC, clip, clipSeg);
-  trailC = mixRgb(trailC, clip, clipSeg);
-  peakC = mixRgb(peakC, clip, step(uClipY, peak));
   float v = body * (base + lit * 0.88 + decay);
   vec3 rgb = guide * body * base + litC * body * lit * 0.88 + trailC * body * trail;
   rgb += peakC * insideX * pk;
@@ -163,7 +162,6 @@ type VuGl = {
   uPeakR: WebGLUniformLocation | null
   uSegs: WebGLUniformLocation | null
   uGlow: WebGLUniformLocation | null
-  uClipY: WebGLUniformLocation | null
   uTint: WebGLUniformLocation | null
 }
 
@@ -269,7 +267,6 @@ const ensureVuGl = () => {
     uPeakR: gl.getUniformLocation(prog, "uPeakR"),
     uSegs: gl.getUniformLocation(prog, "uSegs"),
     uGlow: gl.getUniformLocation(prog, "uGlow"),
-    uClipY: gl.getUniformLocation(prog, "uClipY"),
     uTint: gl.getUniformLocation(prog, "uTint")
   }
   bindVuGl(vuGl)
@@ -416,7 +413,6 @@ const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow:
   gl.uniform1f(gpu.uPeakR, meter.r.peak)
   gl.uniform1f(gpu.uSegs, segs)
   gl.uniform1f(gpu.uGlow, glow ? 1 : 0)
-  gl.uniform1f(gpu.uClipY, vuClipY(segs))
   gl.uniform3f(gpu.uTint, tint.r, tint.g, tint.b)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   return !gl.isContextLost()
@@ -510,9 +506,25 @@ const drawPhase = () => {
   ctx.fillRect(mid - d * span - tw / 2, 0, tw, h)
 }
 
+const syncClipUi = (deck: Deck, on: boolean) => {
+  if (clipOn[deck] === on) return
+  clipOn[deck] = on
+  for (const el of document.querySelectorAll<HTMLElement>(`.dj-fader.is-vol[data-deck="${deck}"]`)) {
+    el.classList.toggle("is-clip", on)
+  }
+}
+
+const restClipUi = () => {
+  clearClipLamp(clipLamp.a)
+  clearClipLamp(clipLamp.b)
+  syncClipUi("a", false)
+  syncClipUi("b", false)
+}
+
 const restMeters = () => {
   restVuMeter(vuMeter.a)
   restVuMeter(vuMeter.b)
+  restClipUi()
 }
 
 const paintIdle = () => {
@@ -594,8 +606,11 @@ const tick = (nowMs: number, snap: boolean) => {
   for (const d of ["a", "b"] as const) {
     const sample = muted ? { peak: 0, l: 0, r: 0 } : readVuPeaks(engine?.channelAnalyser(d), d)
     stepVuMeter(vuMeter[d], sample.l, sample.r, dt, now, snap, deckHoldS(d))
+    stepClipLamp(clipLamp[d], sample.peak, now, deckHoldS(d))
+    const clipping = clipLampOn(clipLamp[d], now)
+    syncClipUi(d, clipping)
     stepDeckTint(d, dt, snap)
-    if (vuMeterLive(vuMeter[d], sample.peak, SILENT)) live = true
+    if (vuMeterLive(vuMeter[d], sample.peak, SILENT) || clipping) live = true
   }
   if (tintsNeedFrames()) live = true
 

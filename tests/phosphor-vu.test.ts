@@ -45,17 +45,19 @@ const app = readFileSync(new URL("../src/App.ts", import.meta.url), "utf8")
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8")
 const phosphor = readFileSync(new URL("../src/phosphor.ts", import.meta.url), "utf8")
 
-test("VU levels map the existing -36 dB to 0 dB channel scale", () => {
+test("VU levels map the -36 dB to CLIP channel scale", () => {
   assert.equal(dbLevel(0), 0)
   assert.equal(vuStereoLevels(0).l, 0)
   assert.equal(vuStereoLevels(0).r, 0)
   const mid = 10 ** (-18 / 20)
   const mapped = vuStereoLevels(mid)
-  assert.ok(Math.abs(mapped.l - 0.5) < 1e-9)
+  const span = 35
+  assert.ok(Math.abs(mapped.l - 18 / span) < 1e-9)
   assert.equal(mapped.l, mapped.r)
   const stereo = vuStereoLevels(1, mid)
   assert.equal(stereo.l, 1)
-  assert.ok(Math.abs(stereo.r - 0.5) < 1e-9)
+  assert.ok(Math.abs(stereo.r - 18 / span) < 1e-9)
+  assert.equal(vuStereoLevels(10 ** (-1 / 20)).l, 1)
 })
 
 test("peak hold lasts one beat at the deck BPM, then falls", () => {
@@ -147,13 +149,13 @@ test("fallback sizing matches the reserved fader-track box", () => {
   assert.equal(back.h, Math.round(136 * VU_DPR_CAP))
 })
 
-test("afterglow sits above the lit level and clip LEDs occupy the 0 dB top", () => {
+test("afterglow sits above the lit level and the in-track column no longer paints clip", () => {
   assert.ok(vuAfterglow(0.4, 0.4) > 0.4)
   assert.ok(vuAfterglow(0.7, 0.4) < vuAfterglow(0.45, 0.4))
   const segs = VU_SEGS_TARGET
   assert.equal(vuClipMix(0.5, segs), 0)
-  assert.equal(vuClipMix(0.99, segs), 1)
-  assert.ok(vuClipY(segs) > 0.9)
+  assert.equal(vuClipMix(0.99, segs), 0)
+  assert.ok(vuClipY(segs) > 1)
   assert.equal(vuClipHot(0.5), false)
   assert.equal(vuClipHot(1), true)
   assert.equal(vuClipHot(1.02), true)
@@ -208,8 +210,9 @@ test("channel VU canvas lives in the volume fader track and the old head meter i
   assert.match(phosphor, /artTint/)
   assert.match(phosphor, /vuMeterTint/)
   assert.match(phosphor, /uTint/)
-  assert.match(phosphor, /vec3\(1\.0, 0\.36, 0\.22\)/)
+  assert.match(css, /rgb\(255 92 56\)/)
   assert.doesNotMatch(phosphor, /getImageData/)
+  assert.doesNotMatch(phosphor, /uClipY/)
 })
 
 test("red and orange cover tints rotate away from the clip hue", () => {
@@ -231,7 +234,7 @@ test("red and orange cover tints rotate away from the clip hue", () => {
   assert.equal(VU_RED_HUE_GUARD_DEG, 40)
 })
 
-test("clip segments stay hot red-amber and never take the album tint", () => {
+test("in-track segments stay tinted phosphor and never take the clip colour", () => {
   const tint = vuMeterTint({ r: 0.2, g: 0.7, b: 0.95 })
   const segs = VU_SEGS_TARGET
   const clip = vuClipRgb()
@@ -239,8 +242,8 @@ test("clip segments stay hot red-amber and never take the album tint", () => {
   const trail = vuSegmentRgb(0.4, tint, segs, 0, 0.3)
   const lit = vuSegmentRgb(0.4, tint, segs, 1, 0)
   const peak = vuPeakRgb(0.99, tint, segs)
-  assert.deepEqual(top, clip)
-  assert.deepEqual(peak, clip)
+  assert.notDeepEqual(top, clip)
+  assert.notDeepEqual(peak, clip)
   assert.notDeepEqual(trail, clip)
   assert.ok(lit.r > trail.r && lit.g > trail.g)
   const cool = vuCoolWhite()

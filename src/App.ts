@@ -555,9 +555,13 @@ const PitchFader = (h: H, deck: "a" | "b") =>
 
 // Channel up-fader: volume before the crossfader. Up is louder.
 const VolumeFader = (h: H, deck: "a" | "b") =>
-  h.div.class("dj-fader").children(
-    h.span.class("dj-fader-end").attr("aria-hidden", "true").children("+"),
+  h.div.class("dj-fader is-vol").attrs({ "data-deck": deck }).children(
+    h.span.class("dj-fader-end dj-vol-plus").attr("aria-hidden", "true").children("+"),
     h.div.class("dj-fader-track is-vol").children(
+      h.span.class("dj-clip-leds").attrs({ "aria-hidden": "true", "data-deck": deck }).children(
+        h.span.class("dj-clip-led"),
+        h.span.class("dj-clip-led")
+      ),
       h.canvas.attrs({
         class: "dj-ch-meter",
         "data-deck": deck,
