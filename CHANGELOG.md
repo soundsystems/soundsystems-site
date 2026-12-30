@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### wordmark
+
+- the **sound systems** titlemark now keeps the purple 300-mode colors at rest, and while it opens and cycles.
+
 ### services
 
 - the **services** disc now curves **side a** and **side b** along the left and right of the label, and the group names start nearer the rim.

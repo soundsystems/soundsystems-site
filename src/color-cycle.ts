@@ -17,11 +17,13 @@ import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 // not by the view, so a re-render keeps it).
 //
 // Each deck gets a full-wordmark layer; the raw crossfader position blends
-// the two layers. With no music playing, both are plain and nothing moves.
+// the two layers. The painted mark always wears the 300-mode dblcup ramp,
+// including at rest. Play still opens, stretches and cycles it.
 // Once a deck plays (or its platter is scratched), its layer follows it:
-// - colors: a play press lights the layer immediately, then channel gain and
-//   platter speed drive it, so a muted or stopped deck contributes plain text
-//   and pause / brake still close the word with the motor;
+// - colors: the dblcup ramp stays painted at rest. A play press still raises
+//   the motor envelope immediately, then channel gain and platter speed drive
+//   stretch, zoom, hits and the volume rows. A muted or stopped deck drops
+//   those play lights, and pause / brake still close them with the motor;
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
@@ -129,6 +131,10 @@ const newWord = (): Word => {
   return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, cueFlash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
+// 300 mode switches the stored palette to dblcup. The titlemark keeps that
+// ramp on its own, so rest, open and cycling stay in the 300 look even when
+// the colors select is on track or another theme.
+const TITLEMARK_RAMP = buildPalette(DBLCUP_PALETTE)
 const px = buildWord()
 // The middle of the letters' x-height, in dot rows, where snares light up.
 const MID_ROW = 11.5
@@ -513,7 +519,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number], flash: number) => {
     if (!image) return
     const w = word[d]
-    frameWord(w.ramp, w.shown, w.color, neutral, words)
+    frameWord(TITLEMARK_RAMP, w.shown, 1, neutral, words)
     paint(map, words, dst)
     if (playing && !reduceMotion() && w.color > 0.01) dimWordRows(dst, canvas.width, canvas.height, volumeMeter.height)
     out.putImageData(image, 0, 0)
