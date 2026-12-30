@@ -642,6 +642,8 @@ html {
   transform: rotate(calc(var(--cd-spin, 0deg) * -1));
   background:
     radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+    /* Flat black veil at 66.66% so the pastel ring sits closer to the vinyl. */
+    linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
     conic-gradient(
       from 200deg,
       #d9d9d9 0deg,
@@ -663,6 +665,8 @@ html {
     filter: saturate(calc(1 - var(--platter-achromatic, 0)));
     background:
       radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+      /* Same 66.66% veil as the fallback ring, stacked under the hole mask. */
+      linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
       conic-gradient(
         from 200deg,
         color-mix(in oklab, white calc(var(--platter-cover, 0%) * 0.20), color-mix(in oklab, var(--platter-tint, white) calc(var(--platter-cover, 0%) * 0.25), #d9d9d9)) 0deg,
