@@ -265,8 +265,8 @@ export const VU_SEG_PITCH = 4.8
 export const VU_CSS_W = 18
 /** Cap device pixel ratio so two strips stay cheap beside other GPU work. */
 export const VU_DPR_CAP = 2
-/** Peak-hold hairline stays put this long, then falls. */
-export const VU_PEAK_HOLD_S = 1
+/** Peak-hold fallback when the deck has no BPM, in seconds. */
+export const VU_PEAK_HOLD_FALLBACK_S = 0.5
 /** Exponential fall of the peak hairline after the hold window. */
 export const VU_PEAK_FALL_TAU = 0.42
 /** Time-based phosphor persistence after the live level drops. */
@@ -275,8 +275,38 @@ export const VU_PERSIST_TAU = 0.38
 export const VU_ATTACK_TAU = 0.016
 /** Live-level release, quicker than persistence so the trail can lag. */
 export const VU_RELEASE_TAU = 0.22
-/** Hot zone starts at the top 14% of the column (0 dB area). */
-export const VU_HOT_Y = 0.86
+/** Cool-white phosphor used when a deck has no cover tint yet. */
+export const VU_COOL_R = 0.92
+export const VU_COOL_G = 0.96
+export const VU_COOL_B = 1
+/** Clip LEDs: identical hot red-amber on every track. */
+export const VU_CLIP_R = 1
+export const VU_CLIP_G = 0.36
+export const VU_CLIP_B = 0.22
+/** How many top segments sit at 0 dB and over. */
+export const VU_CLIP_SEGS = 2
+/** Crossfade time for a new cover tint, matching the pill wash. */
+export const VU_TINT_FADE_TAU = 0.28
+/** Hue gap from clip red-amber that still reads as clipping, in degrees. */
+export const VU_RED_HUE_GUARD_DEG = 40
+/** Below this saturation a tint cannot be mistaken for clip red. */
+export const VU_RED_SAT_GUARD = 0.22
+/** Guard rotates a warm confusable tint to this gold hue. */
+export const VU_SAFE_HUE_WARM = 54
+/** Guard rotates a magenta/red confusable tint to this violet hue. */
+export const VU_SAFE_HUE_COOL = 292
+/** After a hue shift, keep chroma from climbing back toward clip. */
+export const VU_GUARD_SAT_CAP = 0.4
+/** Meter tints stay this muted even when the cover is vivid. */
+export const VU_TINT_SAT_CAP = 0.38
+/** Lit segments stay mostly white-hot, with only a faint album tint. */
+export const VU_LIT_TINT = 0.14
+/** Afterglow / decay trail carries more of the album tint. */
+export const VU_TRAIL_TINT = 0.58
+/** Dim unlit cell guide carries the album tint. */
+export const VU_GUIDE_TINT = 0.5
+/** Peak hairline below clip stays close to white. */
+export const VU_PEAK_TINT = 0.18
 /** Snap residual glow to rest. */
 export const VU_SETTLE = 0.004
 /** aria-valuenow updates at most this often, in milliseconds. */
@@ -357,7 +387,8 @@ export const stepVuColumn = (
   sample: number,
   dt: number,
   now: number,
-  snap = false
+  snap = false,
+  holdS = VU_PEAK_HOLD_FALLBACK_S
 ): VuColumnState => {
   const target = Number.isFinite(sample) ? clamp01(sample) : 0
   if (snap) {
@@ -376,9 +407,10 @@ export const stepVuColumn = (
   else col.persist = settleVu(decay(col.persist, dt, VU_PERSIST_TAU))
   if (col.persist < col.level) col.persist = col.level
 
+  const hold = holdS > 0 && Number.isFinite(holdS) ? holdS : VU_PEAK_HOLD_FALLBACK_S
   if (target >= col.peak) {
     col.peak = target
-    col.peakHoldUntil = now + VU_PEAK_HOLD_S
+    col.peakHoldUntil = now + hold
   } else if (now >= col.peakHoldUntil) {
     col.peak = settleVu(followMeter(col.peak, target, dt, VU_PEAK_FALL_TAU))
   }
@@ -393,10 +425,11 @@ export const stepVuMeter = (
   right: number,
   dt: number,
   now: number,
-  snap = false
+  snap = false,
+  holdS = VU_PEAK_HOLD_FALLBACK_S
 ): VuMeterState => {
-  stepVuColumn(meter.l, left, dt, now, snap)
-  stepVuColumn(meter.r, right, dt, now, snap)
+  stepVuColumn(meter.l, left, dt, now, snap, holdS)
+  stepVuColumn(meter.r, right, dt, now, snap, holdS)
   return meter
 }
 
@@ -428,8 +461,131 @@ export const vuAriaNow = (meter: VuMeterState) =>
 /** Spatial afterglow just above the lit column, matching the fragment shader. */
 export const vuAfterglow = (y: number, level: number) => Math.exp(-Math.max(0, y - level) * 26) * 0.42
 
-export const vuHotMix = (y: number) => {
-  if (y <= 0.84) return 0
-  if (y >= 0.93) return 1
-  return (y - 0.84) / (0.93 - 0.84)
+export type VuRgb = { r: number; g: number; b: number }
+
+export const vuCoolWhite = (): VuRgb => ({ r: VU_COOL_R, g: VU_COOL_G, b: VU_COOL_B })
+export const vuClipRgb = (): VuRgb => ({ r: VU_CLIP_R, g: VU_CLIP_G, b: VU_CLIP_B })
+
+export const vuRgbFrom255 = (tint: readonly [number, number, number]): VuRgb => ({
+  r: tint[0] / 255,
+  g: tint[1] / 255,
+  b: tint[2] / 255
+})
+
+const vuMixRgb = (a: VuRgb, b: VuRgb, t: number): VuRgb => {
+  const k = t < 0 ? 0 : t > 1 ? 1 : t
+  return {
+    r: a.r + (b.r - a.r) * k,
+    g: a.g + (b.g - a.g) * k,
+    b: a.b + (b.b - a.b) * k
+  }
+}
+
+export const vuHueSat = (c: VuRgb) => {
+  const max = Math.max(c.r, c.g, c.b)
+  const min = Math.min(c.r, c.g, c.b)
+  const l = (max + min) / 2
+  const d = max - min
+  if (d <= 1e-6) return { h: 0, s: 0, l }
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = max === c.r ? ((c.g - c.b) / d + 6) % 6 : max === c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4
+  return { h: h * 60, s, l }
+}
+
+const vuRgbFromHsl = (h: number, s: number, l: number): VuRgb => {
+  const hue = ((h % 360) + 360) % 360
+  const sat = s < 0 ? 0 : s > 1 ? 1 : s
+  const lit = l < 0 ? 0 : l > 1 ? 1 : l
+  const c = (1 - Math.abs(2 * lit - 1)) * sat
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
+  const m = lit - c / 2
+  const rgb = hue < 60 ? [c, x, 0] : hue < 60 * 2 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x]
+  return { r: rgb[0]! + m, g: rgb[1]! + m, b: rgb[2]! + m }
+}
+
+export const vuHueDist = (a: number, b: number) => {
+  const d = Math.abs(a - b) % 360
+  return d > 180 ? 360 - d : d
+}
+
+/** Heard tempo: analysed BPM times the deck cruise, or null with no BPM. */
+export const vuHeardBpm = (bpm: number | null | undefined, cruise = 1) => {
+  if (!(typeof bpm === "number" && bpm > 0 && Number.isFinite(bpm))) return null
+  const rate = Math.abs(cruise)
+  if (!(rate > 0) || !Number.isFinite(rate)) return bpm
+  return bpm * rate
+}
+
+/** Peak hairline holds for one beat, or ~0.5s when BPM is missing. */
+export const vuPeakHoldS = (bpm: number | null | undefined) => {
+  if (typeof bpm === "number" && bpm > 0 && Number.isFinite(bpm)) return 60 / bpm
+  return VU_PEAK_HOLD_FALLBACK_S
+}
+
+/** True when a sample is at or above 0 dBFS. */
+export const vuClipHot = (peak: number) => peak >= 1
+
+/** Y where the 0 dB clip LEDs begin, counted from the floor. */
+export const vuClipY = (segs: number) => {
+  const n = segs > 0 ? segs : VU_SEGS_TARGET
+  return 1 - VU_CLIP_SEGS / n
+}
+
+export const vuClipMix = (y: number, segs = VU_SEGS_TARGET) => (y >= vuClipY(segs) ? 1 : 0)
+
+/**
+ * Keep a cover tint from reading as clip. Reddish and orange hues rotate
+ * away from the clip hue, and chroma is capped so normal levels stay distinct.
+ */
+export const vuTintSafe = (c: VuRgb): VuRgb => {
+  const { h, s, l } = vuHueSat(c)
+  if (s < VU_RED_SAT_GUARD) return { r: c.r, g: c.g, b: c.b }
+  const clipH = vuHueSat(vuClipRgb()).h
+  if (vuHueDist(h, clipH) > VU_RED_HUE_GUARD_DEG) return { r: c.r, g: c.g, b: c.b }
+  const delta = ((h - clipH + 540) % 360) - 180
+  const safeH = delta >= 0 ? VU_SAFE_HUE_WARM : VU_SAFE_HUE_COOL
+  return vuRgbFromHsl(safeH, Math.min(s, VU_GUARD_SAT_CAP), l)
+}
+
+/** Guard, then mute, a 0..1 cover tint for the phosphor column. */
+export const vuMeterTint = (c: VuRgb): VuRgb => {
+  const guarded = vuTintSafe(c)
+  const { h, s, l } = vuHueSat(guarded)
+  if (s <= 0) return guarded
+  return vuRgbFromHsl(h, Math.min(s, VU_TINT_SAT_CAP), l)
+}
+
+export const vuTintSettled = (cur: VuRgb, target: VuRgb, eps = VU_SETTLE) =>
+  Math.abs(cur.r - target.r) <= eps && Math.abs(cur.g - target.g) <= eps && Math.abs(cur.b - target.b) <= eps
+
+export const vuTintFollow = (cur: VuRgb, target: VuRgb, dt: number, snap = false): VuRgb => {
+  if (snap) return { r: target.r, g: target.g, b: target.b }
+  return {
+    r: followMeter(cur.r, target.r, dt, VU_TINT_FADE_TAU),
+    g: followMeter(cur.g, target.g, dt, VU_TINT_FADE_TAU),
+    b: followMeter(cur.b, target.b, dt, VU_TINT_FADE_TAU)
+  }
+}
+
+/**
+ * Segment colour for the 2D fallback, matching the fragment shader.
+ * Clip LEDs ignore the album tint. Lit cells stay mostly white-hot.
+ */
+export const vuSegmentRgb = (
+  y: number,
+  tint: VuRgb,
+  segs: number,
+  lit: number,
+  after: number
+): VuRgb => {
+  if (vuClipMix(y, segs)) return vuClipRgb()
+  const cool = vuCoolWhite()
+  if (lit > 0) return vuMixRgb(cool, tint, VU_LIT_TINT)
+  if (after > 0.02) return vuMixRgb(cool, tint, VU_TRAIL_TINT)
+  return vuMixRgb(cool, tint, VU_GUIDE_TINT)
+}
+
+export const vuPeakRgb = (peak: number, tint: VuRgb, segs: number): VuRgb => {
+  if (vuClipMix(peak, segs)) return vuClipRgb()
+  return vuMixRgb(vuCoolWhite(), tint, VU_PEAK_TINT)
 }
