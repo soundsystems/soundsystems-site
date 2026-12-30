@@ -149,13 +149,14 @@ test("fallback sizing matches the reserved fader-track box", () => {
   assert.equal(back.h, Math.round(136 * VU_DPR_CAP))
 })
 
-test("afterglow sits above the lit level and the in-track column no longer paints clip", () => {
+test("afterglow sits above the lit level and the top of the column is the red zone", () => {
   assert.ok(vuAfterglow(0.4, 0.4) > 0.4)
   assert.ok(vuAfterglow(0.7, 0.4) < vuAfterglow(0.45, 0.4))
   const segs = VU_SEGS_TARGET
   assert.equal(vuClipMix(0.5, segs), 0)
-  assert.equal(vuClipMix(0.99, segs), 0)
-  assert.ok(vuClipY(segs) > 1)
+  assert.equal(vuClipMix(0.99, segs), 1)
+  assert.ok(vuClipY(segs) < 1)
+  assert.ok(vuClipY(segs) > 0.8)
   assert.equal(vuClipHot(0.5), false)
   assert.equal(vuClipHot(1), true)
   assert.equal(vuClipHot(1.02), true)
@@ -210,6 +211,7 @@ test("channel VU canvas lives in the volume fader track and the old head meter i
   assert.match(phosphor, /artTint/)
   assert.match(phosphor, /vuMeterTint/)
   assert.match(phosphor, /uTint/)
+  assert.match(phosphor, /uOver/)
   assert.match(css, /rgb\(255 92 56\)/)
   assert.doesNotMatch(phosphor, /getImageData/)
   assert.doesNotMatch(phosphor, /uClipY/)
@@ -234,15 +236,18 @@ test("red and orange cover tints rotate away from the clip hue", () => {
   assert.equal(VU_RED_HUE_GUARD_DEG, 40)
 })
 
-test("in-track segments stay tinted phosphor and never take the clip colour", () => {
+test("in-track segments stay tinted phosphor below the red zone", () => {
   const tint = vuMeterTint({ r: 0.2, g: 0.7, b: 0.95 })
   const segs = VU_SEGS_TARGET
   const clip = vuClipRgb()
-  const top = vuSegmentRgb(0.99, tint, segs, 1, 0)
+  const firstRedY = vuClipY(segs) + 0.5 / segs
+  const top = vuSegmentRgb(firstRedY, tint, segs, 1, 0, 1, 0)
+  const idleTop = vuSegmentRgb(firstRedY, tint, segs, 1, 0, 0, 0)
   const trail = vuSegmentRgb(0.4, tint, segs, 0, 0.3)
   const lit = vuSegmentRgb(0.4, tint, segs, 1, 0)
-  const peak = vuPeakRgb(0.99, tint, segs)
-  assert.notDeepEqual(top, clip)
+  const peak = vuPeakRgb(0.5, tint, segs)
+  assert.deepEqual(top, clip)
+  assert.notDeepEqual(idleTop, clip)
   assert.notDeepEqual(peak, clip)
   assert.notDeepEqual(trail, clip)
   assert.ok(lit.r > trail.r && lit.g > trail.g)

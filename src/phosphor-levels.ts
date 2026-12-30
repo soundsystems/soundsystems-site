@@ -103,16 +103,24 @@ export const advancePadGlow = (glow: Float32Array, dt: number, state: PadGlowSte
   else if (state.snap && state.clearIdle) glow.fill(0)
 }
 
-/** Peak absolute sample in a time-domain buffer, 0..1+. */
-export const peakAbs = (buf: Float32Array) => {
-  let p = 0
-  for (let i = 0; i < buf.length; i++) {
+export type BufferPeakRms = { peak: number; rms: number }
+
+/** One pass over a time-domain buffer: peak and RMS, no extra analyser. */
+export const bufferPeakRms = (buf: Float32Array): BufferPeakRms => {
+  let peak = 0
+  let sumSq = 0
+  const n = buf.length
+  for (let i = 0; i < n; i++) {
     const v = buf[i]!
     const a = v < 0 ? -v : v
-    if (a > p) p = a
+    if (a > peak) peak = a
+    sumSq += v * v
   }
-  return p
+  return { peak, rms: n > 0 ? Math.sqrt(sumSq / n) : 0 }
 }
+
+/** Peak absolute sample in a time-domain buffer, 0..1+. */
+export const peakAbs = (buf: Float32Array) => bufferPeakRms(buf).peak
 
 /** -1 dBFS: the limiter is being pushed. */
 export const CLIP = 10 ** (-1 / 20)
@@ -297,6 +305,28 @@ export const VU_CLIP_G = 0.36
 export const VU_CLIP_B = 0.22
 /** Stereo clip LEDs above the fader travel: one segment per column. */
 export const VU_CLIP_SEGS = 2
+/**
+ * In-track red-amber overload segments, sitting just below the cap at 100%.
+ * Together with the LED pair above the cap that is five red steps.
+ */
+export const VU_OVER_SEGS = 4
+/** Red steps: four in-track segments plus the LED pair. */
+export const VU_OVER_STEPS = 5
+/**
+ * Step thresholds in dBFS. A real mixer ladder: first red at CLIP, then
+ * +1, +3, +5, and the top LEDs at the trim ceiling.
+ */
+export const VU_OVER_STEP_DB: readonly number[] = [-1, 1, 3, 5, 6.66]
+/** Fader cap height in CSS pixels. Covers the top of the meter at 100%. */
+export const VU_CAP_PX = 14
+/** Crest at or above this (dB) reads as an open, peaky hit: no squash boost. */
+export const VU_CREST_OPEN_DB = 8
+/** Crest at or below this (dB) reads as brickwalled: full squash boost. */
+export const VU_CREST_FLAT_DB = 2
+/** Extra dB added to the overload score when the buffer is fully squashed. */
+export const VU_SQUASH_BOOST_DB = 4.5
+/** Dim '+' / cap glow at one red step. Full glow at the top of the ladder. */
+export const VU_CLIP_GLOW_MIN = 0.74
 /** Crossfade time for a new cover tint, matching the pill wash. */
 export const VU_TINT_FADE_TAU = 0.28
 /** Hue gap from clip red-amber that still reads as clipping, in degrees. */
@@ -537,13 +567,101 @@ export const vuPeakHoldS = (bpm: number | null | undefined) => {
 /** True when a sample is at or above 0 dBFS. */
 export const vuClipHot = (peak: number) => peak >= 1
 
-/**
- * In-track clip Y. The column no longer paints clip segments; the LEDs above
- * the cap travel own clip. A Y past the top keeps every in-track cell clear.
- */
-export const vuClipY = (_segs: number) => 2
+const dbOf = (amp: number) => (amp > 0 ? 20 * Math.log10(amp) : Number.NEGATIVE_INFINITY)
 
-export const vuClipMix = (_y: number, _segs = VU_SEGS_TARGET) => 0
+/** Peak-to-RMS crest in dB. Open music sits high; a brickwall sits near 0. */
+export const crestFactorDb = (peak: number, rms: number) => {
+  if (!(peak > 0) || !(rms > 0)) return VU_CREST_OPEN_DB
+  return 20 * Math.log10(peak / rms)
+}
+
+/**
+ * 0 when the buffer is peaky, 1 when it is squashed flat. Used so a dense
+ * limited hit lights more red than a lone transient at the same peak.
+ */
+export const squashAmt = (peak: number, rms: number) => {
+  const span = VU_CREST_OPEN_DB - VU_CREST_FLAT_DB
+  if (!(span > 0)) return 0
+  const t = (VU_CREST_OPEN_DB - crestFactorDb(peak, rms)) / span
+  return t < 0 ? 0 : t > 1 ? 1 : t
+}
+
+/**
+ * Over-level in dB, plus a squash boost once the channel is actually clipping.
+ * Below CLIP the score stays at the raw peak so quiet dense audio stays dark.
+ */
+export const overloadScoreDb = (peak: number, rms: number) => {
+  const db = dbOf(peak)
+  if (!clipHot(peak)) return db
+  return db + squashAmt(peak, rms) * VU_SQUASH_BOOST_DB
+}
+
+/** How many red ladder steps the live buffer lights, 0..VU_OVER_STEPS. */
+export const overloadSteps = (peak: number, rms: number) => {
+  if (!clipHot(peak)) return 0
+  const score = overloadScoreDb(peak, rms)
+  let n = 0
+  for (const t of VU_OVER_STEP_DB) if (score + 1e-9 >= t) n++
+  return n > VU_OVER_STEPS ? VU_OVER_STEPS : n
+}
+
+/** In-track reds follow the first VU_OVER_SEGS steps. The LED pair is the last. */
+export const inTrackOverSegs = (steps: number) => {
+  if (!(steps > 0)) return 0
+  return steps < VU_OVER_SEGS ? steps : VU_OVER_SEGS
+}
+
+/** '+' and cap glow, 0 when dark, then a subtle climb with the step count. */
+export const clipGlowAmt = (steps: number) => {
+  if (!(steps > 0)) return 0
+  const n = steps > VU_OVER_STEPS ? VU_OVER_STEPS : steps
+  return VU_CLIP_GLOW_MIN + (1 - VU_CLIP_GLOW_MIN) * (n / VU_OVER_STEPS)
+}
+
+/** Segments hidden under the cap when the fader sits at 100%. */
+export const vuCapSkipSegs = (cssH: number, segs: number) => {
+  const n = segs > 0 ? segs : VU_SEGS_TARGET
+  if (!(cssH > 0)) return 3
+  const skip = Math.round((VU_CAP_PX / cssH) * n)
+  if (skip < 1) return 1
+  const maxSkip = Math.max(0, n - VU_OVER_SEGS)
+  return skip > maxSkip ? maxSkip : skip
+}
+
+/** Y of the lowest red-zone cell, counted from the floor. */
+export const vuOverY = (segs: number, skip = 0) => {
+  const n = segs > 0 ? segs : VU_SEGS_TARGET
+  const topSkip = skip > 0 ? skip : 0
+  return 1 - (topSkip + VU_OVER_SEGS) / n
+}
+
+/** Y of the top of the red zone, just below the skipped cap segments. */
+export const vuOverTopY = (segs: number, skip = 0) => {
+  const n = segs > 0 ? segs : VU_SEGS_TARGET
+  const topSkip = skip > 0 ? skip : 0
+  return 1 - topSkip / n
+}
+
+export const vuInOverZone = (y: number, segs: number, skip = 0) =>
+  y >= vuOverY(segs, skip) && y < vuOverTopY(segs, skip)
+
+/**
+ * True when this Y is a lit red ladder cell. The lowest red-zone segment
+ * lights first, matching a mixer LED stack.
+ */
+export const vuOverMix = (y: number, segs: number, over: number, skip = 0) => {
+  if (!(over > 0) || !vuInOverZone(y, segs, skip)) return 0
+  const n = segs > 0 ? segs : VU_SEGS_TARGET
+  const fromTop = n - 1 - Math.floor(y * n)
+  const zoneBotFromTop = (skip > 0 ? skip : 0) + VU_OVER_SEGS - 1
+  const litFromBot = zoneBotFromTop - fromTop
+  return litFromBot < over ? 1 : 0
+}
+
+/** In-track clip Y kept for callers: the floor of the red zone. */
+export const vuClipY = (segs: number) => vuOverY(segs, 0)
+
+export const vuClipMix = (y: number, segs = VU_SEGS_TARGET) => (vuInOverZone(y, segs, 0) ? 1 : 0)
 
 export type ClipLampState = {
   holdUntil: number
@@ -568,6 +686,51 @@ export const clipLampOn = (lamp: ClipLampState, now: number) => now < lamp.holdU
 
 export const clearClipLamp = (lamp: ClipLampState) => {
   lamp.holdUntil = 0
+}
+
+export type ClipLadderState = {
+  steps: number
+  holdUntil: number
+}
+
+export const newClipLadder = (): ClipLadderState => ({ steps: 0, holdUntil: 0 })
+
+export const clipLadderOn = (ladder: ClipLadderState) => ladder.steps > 0
+
+export const clearClipLadder = (ladder: ClipLadderState) => {
+  ladder.steps = 0
+  ladder.holdUntil = 0
+}
+
+/**
+ * Instant attack, one-beat hold, then drop one step per beat toward the live
+ * count. `snap` jumps to the live steps (prefers-reduced-motion).
+ */
+export const stepClipLadder = (
+  ladder: ClipLadderState,
+  liveSteps: number,
+  now: number,
+  holdS = VU_PEAK_HOLD_FALLBACK_S,
+  snap = false
+): ClipLadderState => {
+  const live = liveSteps > 0 ? Math.min(VU_OVER_STEPS, Math.floor(liveSteps)) : 0
+  const hold = holdS > 0 && Number.isFinite(holdS) ? holdS : VU_PEAK_HOLD_FALLBACK_S
+  if (snap) {
+    ladder.steps = live
+    ladder.holdUntil = 0
+    return ladder
+  }
+  if (!Number.isFinite(now)) return ladder
+  if (live >= ladder.steps) {
+    ladder.steps = live
+    ladder.holdUntil = live > 0 ? now + hold : 0
+    return ladder
+  }
+  if (now >= ladder.holdUntil) {
+    ladder.steps = Math.max(live, ladder.steps - 1)
+    ladder.holdUntil = ladder.steps > live ? now + hold : live > 0 ? now + hold : 0
+  }
+  return ladder
 }
 
 /**
@@ -606,20 +769,27 @@ export const vuTintFollow = (cur: VuRgb, target: VuRgb, dt: number, snap = false
 
 /**
  * Segment colour for the 2D fallback, matching the fragment shader.
- * Clip LEDs ignore the album tint. Lit cells stay mostly white-hot.
+ * Red-zone cells ignore the album tint. Lit cells below stay mostly white-hot.
  */
 export const vuSegmentRgb = (
-  _y: number,
+  y: number,
   tint: VuRgb,
-  _segs: number,
+  segs: number,
   lit: number,
-  after: number
+  after: number,
+  over = 0,
+  skip = 0
 ): VuRgb => {
+  if (vuOverMix(y, segs, over, skip) || (vuInOverZone(y, segs, skip) && lit <= 0 && after <= 0.02)) {
+    return vuClipRgb()
+  }
   const cool = vuCoolWhite()
   if (lit > 0) return vuMixRgb(cool, tint, VU_LIT_TINT)
   if (after > 0.02) return vuMixRgb(cool, tint, VU_TRAIL_TINT)
   return vuMixRgb(cool, tint, VU_GUIDE_TINT)
 }
 
-export const vuPeakRgb = (_peak: number, tint: VuRgb, _segs: number): VuRgb =>
-  vuMixRgb(vuCoolWhite(), tint, VU_PEAK_TINT)
+export const vuPeakRgb = (peak: number, tint: VuRgb, segs: number, skip = 0): VuRgb => {
+  if (vuInOverZone(peak, segs, skip)) return vuClipRgb()
+  return vuMixRgb(vuCoolWhite(), tint, VU_PEAK_TINT)
+}
