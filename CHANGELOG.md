@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.84 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:50:00+00:00" -->
+
+### brand
+
+- the logo ring is smoother and the app icons have clean rounded corners.
+
 ## 0.15.83 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:45:00+00:00" -->
 
