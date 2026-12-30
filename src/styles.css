@@ -68,14 +68,14 @@
    from the top pad. Bottom pad plus the collapsed tagline margin still
    reserve room for the colors switch. */
 .wordmark-hero {
-  padding-top: calc(2.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
-  padding-bottom: calc(2.5rem + var(--cc-play-pad-bottom, 0px));
+  padding-top: calc(2.5rem + 3.75rem - 0.137em);
+  padding-bottom: 2.5rem;
 }
 
 @media (min-width: 48rem) {
   .wordmark-hero {
-    padding-top: calc(3.5rem + 3.75rem - 0.137em + var(--cc-play-pad-top, 0px));
-    padding-bottom: calc(3.5rem + var(--cc-play-pad-bottom, 0px));
+    padding-top: calc(3.5rem + 3.75rem - 0.137em);
+    padding-bottom: 3.5rem;
   }
 }
 

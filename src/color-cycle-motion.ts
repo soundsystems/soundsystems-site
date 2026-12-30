@@ -105,18 +105,24 @@ export const scalePlayBox = (
   }
 }
 
-/** Extra hero padding so the scaled mark clears the header above and the
- * tagline / selected works below, including ascenders and the y descender. */
-export const playScaleClearancePads = (
-  visual: PlayScaleBox,
-  headerBottom: number,
-  belowTop: number,
-  gap = WORDMARK_PLAY_CLEARANCE,
-  pad = WORDMARK_PLAY_SCALE_PAD
-) => ({
-  top: Math.max(0, headerBottom + gap - visual.top, pad - visual.top),
-  bottom: Math.max(0, visual.bottom + gap - belowTop)
-})
+/** Largest center-scale that keeps a rest box between minTop and maxBottom.
+ * Play zoom stays inside the resting hero gap so the page does not grow. */
+export const clampPlayScaleY = (
+  scale: number,
+  originY: number,
+  top: number,
+  bottom: number,
+  minTop: number,
+  maxBottom: number
+) => {
+  if (!(scale > 1)) return scale
+  let max = scale
+  const up = originY - top
+  const down = bottom - originY
+  if (up > 0 && originY > minTop) max = Math.min(max, (originY - minTop) / up)
+  if (down > 0 && maxBottom > originY) max = Math.min(max, (maxBottom - originY) / down)
+  return Math.max(1, max)
+}
 
 /** Height follows the same mixed motor envelope as the colors. */
 export const stretchWordmark = (a: number, b: number, position: number, still: boolean, maxStretch: number) => {

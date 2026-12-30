@@ -1,7 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
-import { clampPlayScale, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleClearancePads, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
+import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
 import { isHeld, isSpinningUp, isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
 import { onDeckMove, type DeckMove } from "./deck-moves.ts"
@@ -362,7 +362,7 @@ const pageScroll = () => ({
 })
 
 /** Document-space box. Viewport rects move with scroll and must not drive
- * hero padding or the play-scale shift, or the page fights the gesture. */
+ * the play-scale shift, or the page fights the gesture. */
 const docBoxOf = (el: Element | null | undefined): PlayScaleBox | null => {
   const box = boxOf(el)
   if (!box) return null
@@ -370,94 +370,54 @@ const docBoxOf = (el: Element | null | undefined): PlayScaleBox | null => {
   return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y }
 }
 
-const shiftBoxY = (box: PlayScaleBox | null, dy: number): PlayScaleBox | null =>
-  box ? { left: box.left, top: box.top + dy, right: box.right, bottom: box.bottom + dy } : null
-
-const readPlayPad = (h1: HTMLElement, name: string) => {
-  const n = parseFloat(h1.style.getPropertyValue(name))
-  return Number.isFinite(n) ? n : 0
-}
-
-const setPlayPads = (h1: HTMLElement, top: number, bottom: number) => {
-  const nextTop = top > 0.5 ? `${Math.round(top * 100) / 100}px` : ""
-  const nextBottom = bottom > 0.5 ? `${Math.round(bottom * 100) / 100}px` : ""
-  if (h1.style.getPropertyValue("--cc-play-pad-top") !== nextTop) {
-    if (nextTop) h1.style.setProperty("--cc-play-pad-top", nextTop)
-    else h1.style.removeProperty("--cc-play-pad-top")
-  }
-  if (h1.style.getPropertyValue("--cc-play-pad-bottom") !== nextBottom) {
-    if (nextBottom) h1.style.setProperty("--cc-play-pad-bottom", nextBottom)
-    else h1.style.removeProperty("--cc-play-pad-bottom")
-  }
-}
-
-// Zoom the resting mark, then open enough hero padding for the painted
-// letters (including the y descender) to clear the header, tagline and
-// selected works. A shift centers the scaled box in the viewport and keeps
-// it inside the padded edges. Measure in document space and recover rest
-// layout from the current pads so a scroll does not collapse the hero or
-// grow padding under the gesture.
+// Zoom the resting mark in place. Scale stays inside the resting gap above
+// the header and below selected works, so play never grows the hero or
+// shoves the page. A shift centers the scaled box in the viewport and keeps
+// it inside the padded edges. Measure in document space so a scroll does
+// not change the fit.
 const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement | null, scale: number, maxScale: number) => {
   if (!text?.style) return
+  h1.style.removeProperty("--cc-play-pad-top")
+  h1.style.removeProperty("--cc-play-pad-bottom")
   if (!(scale > 1.001) || reduceMotion()) {
     if (text.style.transform) text.style.transform = ""
     text.style.removeProperty?.("will-change")
-    h1.style.removeProperty("--cc-play-pad-top")
-    h1.style.removeProperty("--cc-play-pad-bottom")
     return
   }
   const width = text.offsetWidth || 0
   const viewport = typeof window !== "undefined" ? window.innerWidth : 0
-  const appliedTop = readPlayPad(h1, "--cc-play-pad-top")
-  const appliedBottom = readPlayPad(h1, "--cc-play-pad-bottom")
   text.style.transform = ""
-  const fitWidthOf = (painted: PlayScaleBox) => Math.max(width, painted.right - painted.left)
-  const fittedFor = (painted: PlayScaleBox, value: number) => clampPlayScale(value, fitWidthOf(painted), viewport)
-  const measure = (rest: boolean) => {
-    const textBox = docBoxOf(text)
-    if (!textBox) return null
-    let painted = unionPlayScaleBox(textBox, docBoxOf(canvas))
-    const header = docBoxOf(typeof document !== "undefined" ? document.querySelector("header") : null)
-    let tagline = docBoxOf(typeof document !== "undefined" ? document.querySelector(".cc-tagline") : null)
-    let works = docBoxOf(typeof document !== "undefined" ? document.querySelector(".projects .page-heading") : null)
-    let layoutText = textBox
-    if (rest) {
-      layoutText = shiftBoxY(textBox, -appliedTop)!
-      painted = shiftBoxY(painted, -appliedTop)!
-      tagline = shiftBoxY(tagline, -(appliedTop + appliedBottom))
-      works = shiftBoxY(works, -(appliedTop + appliedBottom))
-    }
-    const originX = layoutText.left + (layoutText.right - layoutText.left) / 2
-    const originY = layoutText.top + (layoutText.bottom - layoutText.top) / 2
-    const fitted = fittedFor(painted, scale)
-    const maxFitted = fittedFor(painted, maxScale)
-    const scrollX = pageScroll().x
-    let canvasBox = docBoxOf(canvas)
-    if (rest) canvasBox = shiftBoxY(canvasBox, -appliedTop)
-    const ink = canvasBox ?? painted
-    const shiftX = playScaleShiftX(ink.left - scrollX, ink.right - ink.left, fitted, viewport, maxFitted, originX - scrollX)
-    return { painted, header, tagline, works, originX, originY, shiftX, fitted }
-  }
-  const first = measure(true)
-  if (!first) return
-  const visual = scalePlayBox(first.painted, first.originX, first.originY, first.fitted, first.shiftX, 0)
-  const belowTop = Math.min(first.tagline?.top ?? Infinity, first.works?.top ?? Infinity)
-  const pads = playScaleClearancePads(visual, first.header?.bottom ?? 0, Number.isFinite(belowTop) ? belowTop : visual.bottom)
-  setPlayPads(h1, pads.top, pads.bottom)
-  const next = measure(false) ?? first
+  const textBox = docBoxOf(text)
+  if (!textBox) return
+  const painted = unionPlayScaleBox(textBox, docBoxOf(canvas))
+  const header = docBoxOf(typeof document !== "undefined" ? document.querySelector("header") : null)
+  const works = docBoxOf(typeof document !== "undefined" ? document.querySelector(".projects .page-heading") : null)
+  const originX = textBox.left + (textBox.right - textBox.left) / 2
+  const originY = textBox.top + (textBox.bottom - textBox.top) / 2
+  const fitWidthOf = Math.max(width, painted.right - painted.left)
+  const minTop = (header?.bottom ?? 0) + WORDMARK_PLAY_CLEARANCE
+  const maxBottom = works ? works.top - WORDMARK_PLAY_CLEARANCE : painted.bottom
+  const fittedFor = (value: number) =>
+    clampPlayScaleY(
+      clampPlayScale(value, fitWidthOf, viewport),
+      originY,
+      painted.top,
+      painted.bottom,
+      minTop,
+      maxBottom
+    )
+  const fitted = fittedFor(scale)
+  const maxFitted = fittedFor(maxScale)
+  const scrollX = pageScroll().x
+  const canvasBox = docBoxOf(canvas)
+  const ink = canvasBox ?? painted
+  const shiftX = playScaleShiftX(ink.left - scrollX, ink.right - ink.left, fitted, viewport, maxFitted, originX - scrollX)
   let shiftY = 0
-  const placed = scalePlayBox(next.painted, next.originX, next.originY, next.fitted, next.shiftX, 0)
+  const placed = scalePlayBox(painted, originX, originY, fitted, shiftX, 0)
   if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
-  const headerBottom = next.header?.bottom ?? 0
+  const headerBottom = header?.bottom ?? 0
   if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
-  if (shiftY > 0) {
-    const belowTop = Math.min(next.tagline?.top ?? Infinity, next.works?.top ?? Infinity)
-    if (Number.isFinite(belowTop)) {
-      const extraBottom = Math.max(0, placed.bottom + shiftY + WORDMARK_PLAY_CLEARANCE - belowTop)
-      if (extraBottom > pads.bottom) setPlayPads(h1, pads.top, extraBottom)
-    }
-  }
-  const transform = `translate(${next.shiftX}px, ${shiftY}px) scale(${next.fitted})`
+  const transform = `translate(${shiftX}px, ${shiftY}px) scale(${fitted})`
   if (text.style.transform !== transform) {
     text.style.willChange = "transform"
     text.style.transform = transform
