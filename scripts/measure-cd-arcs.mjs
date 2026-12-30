@@ -2,7 +2,7 @@
 // the expected main sizes, radial steps, rim and hole clearance, and whether
 // rotated ink boxes from different lines intersect.
 //
-//   node scripts/measure-cd-arcs.mjs http://127.0.0.1:5173/
+//   node scripts/measure-cd-arcs.mjs http://localhost:5173/
 //
 // Needs Playwright and a Chrome channel install.
 
@@ -39,7 +39,7 @@ function quadsOverlap(a, b) {
   return inside(a[0], b) || inside(b[0], a)
 }
 
-const url = process.argv[2] ?? "http://127.0.0.1:5173/"
+const url = process.argv[2] ?? "http://localhost:5173/"
 
 const viewports = [
   { name: "desktop", width: 1440, height: 900, item: 14.4, side: 11.52 },
