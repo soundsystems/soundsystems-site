@@ -8,6 +8,7 @@
 
 ### services
 
+- picking a **colors** theme now fades the **services** disc ring to that theme. **track** keeps the warm pearl ring.
 - the **services** disc now curves **side a** and **side b** along the left and right of the label, and the group names start nearer the rim.
 - the pastel ring on the **services** disc is darker, so it sits closer to the black vinyl.
 

@@ -230,6 +230,10 @@ html {
   background: #000;
   color: #ededed;
   color-scheme: dark;
+  --cd-ring-a: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
+  --cd-ring-b: conic-gradient(from 200deg in oklch, #000 0%, #000 100%);
+  --cd-ring-op-a: 0;
+  --cd-ring-op-b: 0;
 }
 
 /* The kit parks an unstyled dialog as a strip along the top of the viewport.
@@ -658,6 +662,38 @@ html {
     );
 }
 
+/* Named colors themes crossfade over the warm pearl ::before ring.
+   Track keeps that pearl sweep, including the platter color-mix. */
+.cd-ring-swap {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: rotate(calc(var(--cd-spin, 0deg) * -1));
+  background:
+    radial-gradient(circle at 50% 50%, #1a1a1a 0 24%, transparent 24.5%),
+    linear-gradient(rgb(0 0 0 / 0.6666), rgb(0 0 0 / 0.6666)),
+    var(--cd-ring-layer, none);
+}
+.cd-ring-swap-a {
+  --cd-ring-layer: var(--cd-ring-a, none);
+  opacity: var(--cd-ring-op-a, 0);
+  transition: opacity 0.66s ease;
+}
+.cd-ring-swap-b {
+  --cd-ring-layer: var(--cd-ring-b, none);
+  opacity: var(--cd-ring-op-b, 0);
+  transition: opacity 0.66s ease;
+}
+html.cd-ring-instant .cd-ring-swap {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-ring-swap {
+    transition: none;
+  }
+}
+
 @supports (background: conic-gradient(color-mix(in oklab, white calc(60% * 0.5), black), white)) {
   .cd-face::before {
     /* A monochrome sleeve casts no rainbow on the light. Fade chroma back
@@ -745,6 +781,7 @@ html {
 .cd-spin,
 .dj-spin,
 .cd-face::before,
+.cd-ring-swap,
 .cd-grooves,
 .cd-grooves::after,
 .dj-light::after,
