@@ -1140,6 +1140,8 @@ export type Engine = {
   loadTrack(deck: DeckId, samples: Int16Array, sampleRate: number, grid?: number, samplesR?: Int16Array | null): void
   /** Auto gain for the deck's track in dB (0 = as is), glided over ~50 ms. */
   setTrackGain(deck: DeckId, db: number): void
+  /** Manual channel trim in dB, after auto gain and before the up-fader. */
+  setChannelTrim(deck: DeckId, db: number): void
   /** Vocals and drums stems for the deck's loaded track (same length and rate). */
   loadStems(deck: DeckId, vocals: Int16Array, drums: Int16Array, vocalsR?: Int16Array | null, drumsR?: Int16Array | null): Promise<boolean>
   /** Stem mix: mix * m + vocals * v + drums * d, glided on the audio thread. */
@@ -1278,7 +1280,7 @@ export const createEngine = async (
   gainB.gain.value = 0
   scratch.connect(scratchGain)
   // Channel strip per deck: filter (high-pass then low-pass, both wide open
-  // at the centre) -> up-fader -> crossfader gain.
+  // at the centre) -> auto gain -> channel trim -> up-fader -> crossfader gain.
   const strip = (out: number, xfade: GainNode) => {
     const hp = ctx.createBiquadFilter()
     hp.type = "highpass"
@@ -1291,9 +1293,11 @@ export const createEngine = async (
     const vol = ctx.createGain()
     // auto gain: the loaded track's static level match (setTrackGain)
     const trim = ctx.createGain()
+    // manual trim: the channel TRIM knob, 0 dB at rest
+    const chanTrim = ctx.createGain()
     track.connect(hp, out)
-    hp.connect(lp).connect(trim).connect(vol).connect(xfade)
-    return { hp, lp, vol, trim }
+    hp.connect(lp).connect(trim).connect(chanTrim).connect(vol).connect(xfade)
+    return { hp, lp, vol, trim, chanTrim }
   }
   const stripA = strip(0, gainA)
   const stripB = strip(1, gainB)
@@ -1737,6 +1741,10 @@ export const createEngine = async (
     setTrackGain(deck, db) {
       const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
       strips[deck].trim.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+    },
+    setChannelTrim(deck, db) {
+      const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
+      strips[deck].chanTrim.gain.setTargetAtTime(g, ctx.currentTime, 0.04)
     },
     loadStems(deck, v, d, vR = null, dR = null) {
       if (!loaded[deck] || !v.length || v.length !== d.length || v.length !== trackSamples[deck]) {

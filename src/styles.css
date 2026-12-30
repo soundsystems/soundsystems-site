@@ -3210,6 +3210,7 @@ button:focus:not(:focus-visible),
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
+  position: relative;
 }
 
 .mixer-chan-head {
@@ -3226,6 +3227,11 @@ button:focus:not(:focus-visible),
   display: none;
   width: 44px;
   flex: none;
+}
+
+.mixer-trim {
+  flex: none;
+  width: 44px;
 }
 
 .mixer-head-vol {
@@ -4482,7 +4488,6 @@ html.is-midi-learn .mixer {
 
   /* Head mirrors the fader row so the chip stays on the volume centre.
      Brake/filter and key/slip stay on the pitch+volume centre now that 33/66 sits outside. */
-  .mixer-head-spacer.is-outer,
   .mixer-head-spacer.is-pitch {
     display: block;
   }
@@ -4590,6 +4595,21 @@ html.is-midi-learn .mixer {
   .mixer-key,
   .mixer-sync-mobile {
     flex: none;
+  }
+
+  /* Trim sits above the A/B chip, in the gap between the key dial and the XY pad. */
+  .mixer-trim {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+  }
+
+  .mixer-chan[data-deck="a"] .mixer-trim {
+    left: calc((100% - 88px - 0.25rem) / 2 + 44px + 0.25rem);
+  }
+
+  .mixer-chan[data-deck="b"] .mixer-trim {
+    left: calc((100% - 88px - 0.25rem) / 2);
   }
 }
 
