@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "pearl-case-logo",
+      "date": "2026-12-30",
+      "version": "0.15.82",
+      "kind": "release",
+      "title": "Pearl case logo",
+      "summary": "The jewel-case logo, favicon and home-screen icons now use a pearl case with a warm disc ring. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "warm-pearl-services-disc",
       "date": "2026-12-30",
       "version": "0.15.81",

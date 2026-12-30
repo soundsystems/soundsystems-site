@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.15.82 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:23:00+00:00" -->
+
 ### brand
 
 - the jewel-case logo, favicon and home-screen icons now use a pearl case with a warm disc ring.

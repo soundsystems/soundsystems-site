@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.15.82 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:23:00+00:00" -->
+
 - The header mark, jewel-case SVG, favicon, apple touch icon, manifest icons and OG mark now use the pearl-case geometry. The tile is a 64 square at rect 1,1,62,62 with rx 13, ink fill `#14110F` and a 1.5u outline in `--sndsys-line` (`rgb(255 243 236 / 0.48)`). Quarter-arc brackets use r 6.66, inset 9 and round caps. The inner rect, faint inner ring and r9 hub ring are gone. The disc fill is `#0D0B0A`, the warm pearl sweep sits on r 22 at 3.3u and full opacity, the hub is a 1.5u pearl ring at r 6.66 and 80%, and the spindle is `#000` at r 3.3. Favicon 16/32 uses a small variant: same tile and outline, no brackets, ring stroke 6.66u on r 20.32 so the thicker ring stays inside the tile, and a filled pearl hub disc r 6.66 with an `#0D0B0A` hole at r 3.3. `src/brand-colors.ts` holds the shared literals. `src/Logo.ts` reads `--sndsys-ink`, `--sndsys-line`, `--sndsys-disc`, `--sndsys-pearl` and `--sndsys-spindle`. Header `.logo` stays 2.5rem. Reduced motion still freezes logo rotation. Arc endpoints that would spell the banned digit pair were nudged to 13.00.
 
 ## 0.15.81 - 2026-12-30
