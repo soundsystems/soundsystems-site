@@ -1,7 +1,7 @@
 import { artRamp } from "./color-cycle-art.ts"
 import { applyDeckARing } from "./deck-a-ring.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
-import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
+import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, readTitlemarkLook, ROWS, scaleWord, STEPS, titlemarkKeepsStretch, titlemarkUsesDash, titlemarkUsesDblcup, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleColorsLift, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
 import { dimWordRows, newVolumeMeter, rmsLevel, stepVolumeMeter } from "./color-cycle-volume.ts"
 import { isHeld, isSpinningUp, isWorked, onPlatterWork, platterOmega } from "./cd-drag.ts"
@@ -18,13 +18,14 @@ import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 // not by the view, so a re-render keeps it).
 //
 // Each deck gets a full-wordmark layer; the raw crossfader position blends
-// the two layers. The painted mark always wears the 300-mode dblcup ramp,
-// including at rest. Play still opens, stretches and cycles it.
+// the two layers. With no music playing, both are plain and nothing moves.
 // Once a deck plays (or its platter is scratched), its layer follows it:
-// - colors: the dblcup ramp stays painted at rest. A play press still raises
-//   the motor envelope immediately, then channel gain and platter speed drive
-//   stretch, zoom, hits and the volume rows. A muted or stopped deck drops
-//   those play lights, and pause / brake still close them with the motor;
+// - colors: a play press lights the layer immediately, then channel gain and
+//   platter speed drive it, so a muted or stopped deck contributes plain text
+//   and pause / brake still close the word with the motor. While a layer is
+//   lit, the default look and `?tm=a|b|c` paint the 300-mode dblcup ramp.
+//   `?tm=b` also draws dash-row dots at rest height. `?tm=c` adds the dash
+//   rows and the play stretch. None of these looks turn on 300-mode audio;
 // - sweep: one full sweep of the ramp past every point per beat, moved by the
 //   platters themselves, so the pitch fader speeds it up, holding a disc
 //   freezes it and scratching runs it back and forth;
@@ -132,10 +133,10 @@ const newWord = (): Word => {
   return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, cueFlash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
-// 300 mode switches the stored palette to dblcup. The titlemark keeps that
-// ramp on its own, so rest, open and cycling stay in the 300 look even when
-// the colors select is on track or another theme.
+// 300 mode switches the stored palette to dblcup. The titlemark uses that
+// ramp only while a layer is lit, so rest stays the plain h1 color.
 const TITLEMARK_RAMP = buildPalette(DBLCUP_PALETTE)
+const titlemarkLook = () => readTitlemarkLook(typeof location !== "undefined" ? location.search : "")
 const px = buildWord()
 // The middle of the letters' x-height, in dot rows, where snares light up.
 const MID_ROW = 11.5
@@ -449,6 +450,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   let image: ImageData | null = null
   let dst = new Uint32Array(0)
   let map = new Uint8Array(0)
+  let dashMap = new Uint8Array(0)
   let size = ""
   // The plain color comes from the h1: the text inside it turns transparent
   // once the canvas shows.
@@ -490,6 +492,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     cell = c * k
     dot = EM.dot * font * dpr * k
     const scaled = scaleWord(px, cell, dot)
+    const dashed = scaleWord(px, cell, dot, true)
     canvas.width = layer.width = scaled.w
     canvas.height = layer.height = scaled.h
     split = stacked ? Math.round(STACK_SPLIT_COL * cell) : 0
@@ -501,6 +504,7 @@ const bind = (h1: HTMLElement): (() => void) => {
     display.style.height = `${display.height / dpr / k}px`
     display.style.top = `calc(0.137em - ${extra / (2 * dpr * k)}px)`
     map = scaled.map
+    dashMap = dashed.map
     image = ctx.createImageData(scaled.w, scaled.h)
     dst = new Uint32Array(image.data.buffer)
     baseline = (BASELINE_ROW + 1) * cell
@@ -521,8 +525,10 @@ const bind = (h1: HTMLElement): (() => void) => {
   const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number], flash: number) => {
     if (!image) return
     const w = word[d]
-    frameWord(TITLEMARK_RAMP, w.shown, 1, neutral, words)
-    paint(map, words, dst)
+    const look = titlemarkLook()
+    const ramp = titlemarkUsesDblcup(look) ? TITLEMARK_RAMP : w.ramp
+    frameWord(ramp, w.shown, w.color, neutral, words)
+    paint(titlemarkUsesDash(look) && w.color > 0.01 ? dashMap : map, words, dst)
     if (playing && !reduceMotion() && w.color > 0.01) dimWordRows(dst, canvas.width, canvas.height, volumeMeter.height)
     out.putImageData(image, 0, 0)
     if (w.color <= 0.01 && flash <= 0.01) return
@@ -625,7 +631,10 @@ const bind = (h1: HTMLElement): (() => void) => {
     }
     // Lengthen the grid vertically by spacing whole pixel rows. Don't
     // resample the dots or grow the heading's layout box.
-    const stretch = stretchWordmark(word.a.color, word.b.color, position, reduceMotion(), maxStretch)
+    const look = titlemarkLook()
+    const stretch = titlemarkKeepsStretch(look)
+      ? stretchWordmark(word.a.color, word.b.color, position, reduceMotion(), maxStretch)
+      : 1
     const center = (display.height - stackStep - canvas.height - (ROWS - 1) * cell * (stretch - 1)) / 2
     publishLight()
     visible.clearRect(0, 0, display.width, display.height)

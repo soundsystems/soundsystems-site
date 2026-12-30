@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+<!-- simple-changelogs-signature agent="Grok 4.7" at="unreported" -->
+
+### wordmark
+
+- the **sound systems** titlemark stays plain when nothing is playing, and takes the purple 300-mode look only while a deck is active. Preview looks sit behind `tm=a`, `tm=b` and `tm=c`.
 
 ## 0.15.82 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:23:00+00:00" -->

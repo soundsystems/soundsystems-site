@@ -143,22 +143,45 @@ export const paint = (map: Uint8Array, words: Uint32Array, dst: Uint32Array) => 
 // top of the tallest dot row sits 0.137em below the top of the line box.
 export const EM = { pitch: 0.038, dot: 0.03, left: 0.004, top: 0.137 }
 
+// Dash-row dots keep 66% of the square height, centered in the same cell, so
+// the playing mark reads as horizontal bars without changing the grid.
+export const TITLEMARK_DASH = 0.66
+
+export type TitlemarkLook = "" | "a" | "b" | "c"
+
+/** Temporary preview looks. `?tm=a|b|c` only; anything else stays on the default. */
+export const readTitlemarkLook = (search = ""): TitlemarkLook => {
+  const tm = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("tm")
+  return tm === "a" || tm === "b" || tm === "c" ? tm : ""
+}
+
+export const titlemarkUsesDblcup = (look: TitlemarkLook) => look === "" || look === "a" || look === "b" || look === "c"
+
+export const titlemarkUsesDash = (look: TitlemarkLook) => look === "b" || look === "c"
+
+export const titlemarkKeepsStretch = (look: TitlemarkLook) => look !== "b"
+
 // Scale the word up to a canvas of `cell` device pixels per dot. Each dot
 // becomes a square with a gap after it, like the font, and positions are
 // rounded per dot, so the canvas matches the text's size at any zoom.
-export const scaleWord = (px: Uint8Array, cell: number, dot: number) => {
+// `dash` flattens each square into a horizontal bar for the 3hunna dash rows.
+export const scaleWord = (px: Uint8Array, cell: number, dot: number, dash = false) => {
   const w = Math.ceil(COLS * cell)
   const h = Math.ceil(ROWS * cell)
   const map = new Uint8Array(w * h)
   for (let r = 0; r < ROWS; r++) {
     const y0 = Math.round(r * cell)
     const y1 = Math.min(h, Math.max(y0 + 1, Math.round(r * cell + dot)))
+    const span = y1 - y0
+    const dashH = dash ? Math.max(1, Math.round(span * TITLEMARK_DASH)) : span
+    const top = y0 + Math.floor((span - dashH) / 2)
+    const bot = Math.min(h, top + dashH)
     for (let c = 0; c < COLS; c++) {
       const v = px[r * COLS + c]!
       if (!v) continue
       const x0 = Math.round(c * cell)
       const x1 = Math.min(w, Math.max(x0 + 1, Math.round(c * cell + dot)))
-      for (let y = y0; y < y1; y++) map.fill(v, y * w + x0, y * w + x1)
+      for (let y = top; y < bot; y++) map.fill(v, y * w + x0, y * w + x1)
     }
   }
   return { w, h, map }
