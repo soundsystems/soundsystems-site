@@ -1,4 +1,5 @@
 import { artRamp } from "./color-cycle-art.ts"
+import { applyDeckARing } from "./deck-a-ring.ts"
 import { cyclePaletteNames, dblcupUnlocks, persistDblcupUnlock, readDblcupUnlock, DBLCUP_PALETTE } from "./color-cycle-dblcup.ts"
 import { STACK_SPLIT_COL, BASELINE_ROW, buildPalette, COLS, buildWord, EM, frameWord, paint, ROWS, scaleWord, STEPS, type PaletteName, type RGB } from "./color-cycle-word.ts"
 import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleColorsLift, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, unionPlayScaleBox, WORDMARK_DESKTOP_STRETCH, WORDMARK_MOBILE_STRETCH, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_SCALE_PAD, type PlayScaleBox } from "./color-cycle-motion.ts"
@@ -266,6 +267,7 @@ const applyPaletteChoice = (next: Choice) => {
   try {
     localStorage.setItem(STORE, palette)
   } catch {}
+  applyDeckARing(palette)
   label()
   redraw()
 }
@@ -868,6 +870,7 @@ const bind = (h1: HTMLElement): (() => void) => {
 }
 
 export const installColorCycle = () => {
+  applyDeckARing(palette, true)
   onPlayerChange(retarget)
   // The animated canvas reads gain every frame. A still canvas must redraw on
   // fader-only changes as well, without starting a loop.
