@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, WORDMARK_PLAY_CLEARANCE } from "../src/color-cycle-motion.ts"
+import { clampPlayScale, clampPlayScaleY, crossfadeWordmark, deckMotion, maxPlayScaleForLayout, playScaleColorsLift, playScaleShiftX, playScaleWordmark, scalePlayBox, stepTitleColor, stretchWordmark, titlePlayOmega, WORDMARK_PLAY_CLEARANCE, WORDMARK_PLAY_COLORS_GAP } from "../src/color-cycle-motion.ts"
 import { newAudibleHold, stepAudibleHold, titleLightColor } from "../src/color-cycle-volume.ts"
 
 test("startup and braking follow the platter through the same speeds", () => {
@@ -79,6 +79,20 @@ test("play zoom uses phone, tablet and wide desktop tiers", () => {
   assert.equal(maxPlayScaleForLayout(false, 1727), 2.22)
   assert.equal(maxPlayScaleForLayout(false, 1728), 3.33)
   assert.equal(maxPlayScaleForLayout(false, 1920), 3.33)
+})
+
+test("play zoom lifts the open mark a little above the colors select on phones", () => {
+  assert.equal(WORDMARK_PLAY_COLORS_GAP, 6.66)
+  assert.equal(playScaleColorsLift(1, 1.66, undefined, 390), 0)
+  assert.equal(playScaleColorsLift(1.66, 1.66, undefined, 390), 6.66)
+  assert.equal(playScaleColorsLift(1.66, 1.66, undefined, 375), 6.66)
+  const mid = playScaleColorsLift(1.33, 1.66, undefined, 390)
+  assert.ok(mid > 0)
+  assert.ok(mid < 6.66)
+  assert.equal(playScaleColorsLift(1.66, 1.66, 0, 390), 0)
+  assert.equal(playScaleColorsLift(2.22, 2.22, undefined, 768), 0)
+  assert.equal(playScaleColorsLift(2.22, 2.22, undefined, 1440), 0)
+  assert.equal(playScaleColorsLift(3.33, 3.33, undefined, 2560), 0)
 })
 
 test("play zoom stays inside the resting header and selected-works gap", () => {
