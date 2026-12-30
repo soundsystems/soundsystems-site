@@ -56,8 +56,9 @@ export const WORDMARK_MID_PLAY_SCALE = 2.22
 export const WORDMARK_DESKTOP_PLAY_SCALE = 3.33
 export const WORDMARK_PLAY_SCALE_PAD = 24
 export const WORDMARK_PLAY_CLEARANCE = 11
-/** Extra lift, in CSS px, that opens with the play zoom so the bottom
- * pixel rows keep a little more air above the colors select. */
+/** Extra lift, in CSS px, that opens with the play zoom on phones so the
+ * bottom pixel rows keep a little more air above the colors select.
+ * Desktop and wide stay on the unrested main gap. Phone layout is below 48rem. */
 export const WORDMARK_PLAY_COLORS_GAP = 6.66
 export const WORDMARK_PLAY_MID_MIN = 768
 /** 3.33 starts above MacBook Air / 14-inch laptop CSS widths (1440–1512)
@@ -177,8 +178,10 @@ export const playScaleShiftX = (
 }
 
 /** Lift the scaled mark as play zoom opens. Rest stays 0; full open lifts
- * by WORDMARK_PLAY_COLORS_GAP so the extra space eases with the zoom. */
-export const playScaleColorsLift = (scale: number, maxScale: number, gap = WORDMARK_PLAY_COLORS_GAP) => {
+ * by WORDMARK_PLAY_COLORS_GAP so the extra space eases with the zoom.
+ * Only the phone layout (below 48rem / 768px) takes the lift. */
+export const playScaleColorsLift = (scale: number, maxScale: number, gap = WORDMARK_PLAY_COLORS_GAP, viewport = 0) => {
+  if (!(viewport > 0) || !(viewport < WORDMARK_PLAY_MID_MIN)) return 0
   if (!(maxScale > 1) || !(scale > 1) || !(gap > 0)) return 0
   const open = Math.min(1, Math.max(0, (scale - 1) / (maxScale - 1)))
   return gap * open

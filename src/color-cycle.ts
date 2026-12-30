@@ -417,9 +417,10 @@ const applyPlayScale = (h1: HTMLElement, text: HTMLElement, canvas: HTMLElement 
   if (placed.top < WORDMARK_PLAY_SCALE_PAD) shiftY = WORDMARK_PLAY_SCALE_PAD - placed.top
   const headerBottom = header?.bottom ?? 0
   if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
-  // Play zoom grows the painted mark down toward the colors select. Lift it
-  // with the same open progress so the extra gap eases in and back out.
-  shiftY -= playScaleColorsLift(fitted, maxFitted)
+  // Play zoom grows the painted mark down toward the colors select. On the
+  // phone layout only, lift it with the same open progress so the extra gap
+  // eases in and back out. Desktop and wide keep the main transform.
+  shiftY -= playScaleColorsLift(fitted, maxFitted, undefined, viewport)
   if (placed.top + shiftY < headerBottom + 1) shiftY += headerBottom + 1 - (placed.top + shiftY)
   const transform = `translate(${shiftX}px, ${shiftY}px) scale(${fitted})`
   if (text.style.transform !== transform) {

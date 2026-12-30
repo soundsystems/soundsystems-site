@@ -81,16 +81,18 @@ test("play zoom uses phone, tablet and wide desktop tiers", () => {
   assert.equal(maxPlayScaleForLayout(false, 1920), 3.33)
 })
 
-test("play zoom lifts the open mark a little above the colors select", () => {
+test("play zoom lifts the open mark a little above the colors select on phones", () => {
   assert.equal(WORDMARK_PLAY_COLORS_GAP, 6.66)
-  assert.equal(playScaleColorsLift(1, 1.66), 0)
-  assert.equal(playScaleColorsLift(1.66, 1.66), 6.66)
-  assert.equal(playScaleColorsLift(2.22, 2.22), 6.66)
-  assert.equal(playScaleColorsLift(3.33, 3.33), 6.66)
-  const mid = playScaleColorsLift(1.33, 1.66)
+  assert.equal(playScaleColorsLift(1, 1.66, undefined, 390), 0)
+  assert.equal(playScaleColorsLift(1.66, 1.66, undefined, 390), 6.66)
+  assert.equal(playScaleColorsLift(1.66, 1.66, undefined, 375), 6.66)
+  const mid = playScaleColorsLift(1.33, 1.66, undefined, 390)
   assert.ok(mid > 0)
   assert.ok(mid < 6.66)
-  assert.equal(playScaleColorsLift(1.66, 1.66, 0), 0)
+  assert.equal(playScaleColorsLift(1.66, 1.66, 0, 390), 0)
+  assert.equal(playScaleColorsLift(2.22, 2.22, undefined, 768), 0)
+  assert.equal(playScaleColorsLift(2.22, 2.22, undefined, 1440), 0)
+  assert.equal(playScaleColorsLift(3.33, 3.33, undefined, 2560), 0)
 })
 
 test("play zoom stays inside the resting header and selected-works gap", () => {
