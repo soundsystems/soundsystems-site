@@ -4,8 +4,11 @@
 // audio is silent, trails have faded, and the pad is idle or a latched
 // glow has settled.
 import { onPlatterWork } from "./cd-drag.ts"
+import { artTint } from "./color-cycle-art.ts"
 import {
   currentBpm,
+  currentTrack,
+  deckCruise,
   gridOffset,
   isPlaying,
   onPlayerChange,
@@ -29,13 +32,23 @@ import {
   vuAfterglow,
   vuAriaNow,
   vuBackingSize,
+  vuClipY,
+  vuCoolWhite,
   vuFallbackSize,
-  vuHotMix,
+  vuHeardBpm,
   vuMeterLive,
+  vuMeterTint,
+  vuPeakHoldS,
+  vuPeakRgb,
+  vuRgbFrom255,
   vuSegmentCount,
+  vuSegmentRgb,
   vuStereoLevels,
+  vuTintFollow,
+  vuTintSettled,
   VU_ARIA_MS,
-  type VuMeterState
+  type VuMeterState,
+  type VuRgb
 } from "./phosphor-levels.ts"
 import { getEngine, isSoundOn, loadEngine, onSoundChange } from "./sound.ts"
 
@@ -71,6 +84,9 @@ let padWatched: Element | null = null
 let phaseWatched: Element | null = null
 const padGlow = new Float32Array(N * N)
 const vuMeter: Record<Deck, VuMeterState> = { a: newVuMeter(), b: newVuMeter() }
+const vuTintNow: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
+const vuTintTo: Record<Deck, VuRgb> = { a: vuCoolWhite(), b: vuCoolWhite() }
+const vuTintSrc: Record<Deck, string> = { a: "", b: "" }
 const meterCtx = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>()
 const ariaAt: Record<Deck, number> = { a: 0, b: 0 }
 const ariaNow: Record<Deck, number> = { a: -1, b: -1 }
@@ -91,27 +107,47 @@ uniform float uPeakL;
 uniform float uPeakR;
 uniform float uSegs;
 uniform float uGlow;
-float channelBar(vec2 uv, float xCenter, float halfW, float level, float peak) {
+uniform float uClipY;
+uniform vec3 uTint;
+vec3 mixRgb(vec3 a, vec3 b, float t) {
+  return a + (b - a) * t;
+}
+vec3 channelCol(vec2 uv, float xCenter, float halfW, float level, float peak) {
   float dx = abs(uv.x - xCenter);
   float insideX = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, dx);
-  if (insideX <= 0.001) return 0.0;
+  if (insideX <= 0.001) return vec3(0.0);
   float segs = uSegs;
   float segY = fract(uv.y * segs);
   float maskSeg = smoothstep(0.16, 0.24, segY) * (1.0 - smoothstep(0.84, 0.92, segY));
   float lit = step(uv.y, level);
   float decay = exp(-max(0.0, uv.y - level) * 26.0) * 0.42 * uGlow;
+  float trail = lit > 0.5 ? 0.0 : decay;
   float pk = (1.0 - smoothstep(0.003, 0.011, abs(uv.y - peak))) * 0.95;
   float base = 0.075;
-  return insideX * maskSeg * (base + lit * 0.88 + decay) + insideX * pk;
+  float body = insideX * maskSeg;
+  vec3 cool = vec3(0.92, 0.96, 1.0);
+  vec3 clip = vec3(1.0, 0.36, 0.22);
+  float clipSeg = step(uClipY, uv.y);
+  vec3 guide = mixRgb(cool, uTint, 0.5);
+  vec3 litC = mixRgb(cool, uTint, 0.14);
+  vec3 trailC = mixRgb(cool, uTint, 0.58);
+  vec3 peakC = mixRgb(cool, uTint, 0.18);
+  guide = mixRgb(guide, clip, clipSeg);
+  litC = mixRgb(litC, clip, clipSeg);
+  trailC = mixRgb(trailC, clip, clipSeg);
+  peakC = mixRgb(peakC, clip, step(uClipY, peak));
+  float v = body * (base + lit * 0.88 + decay);
+  vec3 rgb = guide * body * base + litC * body * lit * 0.88 + trailC * body * trail;
+  rgb += peakC * insideX * pk;
+  float glow = max(v, insideX * pk);
+  rgb += rgb * pow(glow, 3.0) * 0.22;
+  return rgb;
 }
 void main() {
   vec2 uv = vec2(gl_FragCoord.x / uRes.x, gl_FragCoord.y / uRes.y);
-  float vL = channelBar(uv, 0.28, 0.19, uLevelL, uPeakL);
-  float vR = channelBar(uv, 0.72, 0.19, uLevelR, uPeakR);
-  float v = max(vL, vR);
-  vec3 tint = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.36, 0.22), smoothstep(0.84, 0.93, uv.y));
-  vec3 col = tint * v + tint * pow(v, 3.0) * 0.22;
-  gl_FragColor = vec4(col, 1.0);
+  vec3 cL = channelCol(uv, 0.28, 0.19, uLevelL, uPeakL);
+  vec3 cR = channelCol(uv, 0.72, 0.19, uLevelR, uPeakR);
+  gl_FragColor = vec4(max(cL, cR), 1.0);
 }
 `
 
@@ -127,6 +163,8 @@ type VuGl = {
   uPeakR: WebGLUniformLocation | null
   uSegs: WebGLUniformLocation | null
   uGlow: WebGLUniformLocation | null
+  uClipY: WebGLUniformLocation | null
+  uTint: WebGLUniformLocation | null
 }
 
 let vuGl: VuGl | null = null
@@ -230,7 +268,9 @@ const ensureVuGl = () => {
     uPeakL: gl.getUniformLocation(prog, "uPeakL"),
     uPeakR: gl.getUniformLocation(prog, "uPeakR"),
     uSegs: gl.getUniformLocation(prog, "uSegs"),
-    uGlow: gl.getUniformLocation(prog, "uGlow")
+    uGlow: gl.getUniformLocation(prog, "uGlow"),
+    uClipY: gl.getUniformLocation(prog, "uClipY"),
+    uTint: gl.getUniformLocation(prog, "uTint")
   }
   bindVuGl(vuGl)
   return vuGl
@@ -304,14 +344,11 @@ const fitVu = (c: HTMLCanvasElement) => {
   return { ...box, ...back }
 }
 
-const tintRgb = (y: number) => {
-  const t = vuHotMix(y)
-  return {
-    r: Math.round((0.92 + (1.0 - 0.92) * t) * 255),
-    g: Math.round((0.96 + (0.36 - 0.96) * t) * 255),
-    b: Math.round((1.0 + (0.22 - 1.0) * t) * 255)
-  }
-}
+const rgb255 = (c: VuRgb) => ({
+  r: Math.round(c.r * 255),
+  g: Math.round(c.g * 255),
+  b: Math.round(c.b * 255)
+})
 
 const drawVu2d = (
   ctx: CanvasRenderingContext2D,
@@ -319,7 +356,8 @@ const drawVu2d = (
   h: number,
   meter: VuMeterState,
   segs: number,
-  glow: boolean
+  glow: boolean,
+  tint: VuRgb
 ) => {
   ctx.fillStyle = "#000"
   ctx.fillRect(0, 0, w, h)
@@ -344,7 +382,7 @@ const drawVu2d = (
       const after = glow ? vuAfterglow(mid, level) : 0
       const v = Math.min(1, 0.075 + lit * 0.88 + after)
       const bloom = v * v * v * 0.22
-      const rgb = tintRgb(mid)
+      const rgb = rgb255(vuSegmentRgb(mid, tint, segs, lit, lit ? 0 : after))
       const a = Math.min(1, v + bloom)
       ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${a.toFixed(3)})`
       ctx.fillRect(x, cellTop, cw, ch)
@@ -352,14 +390,14 @@ const drawVu2d = (
     if (peak > 0.004) {
       const thick = Math.max(1, Math.round(h / segs / 5))
       const y = Math.max(0, Math.min(h - thick, Math.round((1 - peak) * h - thick / 2)))
-      const rgb = tintRgb(peak)
+      const rgb = rgb255(vuPeakRgb(peak, tint, segs))
       ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.95)`
       ctx.fillRect(x, y, cw, thick)
     }
   }
 }
 
-const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean) => {
+const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow: boolean, tint: VuRgb) => {
   const gpu = ensureVuGl()
   if (!gpu) return false
   const { canvas, gl } = gpu
@@ -378,9 +416,36 @@ const drawVuGl = (meter: VuMeterState, w: number, h: number, segs: number, glow:
   gl.uniform1f(gpu.uPeakR, meter.r.peak)
   gl.uniform1f(gpu.uSegs, segs)
   gl.uniform1f(gpu.uGlow, glow ? 1 : 0)
+  gl.uniform1f(gpu.uClipY, vuClipY(segs))
+  gl.uniform3f(gpu.uTint, tint.r, tint.g, tint.b)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   return !gl.isContextLost()
 }
+
+const requestDeckTint = (deck: Deck) => {
+  const src = currentTrack(deck)?.art ?? ""
+  if (src === vuTintSrc[deck]) return
+  vuTintSrc[deck] = src
+  if (!src) {
+    vuTintTo[deck] = vuCoolWhite()
+    return
+  }
+  void artTint(src).then((tint) => {
+    if (vuTintSrc[deck] !== src) return
+    vuTintTo[deck] = tint ? vuMeterTint(vuRgbFrom255(tint)) : vuCoolWhite()
+    kick()
+  })
+}
+
+const stepDeckTint = (deck: Deck, dt: number, snap: boolean) => {
+  requestDeckTint(deck)
+  vuTintNow[deck] = vuTintFollow(vuTintNow[deck], vuTintTo[deck], dt, snap)
+}
+
+const tintsNeedFrames = () =>
+  !vuTintSettled(vuTintNow.a, vuTintTo.a) || !vuTintSettled(vuTintNow.b, vuTintTo.b)
+
+const deckHoldS = (deck: Deck) => vuPeakHoldS(vuHeardBpm(currentBpm(deck), deckCruise(deck)))
 
 const syncMeterAria = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
   const next = vuAriaNow(vuMeter[deck])
@@ -400,10 +465,11 @@ const drawMeter = (c: HTMLCanvasElement, deck: Deck, nowMs: number) => {
   const glow = !still
   const meter = vuMeter[deck]
   const segs = box.segs || vuSegmentCount(box.cssH)
-  if (drawVuGl(meter, box.w, box.h, segs, glow) && vuGl) {
+  const tint = vuTintNow[deck]
+  if (drawVuGl(meter, box.w, box.h, segs, glow, tint) && vuGl) {
     ctx.drawImage(vuGl.canvas, 0, 0, box.w, box.h)
   } else {
-    drawVu2d(ctx, box.w, box.h, meter, segs, glow)
+    drawVu2d(ctx, box.w, box.h, meter, segs, glow, tint)
   }
   syncMeterAria(c, deck, nowMs)
 }
@@ -453,6 +519,8 @@ const paintIdle = () => {
   restMeters()
   padGlow.fill(0)
   const nowMs = performance.now()
+  const still = reduced?.matches ?? false
+  for (const d of ["a", "b"] as const) stepDeckTint(d, 0, still)
   for (const c of meters()) drawMeter(c, c.dataset.deck === "b" ? "b" : "a", nowMs)
   drawXy()
   drawPhase()
@@ -525,9 +593,11 @@ const tick = (nowMs: number, snap: boolean) => {
   let live = false
   for (const d of ["a", "b"] as const) {
     const sample = muted ? { peak: 0, l: 0, r: 0 } : readVuPeaks(engine?.channelAnalyser(d), d)
-    stepVuMeter(vuMeter[d], sample.l, sample.r, dt, now, snap)
+    stepVuMeter(vuMeter[d], sample.l, sample.r, dt, now, snap, deckHoldS(d))
+    stepDeckTint(d, dt, snap)
     if (vuMeterLive(vuMeter[d], sample.peak, SILENT)) live = true
   }
+  if (tintsNeedFrames()) live = true
 
   advancePadGlow(padGlow, dt, {
     snap,
