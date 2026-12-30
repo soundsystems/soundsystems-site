@@ -18,6 +18,21 @@
 export { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
 import { clampKeyShift } from "./key-shift.ts"
+import {
+  COLOR_DC_HZ,
+  COLOR_DC_Q,
+  COLOR_HIGH_DB,
+  COLOR_HIGH_HZ,
+  COLOR_HIGH_Q,
+  COLOR_LOW_DB,
+  COLOR_LOW_HZ,
+  COLOR_LOW_Q,
+  COLOR_MAKEUP,
+  COLOR_PREGAIN,
+  LIM_PREGAIN,
+  colorSatCurve,
+  softClipCurve
+} from "./master-color.ts"
 
 // One processor type. A node plays one or two voices, each with its own
 // buffer, playhead, signed slewed rate and stereo output. The track node uses
@@ -947,22 +962,6 @@ registerProcessor("deck", Deck)
 
 const SYNTH_SR = 22050
 
-// Soft clip table for the master limiter. The shaper sees the signal at half
-// level (x in -1..1 stands for -2..2), so the curve holds 6 dB over full scale.
-const LIM_KNEE = 0.75 // linear below this (-2.5 dBFS)
-const LIM_CEIL = 0.944 // never above this (-0.5 dBFS)
-const softClipCurve = () => {
-  const n = 8193
-  const c = new Float32Array(n)
-  const span = LIM_CEIL - LIM_KNEE
-  for (let i = 0; i < n; i++) {
-    const x = ((i / (n - 1)) * 2 - 1) * 2
-    const a = Math.abs(x)
-    const y = a <= LIM_KNEE ? a : LIM_KNEE + span * Math.tanh((a - LIM_KNEE) / span)
-    c[i] = x < 0 ? -y : y
-  }
-  return c
-}
 const LOOP_SECONDS = 360 / DEG_PER_SEC_AT_1X // 1.8
 
 // A formant "vowel": sum of three resonators driven by a glottal pulse train.
@@ -1243,6 +1242,9 @@ export type Engine = {
    * x -1 low-pass .. 0 bypass .. 1 high-pass; y 0 gentle .. 1 resonant. */
   setMasterFilter(x: number, y: number): void
   masterFilter(): { x: number; y: number }
+  /** Color stage between the master XY filter and the limiter. Default on. */
+  setMasterColor(on: boolean): void
+  masterColor(): boolean
   /** A deck reached the end of its track while playing. */
   onTrackEnded(cb: (deck: DeckId) => void): void
   trackTime(deck?: DeckId): number
@@ -1527,12 +1529,12 @@ export const createEngine = async (
   // Safety limiter: a static soft clip after the master gain, so the speakers
   // and recordings never go over full scale. Exactly linear up to -2.5 dBFS,
   // then a tanh knee that tops out at -0.5 dBFS (handles up to +6 dBFS in).
-  // No look-ahead and no oversampling: zero latency, a table lookup per sample.
+  // Native 4x oversampling, no look-ahead.
   const limIn = ctx.createGain()
-  limIn.gain.value = 0.5
+  limIn.gain.value = LIM_PREGAIN
   const limiter = ctx.createWaveShaper()
   limiter.curve = softClipCurve()
-  limiter.oversample = "none"
+  limiter.oversample = "4x"
   // Master XY filter: wide-open high-pass then low-pass, so bypass is the
   // same dry path. Cutoffs and Q glide with setTargetAtTime (no zipper).
   const mHp = ctx.createBiquadFilter()
@@ -1543,7 +1545,47 @@ export const createEngine = async (
   mLp.type = "lowpass"
   mLp.frequency.value = 20000
   mLp.Q.value = 0.0001
-  comp.connect(master).connect(mHp).connect(mLp).connect(limIn).connect(limiter).connect(direct).connect(ctx.destination)
+  // Color stage, voiced after a late-1980s Italian club mixer: a little
+  // low-end weight, a soft air rolloff, then asymmetric saturation with
+  // DC blocking. Always on; WebMCP can bypass it for A/B.
+  const colorLow = ctx.createBiquadFilter()
+  colorLow.type = "lowshelf"
+  colorLow.frequency.value = COLOR_LOW_HZ
+  colorLow.gain.value = COLOR_LOW_DB
+  colorLow.Q.value = COLOR_LOW_Q
+  const colorHigh = ctx.createBiquadFilter()
+  colorHigh.type = "highshelf"
+  colorHigh.frequency.value = COLOR_HIGH_HZ
+  colorHigh.gain.value = COLOR_HIGH_DB
+  colorHigh.Q.value = COLOR_HIGH_Q
+  const colorIn = ctx.createGain()
+  colorIn.gain.value = COLOR_PREGAIN
+  const colorShaper = ctx.createWaveShaper()
+  colorShaper.curve = colorSatCurve()
+  colorShaper.oversample = "4x"
+  const colorDc = ctx.createBiquadFilter()
+  colorDc.type = "highpass"
+  colorDc.frequency.value = COLOR_DC_HZ
+  colorDc.Q.value = COLOR_DC_Q
+  const colorMakeup = ctx.createGain()
+  colorMakeup.gain.value = COLOR_MAKEUP
+  colorLow.connect(colorHigh).connect(colorIn).connect(colorShaper).connect(colorDc).connect(colorMakeup).connect(limIn)
+  let colorOn = true
+  const routeColor = (on: boolean) => {
+    colorOn = on
+    try {
+      mLp.disconnect(colorLow)
+    } catch {}
+    try {
+      mLp.disconnect(limIn)
+    } catch {}
+    if (on) mLp.connect(colorLow)
+    else mLp.connect(limIn)
+  }
+  comp.connect(master).connect(mHp).connect(mLp)
+  routeColor(true)
+  limiter.connect(direct).connect(ctx.destination)
+  limIn.connect(limiter)
   limiter.connect(masterScope)
   let mfX = 0
   let mfY = 0
@@ -1851,6 +1893,10 @@ export const createEngine = async (
       glide(mHp.Q, !open && mfX > 0 ? q : 0.0001)
     },
     masterFilter: () => ({ x: mfX, y: mfY }),
+    setMasterColor(on) {
+      routeColor(!!on)
+    },
+    masterColor: () => colorOn,
     setVolume(deck, v) {
       volume[deck] = Math.max(0, Math.min(1, v))
       if (muted[deck]) return
@@ -2028,6 +2074,13 @@ export const createEngine = async (
       master.disconnect()
       mHp.disconnect()
       mLp.disconnect()
+      colorLow.disconnect()
+      colorHigh.disconnect()
+      colorIn.disconnect()
+      colorShaper.disconnect()
+      colorDc.disconnect()
+      colorMakeup.disconnect()
+      limIn.disconnect()
       limiter.disconnect()
       tapDest = null
       tapUsers = 0

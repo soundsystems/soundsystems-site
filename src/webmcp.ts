@@ -5,7 +5,7 @@
 // functions the controls use (player.ts, dj.ts), so the UI follows along.
 
 import type { Deck } from "./cd-drag.ts"
-import { getEngine } from "./sound.ts"
+import { getEngine, loadEngine } from "./sound.ts"
 import { heardCamelot, KEY_SHIFT_MAX, KEY_SHIFT_MIN } from "./key-shift.ts"
 import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
 import {
@@ -600,6 +600,29 @@ const tools: Tool[] = [
       const f = a.format
       if (f !== undefined && f !== "wav" && f !== "small") return { ok: false, error: "format must be wav or small" }
       return rec.stopRecording({ format: f === "wav" ? "wav" : "small" })
+    }
+  },
+  {
+    name: "get_master_color",
+    description: "Whether the master color stage is on. Default is on. The mixer UI has no control for this.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async execute() {
+      const engine = getEngine() ?? (await loadEngine())
+      if (!engine) return { error: "sound is not running" }
+      return { on: engine.masterColor() }
+    }
+  },
+  {
+    name: "set_master_color",
+    description: "Turn the master color stage on or off for A/B. Default is on. Does not change the visible mixer.",
+    inputSchema: { type: "object", properties: { on: { type: "boolean" } }, required: ["on"], additionalProperties: false },
+    async execute(a) {
+      if (typeof a.on !== "boolean") throw new Bad("on must be true or false")
+      const engine = getEngine() ?? (await loadEngine())
+      if (!engine) return { error: "sound is not running" }
+      engine.setMasterColor(a.on)
+      return { on: engine.masterColor() }
     }
   }
 ]
