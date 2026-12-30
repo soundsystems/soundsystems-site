@@ -26,7 +26,7 @@ import {
   miniSwipeTakeSlide,
   type MiniSwipeSkip
 } from "./mini-swipe.ts"
-import { miniPlayerMode } from "./mini-state.ts"
+import { miniHomeScrollsOnClick, miniPlayerMode } from "./mini-state.ts"
 import { createPrevTapMemory, prevTap } from "./prev-step.ts"
 import { clampKeyShift, heardCamelot, KEY_SHIFT_DEFAULT } from "./key-shift.ts"
 import { DEG_PER_SEC_AT_1X } from "./sound-engine-consts.ts"
@@ -2490,9 +2490,22 @@ const miniToggle = () => {
 
 export const toggleMiniSound = miniToggle
 
+let miniGestureSound = false
+
 const miniHome = (e: MouseEvent) => {
   const link = (e.target as Element | null)?.closest?.(".mini-home")
-  if (!link || !isHome()) return
+  const startedOnSound = miniGestureSound
+  miniGestureSound = false
+  if (!link) return
+  // Sound press: keep the page still even if the unfolded title is now under
+  // the finger and would otherwise count as a home click.
+  if (!miniHomeScrollsOnClick({ onHomePage: isHome(), clickOnHome: true, gestureStartedOnSound: startedOnSound })) {
+    if (startedOnSound) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    return
+  }
   // Already home: take the user back up to the player instead of navigating.
   e.preventDefault()
   e.stopImmediatePropagation()
@@ -2588,6 +2601,13 @@ export const installPlayer = () => {
     advance(d, -1, true)
   }
   installMiniSwipe(onMiniSwipe)
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      miniGestureSound = !!(e.target as Element | null)?.closest?.(".mini-sound")
+    },
+    true
+  )
   document.addEventListener("click", miniHome, true)
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return

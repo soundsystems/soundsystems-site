@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { miniHiddenByMixerSheet, miniPlayerMode } from "../src/mini-state.ts"
+import { miniHiddenByMixerSheet, miniHomeScrollsOnClick, miniPlayerMode } from "../src/mini-state.ts"
 import { miniSwipeEnabled } from "../src/mini-swipe.ts"
 
 test("no track keeps the mini player off", () => {
@@ -89,6 +89,21 @@ test("the mobile mixer sheet hides the mini player; the wide inline mixer does n
   assert.equal(miniHiddenByMixerSheet(true, false), true)
   assert.equal(miniHiddenByMixerSheet(true, true), false)
   assert.equal(miniHiddenByMixerSheet(false, false), false)
+})
+
+test("a delayed click after a sound press does not scroll home to the decks", () => {
+  assert.equal(
+    miniHomeScrollsOnClick({ onHomePage: true, clickOnHome: true, gestureStartedOnSound: false }),
+    true
+  )
+  assert.equal(
+    miniHomeScrollsOnClick({ onHomePage: true, clickOnHome: true, gestureStartedOnSound: true }),
+    false
+  )
+  assert.equal(
+    miniHomeScrollsOnClick({ onHomePage: false, clickOnHome: true, gestureStartedOnSound: false }),
+    false
+  )
 })
 
 test("swipe-to-skip is live on the full pill and inert while folded", () => {
