@@ -33,6 +33,13 @@ import {
   colorSatCurve,
   softClipCurve
 } from "./master-color.ts"
+import {
+  applyGlidedGain,
+  CHAN_TRIM_GLIDE_S,
+  dbToGain,
+  glideAudioParam,
+  TRACK_GAIN_GLIDE_S
+} from "./gain-glide.ts"
 
 // One processor type. A node plays one or two voices, each with its own
 // buffer, playhead, signed slewed rate and stereo output. The track node uses
@@ -1303,6 +1310,9 @@ export const createEngine = async (
   }
   const stripA = strip(0, gainA)
   const stripB = strip(1, gainB)
+  const strips = { a: stripA, b: stripB }
+  const autoGain = { a: { value: 1 }, b: { value: 1 } }
+  const chanTrimGain = { a: { value: 1 }, b: { value: 1 } }
   // Scope taps: analysers that nothing reads from downstream, so the sound is
   // untouched. One per deck, created with the engine.
   const scope = { a: ctx.createAnalyser(), b: ctx.createAnalyser() }
@@ -1325,7 +1335,6 @@ export const createEngine = async (
   const masterScope = ctx.createAnalyser()
   masterScope.fftSize = 2048
   masterScope.smoothingTimeConstant = 0
-  const strips = { a: stripA, b: stripB }
   const volume = { a: 1, b: 1 }
   const muted = { a: false, b: false }
   const CHIP_MUTE_FADE_S = 0.066
@@ -1781,12 +1790,12 @@ export const createEngine = async (
       loaded[deck] = true
     },
     setTrackGain(deck, db) {
-      const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
-      strips[deck].trim.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+      const g = dbToGain(db)
+      applyGlidedGain(strips[deck].trim.gain, g, ctx.currentTime, TRACK_GAIN_GLIDE_S, autoGain[deck])
     },
     setChannelTrim(deck, db) {
-      const g = Math.pow(10, (Number.isFinite(db) ? db : 0) / 20)
-      strips[deck].chanTrim.gain.setTargetAtTime(g, ctx.currentTime, 0.04)
+      const g = dbToGain(db)
+      applyGlidedGain(strips[deck].chanTrim.gain, g, ctx.currentTime, CHAN_TRIM_GLIDE_S, chanTrimGain[deck])
     },
     loadStems(deck, v, d, vR = null, dR = null) {
       if (!loaded[deck] || !v.length || v.length !== d.length || v.length !== trackSamples[deck]) {
@@ -1853,7 +1862,8 @@ export const createEngine = async (
       targetRate.cancelScheduledValues(ctx.currentTime)
       targetRate.value = rS[from]
       track.port.postMessage({ double: { from: from === "b" ? 1 : 0, to: to === "b" ? 1 : 0 } })
-      strips[to].trim.gain.setTargetAtTime(strips[from].trim.gain.value, ctx.currentTime, 0.02)
+      glideAudioParam(strips[to].trim.gain, strips[from].trim.gain.value, ctx.currentTime, 0.02)
+      autoGain[to].value = strips[from].trim.gain.value
       loaded[to] = true
       pos[to] = pos[from]
       trackLen[to] = trackLen[from]

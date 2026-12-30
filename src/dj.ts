@@ -179,6 +179,8 @@ const vol: Record<Deck, number> = { a: 1, b: 1 } // up-faders, 0..1
 const muted: Record<Deck, boolean> = { a: false, b: false } // chip mute, independent of vol
 const chanFilter: Record<Deck, number> = { a: 0, b: 0 } // -100 (low-pass) .. 100 (high-pass), 0 = off
 const chanTrim: Record<Deck, number> = { a: TRIM_POS_DEFAULT, b: TRIM_POS_DEFAULT } // knob travel, 0 = 0 dB
+const pendingChanTrim: Record<Deck, number | undefined> = { a: undefined, b: undefined }
+let chanTrimRaf = 0
 let linked = false // pitch link: moving one pitch fader moves the other
 let syncLead: Deck | null = null // deck the follower matched when pitch sync locked
 let xf = 0.5
@@ -539,16 +541,43 @@ export const setFxDeck = (d: FxDeck) => {
   fxDeck = d
   applyFx()
 }
+const flushChanTrim = () => {
+  chanTrimRaf = 0
+  const e = getEngine()
+  if (!e) return
+  for (const d of ["a", "b"] as const) {
+    const db = pendingChanTrim[d]
+    if (db === undefined) continue
+    pendingChanTrim[d] = undefined
+    e.setChannelTrim(d, db)
+  }
+}
+
+const queueChanTrim = (d: Deck, db: number) => {
+  pendingChanTrim[d] = db
+  if (chanTrimRaf) return
+  chanTrimRaf = requestAnimationFrame(flushChanTrim)
+}
+
+const applyChanTrimNow = (d: Deck, db: number) => {
+  pendingChanTrim[d] = undefined
+  getEngine()?.setChannelTrim(d, db)
+}
+
 const applyMixer = () => {
   const e = getEngine()
   if (!e) return
   e.setXfade(xf)
   mixChanged()
+  if (chanTrimRaf) {
+    cancelAnimationFrame(chanTrimRaf)
+    chanTrimRaf = 0
+  }
   for (const d of ["a", "b"] as const) {
     e.setVolume(d, vol[d])
     e.setMute(d, muted[d], muted[d] ? CHIP_MUTE_FADE_S : 0)
     e.setChannelFilter(d, chanFilter[d] / 100)
-    e.setChannelTrim(d, trimPosToDb(chanTrim[d]))
+    applyChanTrimNow(d, trimPosToDb(chanTrim[d]))
   }
   applyFx()
 }
@@ -673,7 +702,7 @@ for (const d of ["a", "b"] as const) {
     get: () => chanTrim[d],
     set: (v) => {
       chanTrim[d] = snapTrimPos(v)
-      getEngine()?.setChannelTrim(d, trimPosToDb(chanTrim[d]))
+      queueChanTrim(d, trimPosToDb(chanTrim[d]))
       mixChanged()
     },
     show: () => formatTrimDb(trimPosToDb(chanTrim[d])),

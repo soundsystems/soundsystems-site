@@ -10,6 +10,7 @@ import { Logo } from "./Logo.ts"
 import { AppRoute } from "./routes.ts"
 import { PITCH_RANGE_DEFAULT, PITCH_RANGES, pitchPadLabel, pitchPadSemitone } from "./pitch-play.ts"
 import { KEY_SHIFT_MAX, KEY_SHIFT_MIN, keyShiftAngle } from "./key-shift.ts"
+import { TRIM_DB_MAX, TRIM_DB_MIN } from "./trim.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -648,8 +649,8 @@ const trimKnob = (h: H, deck: "a" | "b") =>
         role: "slider",
         tabindex: "0",
         "aria-label": `Deck ${deck.toUpperCase()} trim`,
-        "aria-valuemin": "-13",
-        "aria-valuemax": "6",
+        "aria-valuemin": String(TRIM_DB_MIN),
+        "aria-valuemax": String(TRIM_DB_MAX),
         "aria-valuenow": "0",
         "aria-valuetext": "0 dB",
         "aria-orientation": "vertical",
