@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.15.81 - 2026-12-30
+<!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:20:00+00:00" -->
+
 - Deck A's services ring follows the colors palette. Named themes paint a looping oklch conic from `PALETTES` stops on two stacked `.cd-ring-swap` layers and crossfade opacity over 0.66s. Track leaves the existing warm pearl `::before` ring, including platter color-mix. Theme layers keep the 66.66% veil. A blocking head script restores a stored theme before first paint, and prerender stays warm pearl when no theme is stored. Reduced motion swaps instantly. Deck B, the logo and the favicon are unchanged.
 - The home titlemark paints the 300-mode `dblcup` ramp at full color on every frame, including rest. `src/color-cycle.ts` builds `TITLEMARK_RAMP` once and passes it to `frameWord` with color 1, so the still mark, the open play zoom and the cycling sweep all stay in that purple syrup palette. Play still drives stretch, zoom, sweep, volume rows and hits from the existing motor envelope. Reduced motion keeps the still dblcup frame and skips sweep, hits, stretch and zoom. The colors select, `sndsys:palette`, track-art ramps and `--cc-light` still follow the chosen theme. 300 mode still writes dblcup into that stored theme and restores it on exit. The titlemark look does not call `setMode300`, and tempo, pitch and brake stay unchanged.
 - Services disc side marks leave the top arc and curve along the label rim at the left and right. The right mark reads top to bottom; the left mark reads bottom to top. The right mark is the accessible copy; the left mark is `aria-hidden` so the side is announced once. Top and bottom group headings share the outer ring, shifted so that ring sits at the rim. `scripts/measure-cd-arcs.mjs` now measures the curved side marks with the arcs.

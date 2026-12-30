@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "warm-pearl-services-disc",
+      "date": "2026-12-30",
+      "version": "0.15.81",
+      "kind": "release",
+      "title": "Warm pearl brand and themed services disc",
+      "summary": "The brand marks and services disc now use the warm pearl palette, the services disc follows the selected colors theme, and the home titlemark keeps the 300-mode colors. Playlist and CMS workflows are unchanged.",
+      "changes": [
+        "No CMS settings or playlist updates are required."
+      ]
+    },
+    {
       "id": "titlemark-volume-yaxis",
       "date": "2026-12-26",
       "version": "0.15.80",
