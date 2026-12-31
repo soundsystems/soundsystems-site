@@ -471,6 +471,8 @@ test("turning 300 mode off before deck A loads cancels the pending double", asyn
     await new Promise((r) => setTimeout(r, 40))
     assert.equal(doubled.length, 0)
     assert.equal(player.currentTrack("b")?.id, deckBTrack)
+    assert.equal(player.isPlaying(), false)
+    assert.equal(player.isPlayPending(), false)
   } finally {
     releaseHeldTrackFetch()
     if (player.getMode300()) player.setMode300(false)
@@ -583,4 +585,8 @@ test("miniplayer pause and resume in 300 mode keeps both doubled decks in step",
   assert.equal(player.isPlaying("b"), true)
   assert.equal(player.currentTrack("b")?.id, player.currentTrack("a")?.id)
   player.setMode300(false)
+  assert.equal(player.getMode300(), false)
+  assert.equal(player.isPlaying("a"), false)
+  assert.equal(player.isPlaying("b"), false)
+  assert.equal(player.isPlayPending(), false)
 })
