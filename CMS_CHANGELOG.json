@@ -3,6 +3,17 @@
   "title": "CMS Changelog",
   "entries": [
     {
+      "id": "title-rest-300-pause",
+      "date": "2026-12-31",
+      "version": "0.15.85",
+      "kind": "release",
+      "title": "Title color and 3hunna playback",
+      "summary": "The homepage title returns to neutral at rest. Triple-clicking the logo to exit 3hunna pauses both decks.",
+      "changes": [
+        "No playlist or CMS changes are required."
+      ]
+    },
+    {
       "id": "pearl-case-ring-icons",
       "date": "2026-12-30",
       "version": "0.15.84",

@@ -11,6 +11,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
   let running = true
   let frame: ((ms: number) => void) | null = null
   let intersection: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+  let tint = -1
   let rows = 0
   let flashes = 0
   const noop = () => {}
@@ -32,6 +33,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
   }
   const env = {
     ...geometry, ...motion, ...volume, ...dblcup,
+    frameWord: (...args: Parameters<typeof geometry.frameWord>) => { tint = args[2]; geometry.frameWord(...args) },
     window: { devicePixelRatio: 1 },
     document: {
       querySelector: () => heading, querySelectorAll: () => [],
@@ -74,7 +76,7 @@ const canvasFixture = (position = 0, channel = 1, silent = false) => {
     step(ms: number) { assert.ok(frame); (frame as (ms: number) => void)(ms) },
     intersects(value: boolean) { assert.ok(intersection); intersection([{isIntersecting:value}]) },
     stop(cue = false) { if (cue) api.onMove({kind:"cue",deck:"a"}); running = false; api.retarget() },
-    rows: () => rows, flashes: () => flashes, scheduled: () => frame !== null
+    tint: () => tint, rows: () => rows, flashes: () => flashes, scheduled: () => frame !== null
   }
 }
 
@@ -111,4 +113,13 @@ test("an offscreen stop between painted frames repaints the word flat on return"
   c.intersects(true)
   assert.equal(c.rows(), 1)
   assert.equal(c.scheduled(), false)
+})
+
+test("title loses its tint when playback stops", () => {
+  const c = canvasFixture()
+  c.step(100)
+  assert.ok(c.tint() > 0)
+  c.stop()
+  c.step(200)
+  assert.equal(c.tint(), 0)
 })

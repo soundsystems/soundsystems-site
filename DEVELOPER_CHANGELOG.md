@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.85 - 2026-12-31
+<!-- simple-changelogs-signature agent="OpenAI Codex" at="2026-12-31T19:35:26+00:00" -->
+
+### playback
+
+- Drive title tint from deck intensity and cancel active and pending deck playback on 300-mode exit.
+
 ## 0.15.84 - 2026-12-30
 <!-- simple-changelogs-signature agent="Grok 4.7" at="2026-12-30T09:50:00+00:00" -->
 

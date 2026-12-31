@@ -556,6 +556,8 @@ export const setMode300 = (on: boolean) => {
     cancelMode300Pending()
     miniTap = false
     mode300 = false
+    // Cancel in-flight play requests too, so a late decode cannot restart either deck.
+    for (const d of DECKS) pauseDeckNow(d)
     if (savedPitch) {
       pitch.a = savedPitch.a
       pitch.b = savedPitch.b

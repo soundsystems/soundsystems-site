@@ -6,13 +6,13 @@ import { buildPalette, frameWord, STEPS } from "../src/color-cycle-word.ts"
 
 const cycle = readFileSync(new URL("../src/color-cycle.ts", import.meta.url), "utf8")
 
-test("titlemark paint stays on the 300-mode dblcup ramp at full color", () => {
+test("titlemark paint stays on the 300-mode dblcup ramp at the live deck intensity", () => {
   assert.match(cycle, /const TITLEMARK_RAMP = buildPalette\(DBLCUP_PALETTE\)/)
-  assert.match(cycle, /frameWord\(TITLEMARK_RAMP, w\.shown, 1, neutral, words\)/)
+  assert.match(cycle, /frameWord\(TITLEMARK_RAMP, w\.shown, w\.color, neutral, words\)/)
   assert.doesNotMatch(cycle, /frameWord\(w\.ramp, w\.shown, w\.color, neutral, words\)/)
 })
 
-test("dblcup rest frame is purple, not the plain h1 gray", () => {
+test("dblcup playing frame is purple, not the plain h1 gray", () => {
   const words = new Uint32Array(STEPS + 1)
   frameWord(buildPalette(DBLCUP_PALETTE), 0, 1, [237, 237, 237], words)
   let purple = 0
@@ -24,5 +24,5 @@ test("dblcup rest frame is purple, not the plain h1 gray", () => {
     if (b > g && r > g) purple++
     assert.notEqual(`${r},${g},${b}`, "237,237,237")
   }
-  assert.ok(purple > STEPS / 2, `expected a purple dblcup rest frame, got ${purple} purple steps`)
+  assert.ok(purple > STEPS / 2, `expected a purple dblcup playing frame, got ${purple} purple steps`)
 })

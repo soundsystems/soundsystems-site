@@ -132,9 +132,7 @@ const newWord = (): Word => {
   return { sweep: 0, shown: 0, ramp: r.slice(), target: r, art: null, color: 0, hits: { kick: onsetNew(), snare: onsetNew(), hat: onsetNew() }, sparks: [], speed: 0, filter: 0, rollFrom: null, flash: 0, cueFlash: 0, hop: 0, loop: null, barRepeats: null }
 }
 const word = { a: newWord(), b: newWord() }
-// 300 mode switches the stored palette to dblcup. The titlemark keeps that
-// ramp on its own, so rest, open and cycling stay in the 300 look even when
-// the colors select is on track or another theme.
+// Keep the dblcup hue during playback. Deck intensity returns it to neutral at rest.
 const TITLEMARK_RAMP = buildPalette(DBLCUP_PALETTE)
 const px = buildWord()
 // The middle of the letters' x-height, in dot rows, where snares light up.
@@ -523,7 +521,7 @@ const bind = (h1: HTMLElement): (() => void) => {
   const drawLayer = (out: CanvasRenderingContext2D, d: (typeof DECKS)[number], flash: number) => {
     if (!image) return
     const w = word[d]
-    frameWord(TITLEMARK_RAMP, w.shown, 1, neutral, words)
+    frameWord(TITLEMARK_RAMP, w.shown, w.color, neutral, words)
     paint(map, words, dst)
     if (playing && !reduceMotion() && w.color > 0.01) dimWordRows(dst, canvas.width, canvas.height, volumeMeter.height)
     out.putImageData(image, 0, 0)
